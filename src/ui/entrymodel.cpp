@@ -11,6 +11,27 @@
 
 #include <algorithm>
 
+// Fills up numbers with zeros, so that "Bild 2" comes before "Bild 10".
+// QCollator can do that as well, but not on every system and in every locale.
+static QString sortText(const QString &name)
+{
+	const int width = 12;
+	QString	  result;
+
+	for(int i = 0; i < name.size();) {
+		int end = i;
+		while((end < name.size()) && (name.at(end) >= '0') && (name.at(end) <= '9')) end++;
+		if(end == i) {
+			result += name.at(i++).toLower();
+		} else {
+			result += name.mid(i, end - i).rightJustified(width, '0');
+			i = end;
+		}
+	}
+
+	return result;
+}
+
 EntryModel::EntryModel(QObject *parent) : QAbstractListModel(parent)
 {
 	mThumbs.setMaxCost(96 * 1024);		// KiB
@@ -130,13 +151,12 @@ void EntryModel::apply()
 		if(matches(mAll.at(i))) mVisible.append(i);
 	}
 
-	// "Bild 2" before "Bild 10"; the keys save collating again and again
+	// the keys save collating again and again
 	QCollator collator;
-	collator.setNumericMode(true);
 	collator.setCaseSensitivity(Qt::CaseInsensitive);
 	std::vector<QCollatorSortKey> names;
 	names.reserve(mAll.size());
-	for(const Item &item : std::as_const(mAll)) names.push_back(collator.sortKey(item.name));
+	for(const Item &item : std::as_const(mAll)) names.push_back(collator.sortKey(sortText(item.name)));
 
 	const auto value = [this](const Item &item) -> qint64 {
 		switch(mSortKey) {

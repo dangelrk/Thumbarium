@@ -747,7 +747,7 @@ void MainWin::about()
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
 					 "<p>Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).</p>"
 					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
-					 "<p>Uses Qt %1, FFmpeg (LGPL) and icons by Lucide (ISC).</p>").arg(qVersion()));
+					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL) and icons by Lucide (ISC).</p>").arg(qVersion()));
 	box.addButton(QMessageBox::Close);
 	QPushButton *qt = box.addButton(tr("About Qt"), QMessageBox::HelpRole);
 	box.exec();

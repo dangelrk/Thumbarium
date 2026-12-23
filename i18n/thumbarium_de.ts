@@ -454,8 +454,8 @@
             <translation>Über Thumbarium</translation>
         </message>
         <message>
-            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
-            <translation>&lt;p&gt;Offline-Katalog für Fotos und Filme.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Hervorgegangen aus dem Collector des Projekts EMPIS (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
+            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <translation>&lt;p&gt;Offline-Katalog für Fotos und Filme.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Hervorgegangen aus dem Collector des Projekts EMPIS (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
         </message>
         <message>
             <source>About Qt</source>
@@ -469,8 +469,8 @@
             <translation>Die Datei ist leer</translation>
         </message>
         <message>
-            <source>RAW photos are not supported yet</source>
-            <translation>RAW-Fotos werden noch nicht unterstützt</translation>
+            <source>The file is too large</source>
+            <translation>Die Datei ist zu groß</translation>
         </message>
         <message>
             <source>The file could not be read</source>

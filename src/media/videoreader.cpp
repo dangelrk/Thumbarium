@@ -3,6 +3,9 @@
 
 #include "videoreader.h"
 
+#include <QColorSpace>
+#include <QPainter>
+#include <QSet>
 #include <QCoreApplication>
 #include <QIODevice>
 #include <QRegularExpression>
@@ -103,6 +106,10 @@ class Film
 		QImage frameAt(qint64 ms, bool exact, int maxSide);
 		QImage nextFrame(int64_t target, int maxSide);
 
+		// HEIC photos consist of many tiles, each in a stream of its own
+		const AVStreamGroup *tileGrid() const;
+		QImage				 readTiles(const AVStreamGroup *group);
+
 	private:
 		Source			 mSource;
 		AVIOContext		*mIO	 = nullptr;
@@ -116,6 +123,7 @@ class Film
 
 		bool   fail(const QString &text) { mError = text; return false; }
 		QImage convert(int maxSide);
+		QImage toRgb(const AVFrame *frame, const QSize &size);
 };
 
 bool Film::open()
@@ -245,25 +253,107 @@ QImage Film::convert(int maxSide)
 	if((maxSide > 0) && (qMax(size.width(), size.height()) > maxSide)) size.scale(maxSide, maxSide, Qt::KeepAspectRatio);
 	size = size.expandedTo(QSize(1, 1));
 
+	const QImage image = toRgb(mFrame, size);
+	const int	 angle = rotation();
+
+	return (angle == 0) ? image : image.transformed(QTransform().rotate(angle));
+}
+
+QImage Film::toRgb(const AVFrame *frame, const QSize &size)
+{
 	QImage image(size, QImage::Format_RGB32);
 	if(image.isNull()) return QImage();
 
-	mScaler = sws_getCachedContext(mScaler, mFrame->width, mFrame->height, static_cast<AVPixelFormat>(mFrame->format),
+	mScaler = sws_getCachedContext(mScaler, frame->width, frame->height, static_cast<AVPixelFormat>(frame->format),
 								   size.width(), size.height(), AV_PIX_FMT_BGRA, SWS_AREA, nullptr, nullptr, nullptr);
 	if(mScaler == nullptr) return QImage();
 
 	// HD is BT.709 unless the file says otherwise; swscale would assume BT.601
-	int space = mFrame->colorspace;
-	if(space == AVCOL_SPC_UNSPECIFIED) space = (mFrame->height >= 720) ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
-	const int fullRange = (mFrame->color_range == AVCOL_RANGE_JPEG) ? 1 : 0;
+	int space = frame->colorspace;
+	if(space == AVCOL_SPC_UNSPECIFIED) space = (frame->height >= 720) ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
+	const int fullRange = (frame->color_range == AVCOL_RANGE_JPEG) ? 1 : 0;
 	sws_setColorspaceDetails(mScaler, sws_getCoefficients(space), fullRange, sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
 
 	uint8_t	 *data[4]	  = {image.bits(), nullptr, nullptr, nullptr};
 	const int lines[4]	  = {static_cast<int>(image.bytesPerLine()), 0, 0, 0};
-	sws_scale(mScaler, mFrame->data, mFrame->linesize, 0, mFrame->height, data, lines);
+	sws_scale(mScaler, frame->data, frame->linesize, 0, frame->height, data, lines);
 
-	const int angle = rotation();
-	return (angle == 0) ? image : image.transformed(QTransform().rotate(angle));
+	return image;
+}
+
+const AVStreamGroup *Film::tileGrid() const
+{
+	const AVStreamGroup *found = nullptr;
+
+	// the main picture is marked as default, others may be depth or gain maps
+	for(unsigned int i = 0; i < mFormat->nb_stream_groups; i++) {
+		const AVStreamGroup *group = mFormat->stream_groups[i];
+		if(group->type != AV_STREAM_GROUP_PARAMS_TILE_GRID) continue;
+		if((found == nullptr) || (group->disposition & AV_DISPOSITION_DEFAULT)) found = group;
+	}
+
+	return found;
+}
+
+QImage Film::readTiles(const AVStreamGroup *group)
+{
+	const AVStreamGroupTileGrid *grid = group->params.tile_grid;
+
+	if((grid->coded_width <= 0) || (grid->coded_height <= 0) || (static_cast<qint64>(grid->coded_width) * grid->coded_height > 400000000LL)) return QImage();
+
+	QImage canvas(grid->coded_width, grid->coded_height, QImage::Format_RGB32);
+	if(canvas.isNull()) return QImage();
+	canvas.fill(qRgb(grid->background[0], grid->background[1], grid->background[2]));
+
+	for(unsigned int i = 0; i < mFormat->nb_streams; i++) mFormat->streams[i]->discard = AVDISCARD_ALL;
+	for(unsigned int i = 0; i < group->nb_streams; i++) group->streams[i]->discard = AVDISCARD_DEFAULT;
+	av_seek_frame(mFormat, -1, 0, AVSEEK_FLAG_BACKWARD);
+
+	QPainter   painter(&canvas);
+	QSet<int>  done;
+	while(!mSource.stop() && (done.size() < static_cast<int>(group->nb_streams)) && (av_read_frame(mFormat, mPacket) >= 0)) {
+		int index = -1;
+		for(unsigned int i = 0; i < group->nb_streams; i++) {
+			if(group->streams[i]->index == mPacket->stream_index) index = static_cast<int>(i);
+		}
+
+		const AVCodecParameters *par	 = (index < 0) ? nullptr : group->streams[index]->codecpar;
+		const AVCodec			*decoder = (par == nullptr) ? nullptr : avcodec_find_decoder(par->codec_id);
+		if((decoder != nullptr) && !done.contains(index)) {
+			AVCodecContext *codec = avcodec_alloc_context3(decoder);
+			avcodec_parameters_to_context(codec, par);
+			codec->thread_count = 1;
+			if((avcodec_open2(codec, decoder, nullptr) == 0) && (avcodec_send_packet(codec, mPacket) == 0)) {
+				avcodec_send_packet(codec, nullptr);
+				if((avcodec_receive_frame(codec, mFrame) == 0) && (mFrame->width > 0) && (mFrame->height > 0)) {
+					const QImage tile = toRgb(mFrame, QSize(mFrame->width, mFrame->height));
+					for(unsigned int i = 0; i < grid->nb_tiles; i++) {
+						if(static_cast<int>(grid->offsets[i].idx) == index) painter.drawImage(grid->offsets[i].horizontal, grid->offsets[i].vertical, tile);
+					}
+					done.insert(index);
+				}
+			}
+			avcodec_free_context(&codec);
+		}
+		av_packet_unref(mPacket);
+	}
+	painter.end();
+	// a photo with holes would look like a good one
+	if(done.size() < static_cast<int>(group->nb_streams)) return QImage();
+
+	QImage image = canvas.copy(grid->horizontal_offset, grid->vertical_offset, grid->width, grid->height);
+
+	const AVPacketSideData *matrix = av_packet_side_data_get(grid->coded_side_data, grid->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+	if((matrix != nullptr) && (matrix->size >= 9 * sizeof(int32_t))) {
+		const double angle = av_display_rotation_get(reinterpret_cast<const int32_t *>(matrix->data));
+		if(!std::isnan(angle)) image = image.transformed(QTransform().rotate(-std::lround(angle / 90.0) * 90.0));
+	}
+
+	const AVPacketSideData *icc = av_packet_side_data_get(grid->coded_side_data, grid->nb_coded_side_data, AV_PKT_DATA_ICC_PROFILE);
+	if(icc == nullptr) icc = av_packet_side_data_get(group->streams[0]->codecpar->coded_side_data, group->streams[0]->codecpar->nb_coded_side_data, AV_PKT_DATA_ICC_PROFILE);
+	if(icc != nullptr) image.setColorSpace(QColorSpace::fromIccProfile(QByteArray(reinterpret_cast<const char *>(icc->data), static_cast<int>(icc->size))));
+
+	return image;
 }
 
 QString language(const AVStream *stream)
@@ -393,5 +483,6 @@ QImage VideoReader::readImage(QIODevice *device, QString &codec, const StopFunct
 	if(!film.open()) return QImage();
 
 	codec = avcodec_get_name(film.codec()->codec_id);
-	return film.nextFrame(INT64_MIN, 0);
+	const AVStreamGroup *tiles = film.tileGrid();
+	return (tiles != nullptr) ? film.readTiles(tiles) : film.nextFrame(INT64_MIN, 0);
 }

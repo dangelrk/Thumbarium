@@ -454,7 +454,7 @@
             <translation type="unfinished" />
         </message>
         <message>
-            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -469,7 +469,7 @@
             <translation type="unfinished" />
         </message>
         <message>
-            <source>RAW photos are not supported yet</source>
+            <source>The file is too large</source>
             <translation type="unfinished" />
         </message>
         <message>

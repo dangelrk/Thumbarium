@@ -66,4 +66,73 @@ namespace TestFiles
 
 		return chunk("RIFF", "AVI " + lists + chunk("LIST", movie) + chunk("idx1", index));
 	}
+
+	// TIFF structure as used by EXIF and DNG, little endian
+	struct Tag {
+		quint16	   id;
+		quint16	   type;		// 1 byte, 2 text, 3 short, 4 long, 5 rational
+		quint32	   count;
+		QByteArray data;
+	};
+
+	inline QByteArray word(quint16 value)
+	{
+		QByteArray data(2, '\0');
+		qToLittleEndian(value, data.data());
+		return data;
+	}
+
+	inline Tag text(quint16 id, const QByteArray &value) { return {id, 2, static_cast<quint32>(value.size() + 1), value + '\0'}; }
+	inline Tag word(quint16 id, quint16 value) { return {id, 3, 1, word(value)}; }
+	inline Tag number(quint16 id, quint32 value) { return {id, 4, 1, number(value)}; }
+	inline Tag degrees(quint16 id, quint32 d, quint32 m, quint32 s) { return {id, 5, 3, number(d) + number(1) + number(m) + number(1) + number(s) + number(1)}; }
+
+	// "offset" is where the directory will be in the file; tags sorted by id
+	inline QByteArray directory(quint32 offset, const QList<Tag> &tags)
+	{
+		QByteArray entries = word(static_cast<quint16>(tags.size())), values;
+		const quint32 start = offset + 2 + 12 * tags.size() + 4;
+		for(const Tag &tag : tags) {
+			entries += word(tag.id) + word(tag.type) + number(tag.count);
+			if(tag.data.size() <= 4) {
+				entries += tag.data.leftJustified(4, '\0');
+			} else {
+				entries += number(start + static_cast<quint32>(values.size()));
+				values += tag.data + QByteArray(tag.data.size() % 2, '\0');
+			}
+		}
+		return entries + number(0) + values;
+	}
+
+	// Photo taken with the camera turned, somewhere in the south west
+	inline QByteArray jpegWithExif(const QImage &image)
+	{
+		const quint32	 exifAt = 1000, gpsAt = 2000;
+		QByteArray tiff = "II*" + QByteArray(1, '\0') + number(8);
+		tiff += directory(8, {text(0x010f, "NIKON CORPORATION"), text(0x0110, "NIKON D70"), word(0x0112, 6), number(0x8769, exifAt), number(0x8825, gpsAt)});
+		tiff = tiff.leftJustified(exifAt, '\0') + directory(exifAt, {text(0x9003, "2019:07:31 12:34:56")});
+		tiff = tiff.leftJustified(gpsAt, '\0') + directory(gpsAt, {text(1, "S"), degrees(2, 33, 30, 36), text(3, "W"), degrees(4, 70, 15, 0)});
+
+		const QByteArray jpeg	 = encoded(image, "JPG");
+		const QByteArray segment = QByteArray("Exif\0\0", 6) + tiff;
+		const quint16	 length	 = static_cast<quint16>(segment.size() + 2);
+		return jpeg.left(2) + "\xff\xe1" + static_cast<char>(length >> 8) + static_cast<char>(length & 0xff) + segment + jpeg.mid(2);
+	}
+
+	// RAW photo without an embedded preview, turned to portrait
+	inline QByteArray dng(quint16 width, quint16 height)
+	{
+		const quint32 pixelsAt = 1000, bytes = width * height * 2;
+		QByteArray pixels;
+		pixels.reserve(bytes);
+		for(int y = 0; y < height; y++) {
+			for(int x = 0; x < width; x++) pixels += word(static_cast<quint16>((x < width / 2) ? 40000 : 2000));
+		}
+		QByteArray file = "II*" + QByteArray(1, '\0') + number(8);
+		file += directory(8, {number(0x00fe, 0), number(0x0100, width), number(0x0101, height), word(0x0102, 16), word(0x0103, 1), word(0x0106, 32803),
+							  text(0x010f, "Test"), text(0x0110, "Camera"), number(0x0111, pixelsAt), word(0x0112, 6), word(0x0115, 1), number(0x0116, height), number(0x0117, bytes),
+							  {0x828d, 3, 2, word(2) + word(2)}, {0x828e, 1, 4, QByteArray("\0\1\1\2", 4)},
+							  {0xc612, 1, 4, QByteArray("\1\4\0\0", 4)}, text(0xc614, "Test Camera")});
+		return file.leftJustified(pixelsAt, '\0') + pixels;
+	}
 }

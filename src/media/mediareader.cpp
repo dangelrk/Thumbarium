@@ -3,6 +3,8 @@
 
 #include "mediareader.h"
 
+#include "photometadata.h"
+#include "rawreader.h"
 #include "videoreader.h"
 
 #include <QBuffer>
@@ -12,6 +14,8 @@
 #include <QFile>
 #include <QImageReader>
 #include <QPainter>
+
+static const qint64 MaxPhotoInMemory = 1024LL * 1024 * 1024;
 
 // Short fingerprint: SHA-1 over the size and the first and last 64 KiB. Equal
 // fingerprints make two files candidates for being the same, not proof of it.
@@ -65,6 +69,21 @@ MediaPreview MediaReader::makePreview(const QImage &image, MediaPreview::Kind ki
 	return preview;
 }
 
+// Stores both sizes of a photo
+static void addPreviews(QImage image, MediaResult &result, const MediaSettings &settings)
+{
+	if(image.isNull()) return;
+
+	if(image.colorSpace().isValid() && (image.colorSpace() != QColorSpace(QColorSpace::SRgb))) {
+		image.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
+	}
+
+	const MediaPreview large = MediaReader::makePreview(image, MediaPreview::Large, settings.previewSize, settings.quality);
+	result.previews << MediaReader::makePreview(image, MediaPreview::Thumb, settings.thumbSize, settings.quality) << large;
+	result.error.clear();
+	result.ok = !large.jpeg.isEmpty();
+}
+
 static void readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
 {
 	QImageReader reader(device);
@@ -97,16 +116,7 @@ static void readImage(QIODevice *device, MediaResult &result, const MediaSetting
 		result.height = image.height();
 	}
 
-	if(image.isNull()) return;
-
-	if(image.colorSpace().isValid() && (image.colorSpace() != QColorSpace(QColorSpace::SRgb))) {
-		image.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
-	}
-
-	const MediaPreview large = MediaReader::makePreview(image, MediaPreview::Large, settings.previewSize, settings.quality);
-	result.previews << MediaReader::makePreview(image, MediaPreview::Thumb, settings.thumbSize, settings.quality) << large;
-	result.error.clear();
-	result.ok = !large.jpeg.isEmpty();
+	addPreviews(image, result, settings);
 }
 
 MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop)
@@ -135,7 +145,7 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	QByteArray data;
 	QBuffer	   buffer(&data);
 	QIODevice *device = &file;
-	if((type != FileType::GT_VIDEO) && (type != FileType::GT_AUDIO) && (file.size() <= 128 * 1024 * 1024)) {
+	if((type != FileType::GT_VIDEO) && (type != FileType::GT_AUDIO) && (file.size() <= MaxPhotoInMemory)) {
 		data = file.readAll();
 		if(data.size() != file.size()) {
 			result.error = file.errorString();
@@ -154,12 +164,18 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	switch(type) {
 		case FileType::GT_IMAGE:
 			readImage(device, result, settings, stop);
+			PhotoMetadata::read(data, result);
 			break;
 		case FileType::GT_VIDEO:
 			VideoReader::read(device, result, settings, stop);
 			break;
 		case FileType::GT_RAWIMAGE:
-			result.error = QCoreApplication::translate("MediaReader", "RAW photos are not supported yet");
+			if(data.isEmpty()) {
+				result.error = QCoreApplication::translate("MediaReader", "The file is too large");
+			} else {
+				addPreviews(RawReader::read(data, result, settings, stop), result, settings);
+				PhotoMetadata::read(data, result);
+			}
 			break;
 		case FileType::GT_AUDIO:
 		case FileType::GT_UNKNOWN:

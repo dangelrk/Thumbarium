@@ -16,6 +16,8 @@ class TestMedia : public QObject
 		void photo();
 		void smallPhotoIsNotEnlarged();
 		void misnamedPhoto();
+		void exif();
+		void rawPhoto();
 		void film();
 		void filmCancelled();
 		void broken_data();
@@ -41,6 +43,37 @@ void TestMedia::fileTypes()
 	QCOMPARE(FileType::fromFileName("a.b.cr3"), FileType::GT_RAWIMAGE);
 	QCOMPARE(FileType::fromFileName("Star Trek 1080p x265.mkv"), FileType::GT_VIDEO);
 	QCOMPARE(FileType::fromFileName("jpg"), FileType::GT_UNKNOWN);
+}
+
+void TestMedia::exif()
+{
+	const MediaResult result = read("exif.jpg", TestFiles::jpegWithExif(TestFiles::picture(1200, 800)));
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(QSize(result.width, result.height), QSize(800, 1200));
+	QCOMPARE(result.previews.at(1).size, QSize(533, 800));
+	QCOMPARE(result.taken, QString("2019-07-31T12:34:56"));
+	QCOMPARE(result.camera, QString("NIKON D70"));
+	QVERIFY(result.latitude && result.longitude);
+	QVERIFY(qAbs(*result.latitude + 33.51) < 0.0001);
+	QVERIFY(qAbs(*result.longitude + 70.25) < 0.0001);
+}
+
+void TestMedia::rawPhoto()
+{
+	const MediaResult result = read("a.dng", TestFiles::dng(1200, 800));
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(QSize(result.width, result.height), QSize(800, 1200));
+	QCOMPARE(result.camera, QString("Test Camera"));
+
+	// the bright left half is on top after turning
+	const QImage image = QImage::fromData(result.previews.at(1).jpeg);
+	QVERIFY(image.height() > image.width());
+	QVERIFY(qGray(image.pixel(image.width() / 2, image.height() / 4)) > qGray(image.pixel(image.width() / 2, image.height() * 3 / 4)) + 50);
+
+	QVERIFY(!read("broken.cr2", QByteArray(5000, 'x')).ok);
+	QVERIFY(!read("short.dng", TestFiles::dng(1200, 800).left(500)).ok);
 }
 
 void TestMedia::photo()

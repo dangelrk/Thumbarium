@@ -32,14 +32,24 @@ set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/deps/ffmpeg CACHE PATH "FFmpeg made b
 if(NOT EXISTS ${FFMPEG_DIR}/include/libavcodec/avcodec.h)
     message(FATAL_ERROR "FFmpeg not found in ${FFMPEG_DIR}, please run scripts/build-ffmpeg.sh first")
 endif()
+foreach(lib libraw/lib/libraw.a exiv2/lib/libexiv2.a)
+    if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/deps/${lib})
+        message(FATAL_ERROR "deps/${lib} not found, please run scripts/build-photolibs.sh first")
+    endif()
+endforeach()
 find_package(Threads REQUIRED)
+target_include_directories(thumbarium_lib SYSTEM PRIVATE deps/libraw/include deps/exiv2/include)
+target_compile_definitions(thumbarium_lib PRIVATE LIBRAW_NODLL)
+target_link_libraries(thumbarium_lib PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/deps/libraw/lib/libraw.a ${CMAKE_CURRENT_SOURCE_DIR}/deps/exiv2/lib/libexiv2.a)
 target_include_directories(thumbarium_lib SYSTEM PRIVATE ${FFMPEG_DIR}/include)
 target_link_libraries(thumbarium_lib PRIVATE
     ${FFMPEG_DIR}/lib/libavformat.a ${FFMPEG_DIR}/lib/libavcodec.a
     ${FFMPEG_DIR}/lib/libswscale.a ${FFMPEG_DIR}/lib/libavutil.a
+    ${FFMPEG_DIR}/../dav1d/lib/libdav1d.a
     z Threads::Threads)
 if(WIN32)
-    target_link_libraries(thumbarium_lib PRIVATE bcrypt)
+    target_link_libraries(thumbarium_lib PRIVATE bcrypt ws2_32 psapi)
 elseif(APPLE)
     target_link_libraries(thumbarium_lib PRIVATE "-framework CoreFoundation" iconv)
 else()

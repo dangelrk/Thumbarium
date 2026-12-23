@@ -1,0 +1,28 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="copy-plus.svg">lucide/copy-plus.svg</file>
+        <file alias="database.svg">lucide/database.svg</file>
+        <file alias="disc.svg">lucide/disc.svg</file>
+        <file alias="disc-2.svg">lucide/disc-2.svg</file>
+        <file alias="disc-3.svg">lucide/disc-3.svg</file>
+        <file alias="file.svg">lucide/file.svg</file>
+        <file alias="film.svg">lucide/film.svg</file>
+        <file alias="folder.svg">lucide/folder.svg</file>
+        <file alias="folder-open.svg">lucide/folder-open.svg</file>
+        <file alias="folder-up.svg">lucide/folder-up.svg</file>
+        <file alias="gallery-thumbnails.svg">lucide/gallery-thumbnails.svg</file>
+        <file alias="hard-drive.svg">lucide/hard-drive.svg</file>
+        <file alias="house.svg">lucide/house.svg</file>
+        <file alias="image.svg">lucide/image.svg</file>
+        <file alias="import.svg">lucide/import.svg</file>
+        <file alias="log-out.svg">lucide/log-out.svg</file>
+        <file alias="music.svg">lucide/music.svg</file>
+        <file alias="network.svg">lucide/network.svg</file>
+        <file alias="package.svg">lucide/package.svg</file>
+        <file alias="refresh-cw.svg">lucide/refresh-cw.svg</file>
+        <file alias="search.svg">lucide/search.svg</file>
+        <file alias="settings.svg">lucide/settings.svg</file>
+        <file alias="trash-2.svg">lucide/trash-2.svg</file>
+        <file alias="usb.svg">lucide/usb.svg</file>
+    </qresource>
+</RCC>

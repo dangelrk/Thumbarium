@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ScanWin</class>
+ <widget class="QDialog" name="ScanWin">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>400</width>
+    <height>300</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Dialog</string>
+  </property>
+  <property name="sizeGripEnabled">
+   <bool>true</bool>
+  </property>
+  <property name="modal">
+   <bool>true</bool>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout" stretch="1,0,0">
+   <item>
+    <layout class="QGridLayout" name="gridLayout" columnstretch="0,1,0">
+     <item row="0" column="1">
+      <widget class="QLineEdit" name="edtBasePath"/>
+     </item>
+     <item row="0" column="2">
+      <widget class="QPushButton" name="btnBasePath">
+       <property name="text">
+        <string>Select Basepath</string>
+       </property>
+       <property name="icon">
+        <iconset>
+         <normaloff>:/icons/folder-open.svg</normaloff>:/icons/folder-open.svg</iconset>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="1">
+      <widget class="QLineEdit" name="edtMediaName"/>
+     </item>
+     <item row="2" column="0">
+      <widget class="QLabel" name="label_3">
+       <property name="font">
+        <font>
+         <weight>75</weight>
+         <bold>true</bold>
+        </font>
+       </property>
+       <property name="text">
+        <string>Mediatype</string>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="1">
+      <widget class="QComboBox" name="cmbType">
+       <item>
+        <property name="text">
+         <string>Unknown</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/folder.svg</normaloff>:/icons/folder.svg</iconset>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string notr="true">CD</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/disc.svg</normaloff>:/icons/disc.svg</iconset>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string notr="true">DVD</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/disc-3.svg</normaloff>:/icons/disc-3.svg</iconset>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string notr="true">BluRay</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/disc-2.svg</normaloff>:/icons/disc-2.svg</iconset>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Harddisk</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/hard-drive.svg</normaloff>:/icons/hard-drive.svg</iconset>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Folder</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/folder.svg</normaloff>:/icons/folder.svg</iconset>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Network</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/network.svg</normaloff>:/icons/network.svg</iconset>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Flash</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/usb.svg</normaloff>:/icons/usb.svg</iconset>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>other</string>
+        </property>
+        <property name="icon">
+         <iconset>
+          <normaloff>:/icons/package.svg</normaloff>:/icons/package.svg</iconset>
+        </property>
+       </item>
+      </widget>
+     </item>
+     <item row="1" column="0">
+      <widget class="QLabel" name="label_2">
+       <property name="font">
+        <font>
+         <weight>75</weight>
+         <bold>true</bold>
+        </font>
+       </property>
+       <property name="text">
+        <string>Medianame</string>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="0">
+      <widget class="QLabel" name="label">
+       <property name="font">
+        <font>
+         <weight>75</weight>
+         <bold>true</bold>
+        </font>
+       </property>
+       <property name="text">
+        <string>Basepath</string>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="1">
+      <spacer name="verticalSpacer">
+       <property name="orientation">
+        <enum>Qt::Vertical</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>20</width>
+         <height>40</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="label_4">
+     <property name="text">
+      <string>Note: This will add a new media, regardless if it was scanned before or not. If you need to update use rescan instead.</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="horizontalLayout" stretch="1,0,0">
+     <item>
+      <spacer name="horizontalSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btnScan">
+       <property name="text">
+        <string>Scan</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btnCancel">
+       <property name="text">
+        <string>Cancel</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources>
+
+ </resources>
+ <connections/>
+</ui>

@@ -1,0 +1,15 @@
+build*/
+*.user
+.qtcreator/
+CMakeFiles/
+CMakeCache.txt
+
+# catalogues are private data
+*.thumbarium
+*.thumbarium-journal
+portable.ini
+
+.DS_Store
+.vscode/
+.idea/
+__pycache__/

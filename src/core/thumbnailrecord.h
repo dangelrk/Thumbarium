@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2015-2026 Ronny Krueger
+
+#pragma once
+
+#include "database.h"
+#include "entryrecord.h"
+#include "recordbase.h"
+
+#include <QByteArray>
+#include <QImage>
+
+class ThumbnailRecord : public RecordBase
+{
+	public:
+		ThumbnailRecord(DataBase *database) : RecordBase(database) {}
+
+		static const QString &getTableDefinition() { return mTableDefinition; }
+		static void prepareFullSelectQuery(QSqlQuery &query);
+		static void prepareFullSelectQueryByEntry(QSqlQuery &query, DataBase::Id entry, int count = -1);
+
+		void prepareInsertQuery(QSqlQuery &query) const override;
+		void prepareUpdateQuery(QSqlQuery &query) const override;
+		void prepareRemoveQuery(QSqlQuery &query) const override;
+		void prepareSelectQuery(QSqlQuery &query) const override;
+		void prepareSelectQuery(QSqlQuery &query, const DataBase::Id id) const override;
+
+		void setFromQuery(QSqlQuery &query) override;
+
+		inline DataBase::Id getId() const { return mId; }
+		inline DataBase::Id getEntry() const { return mEntry; }
+		QImage *getImage() const;
+		inline const QByteArray &getImageData() const { return mImageData; }
+
+		inline void setNewId(DataBase::Id newId) override { mId = newId; }
+
+		inline void setId(DataBase::Id id) { mId = id; mChanged = true; }
+		inline void setEntry(DataBase::Id entry) { mEntry = entry; mChanged = true; }
+		inline void setEntry(const EntryRecord &entry) { mEntry = entry.getId(); mChanged = true; }
+		inline void setEntry(const EntryRecord *entry) { mEntry = entry->getId(); mChanged = true; }
+		inline void setImageData(const QByteArray &data) { mImageData.clear(); mImageData = data; mChanged = true; }
+
+		void clear() override;
+
+		bool loadByEntry(DataBase::Id entry);
+
+	private:
+		DataBase::Id mId;
+		DataBase::Id mEntry;
+		QByteArray	 mImageData;
+
+		static const QString mTableDefinition;
+
+		void prepareFields(QSqlQuery &query) const;
+};

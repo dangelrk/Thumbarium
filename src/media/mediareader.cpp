@@ -27,14 +27,35 @@ static QByteArray fingerprint(QIODevice *device)
 
 	hash.addData(QByteArray::number(size));
 	if(!device->seek(0)) return QByteArray();
-	hash.addData(device->read(block));
+	QByteArray part = device->read(block);
+	if(part.size() != qMin(block, size)) return QByteArray();		// not readable, better none than a wrong one
+	hash.addData(part);
 	if(size > block) {
-		if(!device->seek(qMax(block, size - block))) return QByteArray();
-		hash.addData(device->read(block));
+		const qint64 start = qMax(block, size - block);
+		if(!device->seek(start)) return QByteArray();
+		part = device->read(size - start);
+		if(part.size() != size - start) return QByteArray();
+		hash.addData(part);
 	}
 	device->seek(0);
 
 	return hash.result();
+}
+
+// A transport stream has the byte 0x47 at the start of every packet, but a
+// recording may begin in the middle of one. Packets have 188 bytes, on Blu-ray
+// and in some recorders 192 or 204.
+static bool isTransportStream(const QByteArray &data)
+{
+	for(const int length : {188, 192, 204}) {
+		for(int start = 0; start < length; start++) {
+			int packets = 0;
+			for(qsizetype i = start; (i < data.size()) && (data.at(i) == '\x47'); i += length) packets++;
+			if((packets >= 3) && (start + static_cast<qsizetype>(packets) * length >= data.size())) return true;
+		}
+	}
+
+	return false;
 }
 
 QByteArray MediaReader::toJpeg(const QImage &image, int quality)
@@ -134,7 +155,9 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	}
 
 	// .ts is also used for TypeScript and Qt translations
-	if((type == FileType::GT_VIDEO) && fileName.endsWith(".ts", Qt::CaseInsensitive) && !file.peek(1).startsWith('\x47')) {
+	const bool		 ambiguous = (type == FileType::GT_VIDEO) && fileName.endsWith(".ts", Qt::CaseInsensitive);
+	const QByteArray start	   = ambiguous ? file.peek(2048) : QByteArray();
+	if(!start.isEmpty() && !isTransportStream(start)) {
 		result.notMedia = true;
 		result.ok		= true;
 		return result;
@@ -146,7 +169,13 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	QBuffer	   buffer(&data);
 	QIODevice *device = &file;
 	if((type != FileType::GT_VIDEO) && (type != FileType::GT_AUDIO) && (file.size() <= MaxPhotoInMemory)) {
-		data = file.readAll();
+		// in portions, a CD needs long enough for a large photo to be cancelled
+		data.reserve(file.size());
+		while((data.size() < file.size()) && !stop()) {
+			const QByteArray part = file.read(1024 * 1024);
+			if(part.isEmpty()) break;
+			data += part;
+		}
 		if(data.size() != file.size()) {
 			result.error = file.errorString();
 			return result;
@@ -156,10 +185,7 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	}
 
 	result.fingerprint = fingerprint(device);
-	if(result.fingerprint.isEmpty()) {
-		result.error = device->errorString();
-		return result;
-	}
+	device->seek(0);		// a film with a scratch may still have good pictures
 
 	switch(type) {
 		case FileType::GT_IMAGE:

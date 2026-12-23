@@ -23,6 +23,11 @@ class TestMedia : public QObject
 		void broken_data();
 		void broken();
 		void typeScript();
+		void transportStream();
+		void shortFilm();
+		void exifWithoutTimeZone();
+		void hugeRawHeader();
+		void stopped();
 		void fingerprint();
 
 	private:
@@ -139,7 +144,7 @@ void TestMedia::broken_data()
 {
 	QTest::addColumn<QString>("name");
 	QTest::addColumn<QByteArray>("data");
-	for(const char *name : {"a.jpg", "a.png", "a.mkv", "a.mp4", "a.cr2", "a.heic", "a.ts"}) {
+	for(const char *name : {"a.jpg", "a.png", "a.mkv", "a.mp4", "a.cr2", "a.heic", "a.m2ts"}) {
 		QTest::addRow("text in %s", name) << name << QByteArray("G not what the name says");
 		QTest::addRow("empty %s", name) << name << QByteArray();
 	}
@@ -174,6 +179,53 @@ void TestMedia::fingerprint()
 	QVERIFY(read("c.mp3", data).fingerprint != first);
 	data.chop(1);
 	QVERIFY(read("d.mp3", data).fingerprint != first);
+}
+
+void TestMedia::transportStream()
+{
+	// no pictures inside, but it must be recognised, also when cut off in a packet
+	const QByteArray packets = (QByteArray("\x47\x1f\xff\x10", 4) + QByteArray(184, 'x')).repeated(200);
+	QVERIFY(!read("a.ts", packets).notMedia);
+	QVERIFY(!read("b.ts", packets.mid(100)).notMedia);
+	QVERIFY(!read("c.ts", ("time" + packets.left(188)).repeated(200)).notMedia);
+	QVERIFY(read("d.ts", "GGGG import { a } from 'b';\n" + QByteArray(3000, ' ')).notMedia);
+}
+
+void TestMedia::shortFilm()
+{
+	const MediaResult result = read("short.avi", TestFiles::avi(320, 240, 3, 5));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QVERIFY(result.previews.size() >= 3);
+	QVERIFY(result.previews.size() <= 4);		// title and each picture once
+}
+
+void TestMedia::exifWithoutTimeZone()
+{
+	// does not exist as German local time
+	QByteArray jpeg = TestFiles::jpegWithExif(TestFiles::picture(400, 300));
+	jpeg.replace("2019:07:31 12:34:56", "2019:03:31 02:30:00");
+	QCOMPARE(read("gap.jpg", jpeg).taken, QString("2019-03-31T02:30:00"));
+}
+
+void TestMedia::hugeRawHeader()
+{
+	QByteArray data = TestFiles::dng(1200, 800).left(5000);
+	data.replace(QByteArray("\x00\x01\x04\x00\x01\x00\x00\x00\xb0\x04\x00\x00", 12), QByteArray("\x00\x01\x04\x00\x01\x00\x00\x00\x60\xea\x00\x00", 12));
+	data.replace(QByteArray("\x01\x01\x04\x00\x01\x00\x00\x00\x20\x03\x00\x00", 12), QByteArray("\x01\x01\x04\x00\x01\x00\x00\x00\x30\x75\x00\x00", 12));
+	QElapsedTimer timer;
+	timer.start();
+	QVERIFY(!read("huge.dng", data).ok);
+	QVERIFY(timer.elapsed() < 2000);
+}
+
+void TestMedia::stopped()
+{
+	const QString path = mDir.filePath("large.jpg");
+	QVERIFY(TestFiles::write(path, QByteArray(200 * 1024 * 1024, 'x')));
+	int asked = 0;
+	QVERIFY(!MediaReader::read(path, FileType::GT_IMAGE, mSettings, [&asked] { asked++; return true; }).ok);
+	QVERIFY(asked > 0);
+	QVERIFY(asked < 10);
 }
 
 QTEST_MAIN(TestMedia)

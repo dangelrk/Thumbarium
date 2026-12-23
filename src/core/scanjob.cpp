@@ -641,7 +641,7 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 
 			QElapsedTimer timer;
 			timer.start();
-			bool	   timedOut = false;
+			std::atomic<bool> timedOut{false};		// RAW files ask from two threads
 			const auto stop		= [&] {
 				if(timer.elapsed() > FileTimeout) timedOut = true;
 				return timedOut || isCancelled();
@@ -674,12 +674,13 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 	}
 
 	// Somebody took the medium away: that says nothing about the files
-	const bool lost = (errors > 0) && !isMediumThere();
+	// that could not be read, and a film may have got only some of its pictures
+	const bool lost = !isCancelled() && !isMediumThere();
 	if(lost) {
 		for(qsizetype i = 0; i < tasks.size(); i++) {
-			if(!finished.at(i) || results.at(i).ok) continue;
+			if(!finished.at(i)) continue;
 			finished[i] = false;
-			errors--;
+			if(!results.at(i).ok) errors--;
 			count--;
 		}
 	}

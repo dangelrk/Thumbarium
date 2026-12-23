@@ -49,9 +49,12 @@ void PhotoMetadata::read(const QByteArray &data, MediaResult &result)
 
 		// not Exif.Image.DateTime: that is when a program last changed the file
 		for(const char *key : {"Exif.Photo.DateTimeOriginal", "Exif.Image.DateTimeOriginal", "Exif.Photo.DateTimeDigitized"}) {
-			const QDateTime taken = QDateTime::fromString(text(exif, key), "yyyy:MM:dd HH:mm:ss");
-			if(taken.isValid() && (taken.date().year() > 1800)) {
-				result.taken = taken.toString(Qt::ISODate);
+			// date and time apart: as local time 2:30 may not exist on some days
+			const QString value = text(exif, key);
+			const QDate	  date	= QDate::fromString(value.left(10), "yyyy:MM:dd");
+			const QTime	  time	= QTime::fromString(value.mid(11, 8), "HH:mm:ss");
+			if(date.isValid() && time.isValid() && (date.year() > 1800)) {
+				result.taken = date.toString(Qt::ISODate) + 'T' + time.toString(Qt::ISODate);
 				break;
 			}
 		}

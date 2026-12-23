@@ -13,6 +13,8 @@
 #include <QTransform>
 
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 
 extern "C" {
@@ -35,6 +37,7 @@ QString errorText(int code)
 struct Source {
 	QIODevice	 *device;
 	StopFunction  stop;
+	int			  errors = 0;
 };
 
 int readSource(void *opaque, uint8_t *buffer, int size)
@@ -43,9 +46,17 @@ int readSource(void *opaque, uint8_t *buffer, int size)
 
 	if(source->stop()) return AVERROR_EXIT;
 
-	const qint64 count = source->device->read(reinterpret_cast<char *>(buffer), size);
+	const qint64 position = source->device->pos();
+	const qint64 count	  = source->device->read(reinterpret_cast<char *>(buffer), size);
 
-	if(count < 0)  return AVERROR(EIO);
+	if(count < 0) {
+		// A scratch: go on behind it, the decoder copes with a gap. Not for
+		// ever, every attempt may take the drive many seconds.
+		const qint64 gap = qMin<qint64>(size, source->device->size() - position);
+		if((gap <= 0) || (++source->errors > 32) || !source->device->seek(position + gap)) return AVERROR(EIO);
+		std::memset(buffer, 0, static_cast<size_t>(gap));
+		return static_cast<int>(gap);
+	}
 	if(count == 0) return AVERROR_EOF;
 
 	return static_cast<int>(count);
@@ -72,6 +83,29 @@ int interrupted(void *opaque)
 	return static_cast<Source *>(opaque)->stop() ? 1 : 0;
 }
 
+// The turn or reflection that brings a picture upright, from the display matrix
+// of the file; only multiples of 90 degrees
+QTransform uprightTransform(const AVPacketSideData *data)
+{
+	if((data == nullptr) || (data->size < 9 * sizeof(int32_t))) return QTransform();
+
+	const int32_t *m	= reinterpret_cast<const int32_t *>(data->data);
+	const auto	   sign = [](int32_t value) { return (value < 0) ? -1.0 : 1.0; };
+	const auto	   size = [](int32_t value) { return std::abs(static_cast<double>(value)); };
+
+	if((size(m[0]) + size(m[4]) == 0.0) && (size(m[1]) + size(m[3]) == 0.0)) return QTransform();
+	if(size(m[0]) + size(m[4]) >= size(m[1]) + size(m[3])) return QTransform(sign(m[0]), 0.0, 0.0, sign(m[4]), 0.0, 0.0);
+	return QTransform(0.0, sign(m[1]), sign(m[3]), 0.0, 0.0, 0.0);
+}
+
+void setColorProfile(QImage &image, const AVPacketSideData *data)
+{
+	if((data != nullptr) && !image.isNull()) image.setColorSpace(QColorSpace::fromIccProfile(QByteArray(reinterpret_cast<const char *>(data->data), static_cast<int>(data->size))));
+}
+
+// no photo or film is larger, but a damaged header may claim it
+const int64_t MaxPixels = 400000000;
+
 // An opened file with its best video stream and decoder
 class Film
 {
@@ -91,7 +125,8 @@ class Film
 		Film(const Film &) = delete;
 		Film &operator=(const Film &) = delete;
 
-		bool open();
+		// a photo file may hold several pictures, then the main one is wanted
+		bool open(bool photo);
 
 		QString			 error() const { return mError; }
 		AVFormatContext *format() const { return mFormat; }
@@ -99,12 +134,15 @@ class Film
 		AVCodecContext	*codec() const { return mCodec; }
 
 		QSize  displaySize() const;
-		int	   rotation() const;
+		QTransform upright() const;
+		int64_t	   timestamp() const { return mTimestamp; }		// of the last frame
 		qint64 durationMs() const;
 
 		// "exact" decodes up to the given time, otherwise the key frame before it
 		QImage frameAt(qint64 ms, bool exact, int maxSide);
 		QImage nextFrame(int64_t target, int maxSide);
+		QImage firstFrame(int maxSide);
+		QImage photo();
 
 		// HEIC photos consist of many tiles, each in a stream of its own
 		const AVStreamGroup *tileGrid() const;
@@ -120,13 +158,19 @@ class Film
 		AVFrame			*mFrame	 = nullptr;
 		SwsContext		*mScaler = nullptr;
 		QString			 mError;
+		int64_t			 mTimestamp	 = AV_NOPTS_VALUE;
+		bool			 mNeedKey	 = false;			// nothing decodes before the next key frame
+		int64_t			 mLatestKey	 = INT64_MAX;		// ... which must not come later than this
+		bool			 mKeyTooLate = false;
+
+		const AVPacketSideData *sideData(AVPacketSideDataType type) const;
 
 		bool   fail(const QString &text) { mError = text; return false; }
 		QImage convert(int maxSide);
 		QImage toRgb(const AVFrame *frame, const QSize &size);
 };
 
-bool Film::open()
+bool Film::open(bool photo)
 {
 	const int bufferSize = 256 * 1024;
 	uint8_t	 *buffer	 = static_cast<uint8_t *>(av_malloc(bufferSize));
@@ -138,6 +182,7 @@ bool Film::open()
 	}
 
 	mFormat = avformat_alloc_context();
+	if(mFormat == nullptr) return fail(QCoreApplication::translate("MediaReader", "Out of memory"));
 	mFormat->pb = mIO;
 	mFormat->flags |= AVFMT_FLAG_CUSTOM_IO;
 	mFormat->interrupt_callback.callback = interrupted;
@@ -150,7 +195,11 @@ bool Film::open()
 	if(res < 0) return fail(errorText(res));
 
 	const AVCodec *decoder = nullptr;
-	const int	   index   = av_find_best_stream(mFormat, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
+	int			   wanted  = -1;
+	for(unsigned int i = 0; photo && (i < mFormat->nb_streams); i++) {
+		if(mFormat->streams[i]->disposition & AV_DISPOSITION_DEFAULT) wanted = static_cast<int>(i);
+	}
+	const int index = av_find_best_stream(mFormat, AVMEDIA_TYPE_VIDEO, wanted, -1, &decoder, 0);
 	if((index < 0) || (decoder == nullptr)) return fail(QCoreApplication::translate("MediaReader", "No readable video stream"));
 
 	mStream = mFormat->streams[index];
@@ -159,7 +208,8 @@ bool Film::open()
 	}
 
 	mCodec = avcodec_alloc_context3(decoder);
-	avcodec_parameters_to_context(mCodec, mStream->codecpar);
+	if((mCodec == nullptr) || (avcodec_parameters_to_context(mCodec, mStream->codecpar) < 0)) return fail(QCoreApplication::translate("MediaReader", "Out of memory"));
+	mCodec->max_pixels	 = MaxPixels;
 	mCodec->pkt_timebase = mStream->time_base;
 	mCodec->thread_count = 2;		// several films are read at the same time
 
@@ -168,6 +218,7 @@ bool Film::open()
 
 	mPacket = av_packet_alloc();
 	mFrame	= av_frame_alloc();
+	if((mPacket == nullptr) || (mFrame == nullptr)) return fail(QCoreApplication::translate("MediaReader", "Out of memory"));
 
 	return true;
 }
@@ -178,21 +229,20 @@ QSize Film::displaySize() const
 	const int		 height = mStream->codecpar->height;
 	const AVRational sar	= av_guess_sample_aspect_ratio(mFormat, mStream, nullptr);
 
-	if((sar.num > 0) && (sar.den > 0)) width = static_cast<int>(std::lround(width * av_q2d(sar)));
+	// pixels ten times as wide as high are a damaged header
+	if((sar.num > 0) && (sar.den > 0) && (av_q2d(sar) < 10.0) && (av_q2d(sar) > 0.1)) width = static_cast<int>(std::lround(width * av_q2d(sar)));
 
 	return QSize(width, height);
 }
 
-int Film::rotation() const
+const AVPacketSideData *Film::sideData(AVPacketSideDataType type) const
 {
-	const AVPacketSideData *data = av_packet_side_data_get(mStream->codecpar->coded_side_data, mStream->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+	return av_packet_side_data_get(mStream->codecpar->coded_side_data, mStream->codecpar->nb_coded_side_data, type);
+}
 
-	if((data == nullptr) || (data->size < 9 * sizeof(int32_t))) return 0;
-
-	const double angle = av_display_rotation_get(reinterpret_cast<const int32_t *>(data->data));
-	if(std::isnan(angle)) return 0;
-
-	return ((static_cast<int>(std::lround(-angle / 90.0)) * 90) % 360 + 360) % 360;
+QTransform Film::upright() const
+{
+	return uprightTransform(sideData(AV_PKT_DATA_DISPLAYMATRIX));
 }
 
 qint64 Film::durationMs() const
@@ -205,25 +255,57 @@ qint64 Film::durationMs() const
 
 QImage Film::frameAt(qint64 ms, bool exact, int maxSide)
 {
-	int64_t target = av_rescale_q(ms, AVRational{1, 1000}, mStream->time_base);
+	const auto units  = [this](qint64 time) { return av_rescale_q(time, AVRational{1, 1000}, mStream->time_base); };
+	int64_t	   target = units(ms);
 	if(mStream->start_time != AV_NOPTS_VALUE) target += mStream->start_time;
 
-	if(av_seek_frame(mFormat, mStream->index, target, AVSEEK_FLAG_BACKWARD) < 0) return QImage();
-	avcodec_flush_buffers(mCodec);
 	mCodec->skip_frame = exact ? AVDISCARD_DEFAULT : AVDISCARD_NONKEY;
 
-	return nextFrame(exact ? target : INT64_MIN, maxSide);
+	// Further on it goes faster than back to a key frame before the last picture
+	if(exact && (mTimestamp != AV_NOPTS_VALUE) && (target >= mTimestamp)) {
+		const AVIndexEntry *key = avformat_index_get_entry_from_timestamp(mStream, target, AVSEEK_FLAG_BACKWARD);
+		if((target - mTimestamp <= units(1000)) || ((key != nullptr) && (key->timestamp <= mTimestamp))) {
+			if(target == mTimestamp) return QImage();
+			const QImage image = nextFrame(target, maxSide);
+			if(!image.isNull()) return image;
+		}
+	}
+
+	// Some formats only find a time, not a key frame, and nothing before the
+	// next key frame can be decoded. If that comes too late, start earlier.
+	for(const qint64 earlier : {0, 2000, 10000, -1}) {
+		const int64_t start = (earlier < 0) ? ((mStream->start_time != AV_NOPTS_VALUE) ? mStream->start_time : 0) : target - units(earlier);
+		if(av_seek_frame(mFormat, mStream->index, start, AVSEEK_FLAG_BACKWARD) < 0) {
+			if(earlier < 0) break;
+			continue;
+		}
+		avcodec_flush_buffers(mCodec);
+		mNeedKey	= true;
+		mKeyTooLate = false;
+		mLatestKey	= (exact && (earlier >= 0)) ? target : INT64_MAX;
+
+		const QImage image = nextFrame(exact ? target : INT64_MIN, maxSide);
+		if(!mKeyTooLate || mSource.stop()) return image;
+	}
+
+	return QImage();
 }
 
 QImage Film::nextFrame(int64_t target, int maxSide)
 {
 	bool draining = false;
+	int	 dropped  = 0;
+	int	 untimed  = 0;
 
 	while(!mSource.stop()) {
 		const int res = avcodec_receive_frame(mCodec, mFrame);
 
 		if(res == 0) {
-			if((target == INT64_MIN) || (mFrame->best_effort_timestamp == AV_NOPTS_VALUE) || (mFrame->best_effort_timestamp >= target)) {
+			// The first pictures after a jump may lack their time in recordings.
+			// A few of them can be skipped, other films have no times at all.
+			const bool noTime = (mFrame->best_effort_timestamp == AV_NOPTS_VALUE);
+			if((target == INT64_MIN) || (noTime && (++untimed > 25)) || (!noTime && (mFrame->best_effort_timestamp >= target))) {
+				mTimestamp = mFrame->best_effort_timestamp;
 				return convert(maxSide);
 			}
 			continue;
@@ -232,12 +314,25 @@ QImage Film::nextFrame(int64_t target, int maxSide)
 
 		if(draining) break;
 		if(av_read_frame(mFormat, mPacket) < 0) {
+			mNeedKey = false;
 			avcodec_send_packet(mCodec, nullptr);
 			draining = true;
 			continue;
 		}
 		// damaged packets are skipped, the next one may be fine
-		if(mPacket->stream_index == mStream->index) avcodec_send_packet(mCodec, mPacket);
+		if(mPacket->stream_index == mStream->index) {
+			// a few films do without marked key frames at all
+			if(mNeedKey && ((mPacket->flags & AV_PKT_FLAG_KEY) || (++dropped > 1000))) {
+				const int64_t time = (mPacket->pts != AV_NOPTS_VALUE) ? mPacket->pts : mPacket->dts;
+				mNeedKey = false;
+				if((time != AV_NOPTS_VALUE) && (time > mLatestKey)) {
+					mKeyTooLate = true;
+					av_packet_unref(mPacket);
+					return QImage();
+				}
+			}
+			if(!mNeedKey) avcodec_send_packet(mCodec, mPacket);
+		}
 		av_packet_unref(mPacket);
 	}
 
@@ -253,10 +348,10 @@ QImage Film::convert(int maxSide)
 	if((maxSide > 0) && (qMax(size.width(), size.height()) > maxSide)) size.scale(maxSide, maxSide, Qt::KeepAspectRatio);
 	size = size.expandedTo(QSize(1, 1));
 
-	const QImage image = toRgb(mFrame, size);
-	const int	 angle = rotation();
+	const QImage	 image	   = toRgb(mFrame, size);
+	const QTransform transform = upright();
 
-	return (angle == 0) ? image : image.transformed(QTransform().rotate(angle));
+	return (image.isNull() || transform.isIdentity()) ? image : image.transformed(transform);
 }
 
 QImage Film::toRgb(const AVFrame *frame, const QSize &size)
@@ -276,7 +371,23 @@ QImage Film::toRgb(const AVFrame *frame, const QSize &size)
 
 	uint8_t	 *data[4]	  = {image.bits(), nullptr, nullptr, nullptr};
 	const int lines[4]	  = {static_cast<int>(image.bytesPerLine()), 0, 0, 0};
-	sws_scale(mScaler, frame->data, frame->linesize, 0, frame->height, data, lines);
+	return (sws_scale(mScaler, frame->data, frame->linesize, 0, frame->height, data, lines) > 0) ? image : QImage();
+}
+
+QImage Film::firstFrame(int maxSide)
+{
+	av_seek_frame(mFormat, mStream->index, 0, AVSEEK_FLAG_BACKWARD);
+	avcodec_flush_buffers(mCodec);
+	mCodec->skip_frame = AVDISCARD_DEFAULT;
+	mNeedKey		   = false;
+
+	return nextFrame(INT64_MIN, maxSide);
+}
+
+QImage Film::photo()
+{
+	QImage image = nextFrame(INT64_MIN, 0);
+	setColorProfile(image, sideData(AV_PKT_DATA_ICC_PROFILE));
 
 	return image;
 }
@@ -284,22 +395,28 @@ QImage Film::toRgb(const AVFrame *frame, const QSize &size)
 const AVStreamGroup *Film::tileGrid() const
 {
 	const AVStreamGroup *found = nullptr;
+	bool				 plain = false;		// the main picture is no grid
+
+	for(unsigned int i = 0; i < mFormat->nb_streams; i++) {
+		if(mFormat->streams[i]->disposition & AV_DISPOSITION_DEFAULT) plain = true;
+	}
 
 	// the main picture is marked as default, others may be depth or gain maps
 	for(unsigned int i = 0; i < mFormat->nb_stream_groups; i++) {
 		const AVStreamGroup *group = mFormat->stream_groups[i];
 		if(group->type != AV_STREAM_GROUP_PARAMS_TILE_GRID) continue;
-		if((found == nullptr) || (group->disposition & AV_DISPOSITION_DEFAULT)) found = group;
+		if(group->disposition & AV_DISPOSITION_DEFAULT) return group;
+		if(found == nullptr) found = group;
 	}
 
-	return found;
+	return plain ? nullptr : found;
 }
 
 QImage Film::readTiles(const AVStreamGroup *group)
 {
 	const AVStreamGroupTileGrid *grid = group->params.tile_grid;
 
-	if((grid->coded_width <= 0) || (grid->coded_height <= 0) || (static_cast<qint64>(grid->coded_width) * grid->coded_height > 400000000LL)) return QImage();
+	if((grid->coded_width <= 0) || (grid->coded_height <= 0) || (static_cast<int64_t>(grid->coded_width) * grid->coded_height > MaxPixels)) return QImage();
 
 	QImage canvas(grid->coded_width, grid->coded_height, QImage::Format_RGB32);
 	if(canvas.isNull()) return QImage();
@@ -321,16 +438,19 @@ QImage Film::readTiles(const AVStreamGroup *group)
 		const AVCodec			*decoder = (par == nullptr) ? nullptr : avcodec_find_decoder(par->codec_id);
 		if((decoder != nullptr) && !done.contains(index)) {
 			AVCodecContext *codec = avcodec_alloc_context3(decoder);
-			avcodec_parameters_to_context(codec, par);
-			codec->thread_count = 1;
-			if((avcodec_open2(codec, decoder, nullptr) == 0) && (avcodec_send_packet(codec, mPacket) == 0)) {
+			if(codec != nullptr) {
+				codec->thread_count = 1;
+				codec->max_pixels	= MaxPixels;
+			}
+			if((codec != nullptr) && (avcodec_parameters_to_context(codec, par) >= 0) && (avcodec_open2(codec, decoder, nullptr) == 0) && (avcodec_send_packet(codec, mPacket) == 0)) {
 				avcodec_send_packet(codec, nullptr);
 				if((avcodec_receive_frame(codec, mFrame) == 0) && (mFrame->width > 0) && (mFrame->height > 0)) {
 					const QImage tile = toRgb(mFrame, QSize(mFrame->width, mFrame->height));
 					for(unsigned int i = 0; i < grid->nb_tiles; i++) {
+						if(tile.isNull()) break;
 						if(static_cast<int>(grid->offsets[i].idx) == index) painter.drawImage(grid->offsets[i].horizontal, grid->offsets[i].vertical, tile);
 					}
-					done.insert(index);
+					if(!tile.isNull()) done.insert(index);
 				}
 			}
 			avcodec_free_context(&codec);
@@ -343,15 +463,12 @@ QImage Film::readTiles(const AVStreamGroup *group)
 
 	QImage image = canvas.copy(grid->horizontal_offset, grid->vertical_offset, grid->width, grid->height);
 
-	const AVPacketSideData *matrix = av_packet_side_data_get(grid->coded_side_data, grid->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
-	if((matrix != nullptr) && (matrix->size >= 9 * sizeof(int32_t))) {
-		const double angle = av_display_rotation_get(reinterpret_cast<const int32_t *>(matrix->data));
-		if(!std::isnan(angle)) image = image.transformed(QTransform().rotate(-std::lround(angle / 90.0) * 90.0));
-	}
+	const QTransform transform = uprightTransform(av_packet_side_data_get(grid->coded_side_data, grid->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX));
+	if(!transform.isIdentity()) image = image.transformed(transform);
 
 	const AVPacketSideData *icc = av_packet_side_data_get(grid->coded_side_data, grid->nb_coded_side_data, AV_PKT_DATA_ICC_PROFILE);
 	if(icc == nullptr) icc = av_packet_side_data_get(group->streams[0]->codecpar->coded_side_data, group->streams[0]->codecpar->nb_coded_side_data, AV_PKT_DATA_ICC_PROFILE);
-	if(icc != nullptr) image.setColorSpace(QColorSpace::fromIccProfile(QByteArray(reinterpret_cast<const char *>(icc->data), static_cast<int>(icc->size))));
+	setColorProfile(image, icc);
 
 	return image;
 }
@@ -410,13 +527,13 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 	av_log_set_level(AV_LOG_QUIET);
 
 	Film film(device, stop);
-	if(!film.open()) {
+	if(!film.open(false)) {
 		result.error = film.error();
 		return;
 	}
 
 	QSize size = film.displaySize();
-	if(film.rotation() % 180 != 0) size.transpose();
+	if(film.upright().m11() == 0.0) size.transpose();
 
 	const AVRational rate = av_guess_frame_rate(film.format(), film.stream(), nullptr);
 
@@ -450,19 +567,21 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		const qint64 step  = result.durationMs / (settings.framesPerVideo + 1);
 		const bool	 exact = (step < 10000);
 
+		int64_t last = AV_NOPTS_VALUE;
 		for(int i = 1; (i <= settings.framesPerVideo) && !stop(); i++) {
 			QImage image = film.frameAt(step * i, exact, decodeSize);
 			if(image.isNull() && !exact) image = film.frameAt(step * i, true, decodeSize);
-			if(!image.isNull()) add(image, step * i);
+			if(image.isNull()) continue;
+			// very short, or few key frames: the same picture once is enough
+			if((last != AV_NOPTS_VALUE) && (film.timestamp() == last)) continue;
+			last = film.timestamp();
+			add(image, step * i);
 		}
 	}
 
 	if(result.previews.isEmpty() && !stop()) {
 		// no length or no index: at least the beginning
-		av_seek_frame(film.format(), film.stream()->index, 0, AVSEEK_FLAG_BACKWARD);
-		avcodec_flush_buffers(film.codec());
-		film.codec()->skip_frame = AVDISCARD_DEFAULT;
-		const QImage image = film.nextFrame(INT64_MIN, decodeSize);
+		const QImage image = film.firstFrame(decodeSize);
 		if(!image.isNull()) add(image, 0);
 	}
 
@@ -480,9 +599,9 @@ QImage VideoReader::readImage(QIODevice *device, QString &codec, const StopFunct
 	av_log_set_level(AV_LOG_QUIET);
 
 	Film film(device, stop);
-	if(!film.open()) return QImage();
+	if(!film.open(true)) return QImage();
 
 	codec = avcodec_get_name(film.codec()->codec_id);
 	const AVStreamGroup *tiles = film.tileGrid();
-	return (tiles != nullptr) ? film.readTiles(tiles) : film.nextFrame(INT64_MIN, 0);
+	return (tiles != nullptr) ? film.readTiles(tiles) : film.photo();
 }

@@ -7,12 +7,46 @@
 
 #include <QTransform>
 
+#include <chrono>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
+#include <thread>
 
 static int progress(void *data, enum LibRaw_progress, int, int)
 {
 	return (*static_cast<const StopFunction *>(data))() ? 1 : 0;		// 1 cancels
 }
+
+// The decoders of LibRaw only look at a flag of their own
+class Canceller
+{
+	public:
+		Canceller(LibRaw *raw, const StopFunction &stop)
+			: mThread([this, raw, stop] {
+				  std::unique_lock<std::mutex> lock(mMutex);
+				  while(!mWake.wait_for(lock, std::chrono::milliseconds(50), [this] { return mDone; })) {
+					  if(stop()) raw->setCancelFlag();
+				  }
+			  })
+		{
+		}
+		~Canceller()
+		{
+			{
+				const std::lock_guard<std::mutex> lock(mMutex);
+				mDone = true;
+			}
+			mWake.notify_one();
+			mThread.join();
+		}
+
+	private:
+		std::mutex				mMutex;
+		std::condition_variable mWake;
+		bool					mDone = false;
+		std::thread				mThread;		// last, it uses the others
+};
 
 // dcraw notation: 3 = 180 degrees, 5 = 90 counterclockwise, 6 = 90 clockwise
 static QImage upright(const QImage &image, int flip)
@@ -70,6 +104,9 @@ QImage RawReader::read(const QByteArray &data, MediaResult &result, const MediaS
 	const std::unique_ptr<LibRaw> raw(new LibRaw);
 
 	raw->set_progress_handler(progress, const_cast<StopFunction *>(&stop));
+	raw->set_dataerror_handler([](void *, const char *, INT64) {}, nullptr);		// not to the console
+	raw->imgdata.rawparams.max_raw_memory_mb = 1024;
+	const Canceller canceller(raw.get(), stop);
 
 	int error = raw->open_buffer(data.constData(), static_cast<size_t>(data.size()));
 	if(error != LIBRAW_SUCCESS) {
@@ -87,6 +124,13 @@ QImage RawReader::read(const QByteArray &data, MediaResult &result, const MediaS
 
 	const QImage preview = embedded(*raw, settings.previewSize);
 	if((qMax(preview.width(), preview.height()) >= settings.previewSize) || stop()) return preview;
+
+	// even strongly compressed, a pixel needs more than half a bit; otherwise a
+	// damaged header makes a small file ask for gigabytes
+	if(static_cast<qint64>(sizes.raw_width) * sizes.raw_height > data.size() * 16LL) {
+		if(preview.isNull()) result.error = QString::fromUtf8(libraw_strerror(LIBRAW_IO_ERROR));
+		return preview;
+	}
 
 	// only a small one inside: develop at half size, good enough for a preview
 	raw->imgdata.params.half_size	  = 1;

@@ -37,7 +37,7 @@ DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 	mView = new PreviewView;
 	mName = new QLabel;
 	mData = new QLabel;
-	mOpen = new QPushButton(tr("Open original"));
+	mOpen = new QPushButton(Icons::get("external-link"), tr("Open original"));	// with the icon at once, or the window grows later
 
 	QFont bold = mName->font();
 	bold.setBold(true);

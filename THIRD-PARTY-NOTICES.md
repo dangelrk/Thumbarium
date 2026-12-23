@@ -35,6 +35,35 @@ are libstdc++ and libgcc (GPL-3.0 with GCC Runtime Library Exception) and
 winpthreads (MIT, BSD-3-Clause). Qt itself includes further components, listed
 at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
 
-Every package must come with the license texts of everything named here and with
-the corresponding source: Thumbarium, the build scripts, the exact archives they
-download, and Qt.
+Every package must come with the license texts of everything named here and
+with this file.
+
+## Source code / Quellcode
+
+The complete source of the ready-made Windows packages can be downloaded free of
+charge from the addresses below, all of it unmodified. The packages as a whole
+are distributed under the GPL, version 3; the LGPL libraries in them may be used
+under it as well.
+
+Der vollständige Quellcode der fertigen Windows-Pakete ist unter diesen Adressen
+kostenlos zu bekommen, alles unverändert:
+
+| Component | Source archive |
+|---|---|
+| Thumbarium, with all build scripts | <https://github.com/dangelrk/Thumbarium> (the tag of the version) |
+| Qt 6.12.0, qtbase | <https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtbase-everywhere-src-6.12.0.tar.xz> |
+| Qt 6.12.0, qtsvg | <https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtsvg-everywhere-src-6.12.0.tar.xz> |
+| Qt 6.12.0, qtimageformats | <https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtimageformats-everywhere-src-6.12.0.tar.xz> |
+| Qt 6.12.0, qttranslations | <https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qttranslations-everywhere-src-6.12.0.tar.xz> |
+| FFmpeg 9.0.3 | <https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz> |
+| dav1d 1.5.5 | <https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz> |
+| LibRaw 0.22.3 | <https://www.libraw.org/data/LibRaw-0.22.3.tar.gz> |
+| Exiv2 0.28.9 | <https://github.com/Exiv2/exiv2/archive/refs/tags/v0.28.9.tar.gz> |
+
+`docs/BUILD.md` in the Thumbarium source explains how to build everything. The
+scripts there download FFmpeg, dav1d, LibRaw and Exiv2 by themselves and check
+their SHA-256; Qt comes from the Qt installer or from the archives above.
+
+So baut man selbst: siehe `docs/BUILD.md`. Die Skripte dort laden FFmpeg, dav1d,
+LibRaw und Exiv2 selbst herunter und prüfen die Prüfsummen; Qt kommt aus dem
+Qt-Installer oder aus den Archiven oben.

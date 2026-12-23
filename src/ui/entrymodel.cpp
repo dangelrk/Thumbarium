@@ -4,9 +4,11 @@
 #include "entrymodel.h"
 
 #include "folderrecord.h"
+#include "tags.h"
 
 #include <QCollator>
 #include <QDateTime>
+#include <QSet>
 #include <QVariant>
 
 #include <algorithm>
@@ -35,6 +37,32 @@ static QString sortText(const QString &name)
 EntryModel::EntryModel(QObject *parent) : QAbstractListModel(parent)
 {
 	mThumbs.setMaxCost(96 * 1024);		// KiB
+}
+
+EntryModel::FileTypes EntryModel::fileTypes(DataBase *db)
+{
+	QSet<QString> media, other;
+	QSqlQuery	  query = db->newQuery();
+
+	// rtrim() takes away everything behind the last dot
+	query.setForwardOnly(true);
+	query.exec("SELECT DISTINCT generictype, lower(substr(filename, length(rtrim(filename, replace(filename, '.', ''))) + 1)) FROM Entry WHERE instr(filename, '.') > 0");
+	while(query.next()) {
+		const QString ending = query.value(1).toString();
+		const QString name	 = Tags::typeName('.' + ending);
+
+		if(query.value(0).toInt() != FileType::GT_UNKNOWN) {
+			media << name;
+		} else if(!ending.isEmpty() && (ending.size() <= 5) && std::all_of(ending.cbegin(), ending.cend(), [](QChar c) { return c.isLetterOrNumber(); })) {
+			other << name;		// longer ones are rather a part of the name
+		}
+	}
+	other -= media;
+
+	FileTypes result{media.values(), other.values()};
+	result.media.sort();
+	result.other.sort();
+	return result;
 }
 
 void EntryModel::setDataBase(DataBase *db)
@@ -158,6 +186,8 @@ bool EntryModel::matches(const Item &item) const
 			if(item.status != EntryRecord::ES_FAILED) return false;
 			break;
 	}
+
+	if(!mFilter.fileType.isEmpty() && (Tags::typeName(item.name) != mFilter.fileType)) return false;
 
 	if(mFilter.from.isValid() || mFilter.to.isValid()) {
 		const QDate date = QDateTime::fromSecsSinceEpoch(item.time).date();

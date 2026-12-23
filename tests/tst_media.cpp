@@ -123,8 +123,8 @@ void TestMedia::film()
 	for(const MediaPreview &preview : result.previews.mid(1)) different.insert(preview.jpeg);
 	QCOMPARE(different.size(), mSettings.framesPerVideo);
 
-	// and the colours are right: 1250 ms is nearest to frame 6
-	const QColor expected = QColor::fromHsv((6 * 47) % 360, 200, 200);
+	// and the colours are right: 1818 ms is nearest to frame 9
+	const QColor expected = QColor::fromHsv((9 * 47) % 360, 200, 200);
 	const QColor actual	  = QImage::fromData(result.previews.at(1).jpeg).pixelColor(5, 5);
 	QVERIFY2(qAbs(expected.red() - actual.red()) < 12 && qAbs(expected.green() - actual.green()) < 12 && qAbs(expected.blue() - actual.blue()) < 12,
 			 qPrintable(expected.name() + " " + actual.name()));

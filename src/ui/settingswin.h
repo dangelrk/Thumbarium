@@ -7,7 +7,7 @@
 
 #include "settingsrecord.h"
 
-class QSpinBox;
+class QComboBox;
 
 // Settings of the open catalog
 class SettingsWin : public QDialog
@@ -21,9 +21,9 @@ class SettingsWin : public QDialog
 
 	private:
 		SettingsRecord *mSettings;
-		QSpinBox	   *mThumbSize;
-		QSpinBox	   *mPreviewSize;
-		QSpinBox	   *mFrameSize;
-		QSpinBox	   *mFrames;
-		QSpinBox	   *mQuality;
+		QComboBox	   *mThumbSize;
+		QComboBox	   *mPreviewSize;
+		QComboBox	   *mFrameSize;
+		QComboBox	   *mFrames;
+		QComboBox	   *mQuality;
 };

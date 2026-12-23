@@ -3,6 +3,7 @@
         <file>thumbarium.svg</file>
         <file alias="arrow-down-wide-narrow.svg">lucide/arrow-down-wide-narrow.svg</file>
         <file alias="arrow-up-narrow-wide.svg">lucide/arrow-up-narrow-wide.svg</file>
+        <file alias="chart-pie.svg">lucide/chart-pie.svg</file>
         <file alias="chevron-left.svg">lucide/chevron-left.svg</file>
         <file alias="chevron-right.svg">lucide/chevron-right.svg</file>
         <file alias="copy-plus.svg">lucide/copy-plus.svg</file>
@@ -26,6 +27,7 @@
         <file alias="music.svg">lucide/music.svg</file>
         <file alias="network.svg">lucide/network.svg</file>
         <file alias="package.svg">lucide/package.svg</file>
+        <file alias="pencil.svg">lucide/pencil.svg</file>
         <file alias="refresh-cw.svg">lucide/refresh-cw.svg</file>
         <file alias="search.svg">lucide/search.svg</file>
         <file alias="settings.svg">lucide/settings.svg</file>

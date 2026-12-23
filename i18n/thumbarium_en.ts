@@ -160,6 +160,14 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>Re&amp;name medium or change its type ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Statistics of this medium ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>Remove &amp;medium ...</source>
             <translation type="unfinished" />
         </message>
@@ -292,7 +300,19 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>Turn the order around</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>Size of the thumbnails</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Descending</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Ascending</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -538,6 +558,29 @@
         </message>
         <message>
             <source>No picture could be decoded</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>MediumWin</name>
+        <message>
+            <source>Edit medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Name in the catalog:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Type:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>A medium with the name %1 already exists. Please choose another name.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
             <translation type="unfinished" />
         </message>
     </context>
@@ -908,6 +951,10 @@
         </message>
         <message>
             <source>Pictures in it:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Pictures in the catalog:</source>
             <translation type="unfinished" />
         </message>
         <message>

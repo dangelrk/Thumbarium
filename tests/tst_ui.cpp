@@ -4,6 +4,7 @@
 #include "appsettings.h"
 #include "catalogjobs.h"
 #include "mainwin.h"
+#include "mediumwin.h"
 #include "previewwin.h"
 #include "progresswin.h"
 #include "scanwin.h"
@@ -29,6 +30,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTranslator>
+#include <QToolButton>
 #include <QTreeView>
 #include <QtTest>
 
@@ -48,6 +50,11 @@ class TestUi : public QObject
 		void tags();
 		void treeScrolls();
 		void statistics();
+		void statisticsOfMedium();
+		void editMedium();
+		void fileTypeFilter();
+		void sortOrder();
+		void settingsChoices();
 		void dialogs();
 		void aboutBox();
 		void closeQuestionOutlivesJob();
@@ -457,6 +464,164 @@ void TestUi::statistics()
 	shot(&window, "14-statistics");
 	window.findChild<QTabWidget *>()->setCurrentIndex(2);
 	shot(&window, "15-types");
+}
+
+void TestUi::statisticsOfMedium()
+{
+	const QString file = mDir.filePath("two.thumbarium");
+	DataBase	  db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.create());
+	const DataBase::Id a = db.resolveFolderPath("A", "x/y", FolderRecord::FR_CD, true);
+	const DataBase::Id b = db.resolveFolderPath("B", "z", FolderRecord::FR_DVD, true);
+	QSqlQuery		   query = db.newQuery();
+	QVERIFY(query.exec(QString("INSERT INTO Entry (filename, folder, generictype, filesize, mtime, status) VALUES ('1.jpg', %1, 1, 10, 1, 0), ('2.mkv', %1, 3, 20, 1, 3), ('3.jpg', %2, 1, 40, 1, 0)").arg(a).arg(b)));
+	QVERIFY(query.exec("INSERT INTO Preview (entry, kind, position, image) SELECT id, 0, 0, zeroblob(id * 100) FROM Entry"));
+
+	FolderRecord folder(&db);
+	QVERIFY(folder.load(a));
+	QVERIFY(folder.load(folder.getParent()));
+	const StatisticsWin::Data one = StatisticsWin::collect(&db, folder.getParent());
+	QVERIFY(one.ok);
+	QCOMPARE(one.media, 1);
+	QCOMPARE(one.folders, 2);
+	QCOMPARE(one.all.files, 2);
+	QCOMPARE(one.all.size, 30);
+	QCOMPARE(one.unreadable, 1);
+	QCOMPARE(one.previews, 2);
+	QCOMPARE(one.previewBytes, 300);
+	const StatisticsWin::Data all = StatisticsWin::collect(&db);
+	QCOMPARE(all.media, 2);
+	QCOMPARE(all.folders, 3);
+	QCOMPARE(all.all.files, 3);
+	QCOMPARE(all.previewBytes, 600);
+
+	StatisticsWin window(&db, folder.getParent());
+	QVERIFY(window.windowTitle().endsWith(": A"));
+	QCOMPARE(window.findChild<QTabWidget *>()->count(), 4);
+	window.setAttribute(Qt::WA_DontShowOnScreen);
+	window.show();
+	shot(&window, "16-medium-statistics");
+}
+
+void TestUi::editMedium()
+{
+	const QString file = mDir.filePath("two.thumbarium");
+	MainWin		  win;
+	show(win);
+	QVERIFY(win.useCatalog(file, false));
+	QTreeView *tree = win.findChild<QTreeView *>();
+	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
+	QCOMPARE(tree->currentIndex().data().toString(), QString("A"));
+
+	// through the menu, as the user does it
+	const auto edit = [&](const QString &name, int type, bool taken = false) {
+		QTimer::singleShot(100, &win, [this, name, type, taken] {
+			MediumWin *dialog = qobject_cast<MediumWin *>(QApplication::activeModalWidget());
+			if(dialog == nullptr) return;
+			dialog->findChild<QLineEdit *>()->setText(name);
+			QComboBox *box = dialog->findChild<QComboBox *>();
+			box->setCurrentIndex(box->findData(type));
+			shot(dialog, "17-medium");
+			if(taken) answer(100, QMessageBox::Ok);
+			dialog->accept();
+			if(dialog->isVisible()) dialog->reject();
+		});
+		return QMetaObject::invokeMethod(&win, "editMedium");
+	};
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.open());
+	const auto type = [&](const QString &name) {
+		QSqlQuery query = db.newQuery();
+		query.prepare("SELECT type FROM Folder WHERE parent IS NULL AND name = ?");
+		query.addBindValue(name);
+		return (query.exec() && query.next()) ? query.value(0).toInt() : -1;
+	};
+
+	QVERIFY(edit("B", FolderRecord::FR_HDD, true));
+	QCOMPARE(type("A"), int(FolderRecord::FR_CD));
+	QCOMPARE(type("B"), int(FolderRecord::FR_DVD));
+
+	QVERIFY(edit(" Neuer Name ", FolderRecord::FR_HDD));
+	QCOMPARE(type("Neuer Name"), int(FolderRecord::FR_HDD));
+	QCOMPARE(type("A"), -1);
+	QCOMPARE(tree->currentIndex().data().toString(), QString("Neuer Name"));		// still selected
+	QVERIFY(edit("Neuer Name", FolderRecord::FR_FLASH));							// only the type
+	QCOMPARE(type("Neuer Name"), int(FolderRecord::FR_FLASH));
+}
+
+void TestUi::fileTypeFilter()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
+	QComboBox *type = win.findChild<QComboBox *>("type");
+	QVERIFY(type->findData("JPG") > 0);
+	QVERIFY(type->findData("TXT") > type->findData("AVI"));
+
+	// also from the top, without "Include subfolders"
+	QCOMPARE(win.entries()->rowCount(), 0);
+	type->setCurrentIndex(type->findData("AVI"));
+	QCOMPARE(win.entries()->rowCount(), 1);
+	QCOMPARE(win.entries()->item(0).type, FileType::GT_VIDEO);
+	type->setCurrentIndex(type->findData("JPG"));
+	QCOMPARE(win.entries()->rowCount(), 13);
+	shot(&win, "18-filter");
+
+	// a catalog without this type shows all files again
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QCOMPARE(type->currentData().toString(), QString("JPG"));
+	QVERIFY(type->findData("AVI") < 0);
+	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
+	type->setCurrentIndex(type->findData("AVI"));
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QCOMPARE(type->currentIndex(), 0);
+}
+
+void TestUi::sortOrder()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QToolButton	 *order	 = win.findChild<QToolButton *>("order");
+	const QString before = order->text();
+	QCOMPARE(win.entries()->item(0).name, QString("Bild 1.jpg"));
+	order->click();
+	QCOMPARE(win.entries()->item(0).name, QString("Bild 500.jpg"));
+	QVERIFY(order->text() != before);
+	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortSize);
+	QCOMPARE(win.entries()->item(0).size, 500);
+	order->click();
+	QCOMPARE(win.entries()->item(0).size, 1);
+	QCOMPARE(order->text(), before);
+}
+
+void TestUi::settingsChoices()
+{
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir.filePath("settings.thumbarium"));
+	QVERIFY(db.create());
+	MediaSettings values;
+	QCOMPARE(values.framesPerVideo, 10);
+	QCOMPARE(values.quality, 50);
+
+	// a value that is not in the list survives
+	values.quality		  = 77;
+	values.framesPerVideo = 13;
+	db.getSettings()->setValues(values);
+	SettingsWin window(db.getSettings());
+	QCOMPARE(window.findChildren<QComboBox *>().size(), 5);
+	window.accept();
+	QCOMPARE(db.getSettings()->values().quality, 77);
+	QCOMPARE(db.getSettings()->values().framesPerVideo, 13);
+	QCOMPARE(db.getSettings()->values().thumbSize, values.thumbSize);
+	QCOMPARE(db.getSettings()->values().previewSize, values.previewSize);
+	QCOMPARE(db.getSettings()->values().frameSize, values.frameSize);
 }
 
 void TestUi::aboutBox()

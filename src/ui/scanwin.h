@@ -26,6 +26,8 @@ class ScanWin : public QDialog
 
 		void accept() override;
 
+		static QComboBox *createTypeBox();		// all types of media, with icons
+
 	private slots:
 		void choosePath();
 		void pathChanged();

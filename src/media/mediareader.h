@@ -21,8 +21,8 @@ struct MediaSettings {
 	int thumbSize	   = 256;	// longest side of the overview thumbnail
 	int previewSize	   = 800;	// longest side of the photo preview
 	int frameSize	   = 480;	// longest side of a film frame
-	int framesPerVideo = 15;
-	int quality		   = 80;	// JPEG
+	int framesPerVideo = 10;
+	int quality		   = 50;	// JPEG
 };
 
 struct MediaPreview {

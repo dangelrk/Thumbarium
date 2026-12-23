@@ -7,6 +7,7 @@
 #include "catalogjobs.h"
 #include "cdcatimporter.h"
 #include "icons.h"
+#include "mediumwin.h"
 #include "previewwin.h"
 #include "progresswin.h"
 #include "scanwin.h"
@@ -43,6 +44,7 @@
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -51,6 +53,8 @@
 
 static const int IdRole	  = Qt::UserRole + 1;
 static const int TypeRole = Qt::UserRole + 2;
+
+static const int FixedFilters = EntryModel::Unreadable + 1;		// file types follow in the list
 
 // Message boxes would take a name like "<b>" for HTML
 static QString plain(QString text)
@@ -102,6 +106,8 @@ void MainWin::createActions()
 	mAdd	  = action(tr("&Add medium ..."), QKeySequence("Ctrl+Shift+N"), &MainWin::addMedium);
 	mRefresh  = action(tr("&Refresh medium"), QKeySequence("F5"), &MainWin::refreshMedium);
 	mRetry	  = action(tr("Read &unreadable files again"), QKeySequence(), &MainWin::retryFailed);
+	mEdit	  = action(tr("Re&name medium or change its type ..."), QKeySequence("F2"), &MainWin::editMedium);
+	mMediumStatistics = action(tr("&Statistics of this medium ..."), QKeySequence("Ctrl+Shift+I"), &MainWin::showMediumStatistics);
 	mRemove	  = action(tr("Remove &medium ..."), QKeySequence(), &MainWin::removeMedium);
 	mImport	  = action(tr("&Import CdCat catalog ..."), QKeySequence(), &MainWin::importCdCat);
 	mCompact  = action(tr("&Compact catalog"), QKeySequence(), &MainWin::compactCatalog);
@@ -142,7 +148,7 @@ void MainWin::createActions()
 	catalog->addActions({mStatistics, mImport, mCompact, mSettings});
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
-	menuBar()->addMenu(tr("&Medium"))->addActions({mAdd, mRefresh, mRetry, mRemove});
+	menuBar()->addMenu(tr("&Medium"))->addActions({mAdd, mRefresh, mRetry, mEdit, mMediumStatistics, mRemove});
 	QMenu *view = menuBar()->addMenu(tr("&View"));
 	view->addActions({mRecursive, mDescending});
 	view->addSeparator();
@@ -182,7 +188,7 @@ void MainWin::createWidgets()
 	mTree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
 	mTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	mTree->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mTree->addActions({mRefresh, mRetry, mRemove});
+	mTree->addActions({mRefresh, mRetry, mEdit, mMediumStatistics, mRemove});
 	connect(mTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::folderChanged);
 
 	mList = new QListView;
@@ -228,6 +234,9 @@ void MainWin::createWidgets()
 	addAction(find);
 
 	mType = new QComboBox;
+	mType->setObjectName("type");
+	mType->setMaxVisibleItems(30);
+	mType->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Unreadable files")});
 	connect(mType, &QComboBox::currentIndexChanged, this, &MainWin::filterChanged);
 
@@ -243,8 +252,15 @@ void MainWin::createWidgets()
 	connect(mUseDate, &QCheckBox::toggled, this, &MainWin::filterChanged);
 
 	mSort = new QComboBox;
+	mSort->setObjectName("sort");
 	mSort->addItems({tr("By name"), tr("By date"), tr("By size"), tr("By type"), tr("By length")});
 	connect(mSort, &QComboBox::currentIndexChanged, this, &MainWin::sortingChanged);
+
+	mOrder = new QToolButton;
+	mOrder->setObjectName("order");
+	mOrder->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	mOrder->setToolTip(tr("Turn the order around"));
+	connect(mOrder, &QToolButton::clicked, mDescending, &QAction::toggle);
 
 	mSize = new QSlider(Qt::Horizontal);
 	mSize->setRange(64, 320);
@@ -261,6 +277,7 @@ void MainWin::createWidgets()
 	filter->addWidget(mTo);
 	filter->addSpacing(12);
 	filter->addWidget(mSort);
+	filter->addWidget(mOrder);
 
 	QWidget		*center = new QWidget;
 	QVBoxLayout *column = new QVBoxLayout(center);
@@ -301,6 +318,9 @@ void MainWin::updateIcons()
 	mAdd->setIcon(Icons::get("copy-plus"));
 	mRefresh->setIcon(Icons::get("refresh-cw"));
 	mRetry->setIcon(Icons::get("triangle-alert"));
+	mEdit->setIcon(Icons::get("pencil"));
+	mStatistics->setIcon(Icons::get("chart-pie"));
+	mMediumStatistics->setIcon(Icons::get("chart-pie"));
 	mRemove->setIcon(Icons::get("trash-2"));
 	mImport->setIcon(Icons::get("import"));
 	mCompact->setIcon(Icons::get("shrink"));
@@ -311,6 +331,7 @@ void MainWin::updateIcons()
 	mPreview->setIcon(Icons::get("image"));
 	mOpenOriginal->setIcon(Icons::get("external-link"));
 	mOpenFolder->setIcon(Icons::get("folder"));
+	updateOrder();
 
 	QHash<int, QIcon>	   icons;
 	QList<QStandardItem *> todo = {mFolders->invisibleRootItem()};
@@ -324,6 +345,15 @@ void MainWin::updateIcons()
 			todo << child;
 		}
 	}
+}
+
+// The button shows the order in use
+void MainWin::updateOrder()
+{
+	const bool descending = mDescending->isChecked();
+
+	mOrder->setIcon(Icons::get(descending ? "arrow-down-wide-narrow" : "arrow-up-narrow-wide"));
+	mOrder->setText(descending ? tr("Descending") : tr("Ascending"));
 }
 
 void MainWin::changeEvent(QEvent *event)
@@ -346,6 +376,8 @@ void MainWin::updateActions()
 	mAdd->setEnabled(open && idle);
 	mRefresh->setEnabled(medium && idle);
 	mRetry->setEnabled(medium && idle);
+	mEdit->setEnabled(medium && idle);
+	mMediumStatistics->setEnabled(medium);
 	mRemove->setEnabled(medium && idle);
 	mImport->setEnabled(open && idle);
 	mCompact->setEnabled(open && idle);
@@ -455,7 +487,24 @@ void MainWin::loadFolders()
 	mTree->verticalScrollBar()->setValue(scrolled);
 	mTree->scrollTo(mTree->currentIndex());
 
+	loadFileTypes();
 	loadEntries(selected == currentFolder(), true);
+}
+
+// The filter offers the file types that are in the catalog, below the fixed ones
+void MainWin::loadFileTypes()
+{
+	const QSignalBlocker block(mType);
+	const QString		 chosen = mType->currentData().toString();
+	const int			 index	= mType->currentIndex();
+
+	while(mType->count() > FixedFilters) mType->removeItem(FixedFilters);
+	const EntryModel::FileTypes types = EntryModel::fileTypes(mDB);
+	for(const QStringList &names : {types.media, types.other}) {
+		if(!names.isEmpty()) mType->insertSeparator(mType->count());
+		for(const QString &name : names) mType->addItem(name, name);
+	}
+	mType->setCurrentIndex(chosen.isEmpty() ? index : qMax(0, mType->findData(chosen)));
 }
 
 DataBase::Id MainWin::currentFolder() const
@@ -488,7 +537,8 @@ void MainWin::loadEntries(bool stay, bool fresh)
 	EntryModel::Filter filter;
 
 	filter.text = mSearch->text();
-	filter.type = static_cast<EntryModel::TypeFilter>(mType->currentIndex());
+	filter.fileType = mType->currentData().toString();
+	if(filter.fileType.isEmpty()) filter.type = static_cast<EntryModel::TypeFilter>(mType->currentIndex());
 	if(mUseDate->isChecked()) {
 		filter.from = mFrom->date();
 		filter.to	= mTo->date();
@@ -498,8 +548,8 @@ void MainWin::loadEntries(bool stay, bool fresh)
 	const DataBase::Id selected = (stay && current.isValid()) ? mEntries->item(current.row()).id : 0;
 	const int		   scrolled = mList->verticalScrollBar()->value();
 
-	// a search always looks below the chosen folder, too
-	const bool recursive = mRecursive->isChecked() || !filter.text.trimmed().isEmpty() || (filter.type == EntryModel::Unreadable);
+	// a search always looks below the chosen folder, too, and so does the choice of a file type
+	const bool recursive = mRecursive->isChecked() || !filter.text.trimmed().isEmpty() || !filter.fileType.isEmpty() || (filter.type == EntryModel::Unreadable);
 	if(!mEntries->load(currentFolder(), recursive, filter, fresh)) statusBar()->showMessage(tr("The catalog cannot be read."), 10000);
 
 	if(!stay) mList->scrollToTop();
@@ -525,6 +575,8 @@ void MainWin::filterChanged()
 
 void MainWin::sortingChanged()
 {
+	updateOrder();
+
 	const QModelIndex  current	= mList->currentIndex();
 	const DataBase::Id selected = current.isValid() ? mEntries->item(current.row()).id : 0;
 
@@ -598,7 +650,18 @@ void MainWin::showStatistics()
 	if(mDB == nullptr) return;
 
 	QApplication::setOverrideCursor(Qt::WaitCursor);
-	StatisticsWin dialog(mDB, this);
+	StatisticsWin dialog(mDB, FolderRecord::TopLevel, this);
+	QApplication::restoreOverrideCursor();
+	dialog.exec();
+}
+
+void MainWin::showMediumStatistics()
+{
+	const DataBase::Id medium = currentMedium();
+	if((mDB == nullptr) || (medium == FolderRecord::TopLevel)) return;
+
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	StatisticsWin dialog(mDB, medium, this);
 	QApplication::restoreOverrideCursor();
 	dialog.exec();
 }
@@ -868,6 +931,14 @@ void MainWin::refresh(bool retryFailed)
 		if(job->result() == Job::Cancelled) statusBar()->showMessage(tr("Cancelled. \"Refresh medium\" continues where it stopped."), 10000);
 		else statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
 	});
+}
+
+void MainWin::editMedium()
+{
+	const DataBase::Id medium = currentMedium();
+	if(medium == FolderRecord::TopLevel) return;
+
+	if(MediumWin(mDB, medium, this).exec()) loadFolders();
 }
 
 void MainWin::removeMedium()

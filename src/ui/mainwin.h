@@ -21,6 +21,7 @@ class QSlider;
 class QSplitter;
 class QStandardItem;
 class QStandardItemModel;
+class QToolButton;
 class QTreeView;
 
 class MainWin : public QMainWindow
@@ -48,7 +49,9 @@ class MainWin : public QMainWindow
 		void addMedium();
 		void refreshMedium();
 		void retryFailed();
+		void editMedium();
 		void removeMedium();
+		void showMediumStatistics();
 		void importCdCat();
 		void compactCatalog();
 		void editTagColors();
@@ -84,12 +87,13 @@ class MainWin : public QMainWindow
 		QLineEdit			 *mSearch;
 		QComboBox			 *mType;
 		QComboBox			 *mSort;
+		QToolButton			 *mOrder;
 		QCheckBox			 *mUseDate;
 		QDateEdit			 *mFrom;
 		QDateEdit			 *mTo;
 		QSlider				 *mSize;
 
-		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mRemove, *mImport, *mCompact, *mSettings, *mQuit, *mAbout;
+		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mQuit, *mAbout;
 		QAction *mRecursive, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder;
 
 		void		 createActions();
@@ -97,7 +101,9 @@ class MainWin : public QMainWindow
 		void		 updateIcons();
 		void		 updateActions();
 		void		 updateCount();
+		void		 updateOrder();
 		void		 loadFolders();
+		void		 loadFileTypes();
 		void		 loadEntries(bool stay, bool fresh);
 		void		 restoreEntry(DataBase::Id entry, int scrolled);
 		void		 setThumbSize(int size);

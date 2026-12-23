@@ -3,20 +3,23 @@
 
 #include "settingswin.h"
 
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QMessageBox>
-#include <QSpinBox>
 
-static QSpinBox *spinBox(int minimum, int maximum, int step, int value, const QString &suffix)
+#include <algorithm>
+
+// A list to choose from. A value of the catalog that is not in it is added.
+static QComboBox *choices(QList<int> values, int current, const QString &suffix)
 {
-	QSpinBox *box = new QSpinBox;
+	QComboBox *box = new QComboBox;
 
-	box->setRange(minimum, maximum);
-	box->setSingleStep(step);
-	box->setValue(value);
-	box->setSuffix(suffix);
+	if(!values.contains(current)) values << current;
+	std::sort(values.begin(), values.end());
+	for(int value : std::as_const(values)) box->addItem(QString::number(value) + suffix, value);
+	box->setCurrentIndex(box->findData(current));
 
 	return box;
 }
@@ -27,11 +30,11 @@ SettingsWin::SettingsWin(SettingsRecord *settings, QWidget *parent) : QDialog(pa
 
 	setWindowTitle(tr("Settings of this catalog"));
 
-	mThumbSize	 = spinBox(64, 512, 32, values.thumbSize, tr(" pixels"));
-	mPreviewSize = spinBox(256, 4096, 64, values.previewSize, tr(" pixels"));
-	mFrameSize	 = spinBox(128, 1920, 32, values.frameSize, tr(" pixels"));
-	mFrames		 = spinBox(1, 100, 1, values.framesPerVideo, QString());
-	mQuality	 = spinBox(30, 100, 5, values.quality, " %");
+	mThumbSize	 = choices({128, 160, 192, 256, 320, 384, 512}, values.thumbSize, tr(" pixels"));
+	mPreviewSize = choices({480, 640, 800, 1024, 1280, 1600, 1920, 2560, 3840}, values.previewSize, tr(" pixels"));
+	mFrameSize	 = choices({240, 320, 480, 640, 800, 960, 1280, 1920}, values.frameSize, tr(" pixels"));
+	mFrames		 = choices({1, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100}, values.framesPerVideo, QString());
+	mQuality	 = choices({30, 40, 50, 60, 70, 80, 90, 100}, values.quality, " %");
 
 	QLabel *note = new QLabel(tr("The longest side is given. Larger previews make the catalog file larger. Changes apply to files read from now on."));
 	note->setWordWrap(true);
@@ -54,11 +57,11 @@ void SettingsWin::accept()
 {
 	MediaSettings values;
 
-	values.thumbSize	  = mThumbSize->value();
-	values.previewSize	  = mPreviewSize->value();
-	values.frameSize	  = mFrameSize->value();
-	values.framesPerVideo = mFrames->value();
-	values.quality		  = mQuality->value();
+	values.thumbSize	  = mThumbSize->currentData().toInt();
+	values.previewSize	  = mPreviewSize->currentData().toInt();
+	values.frameSize	  = mFrameSize->currentData().toInt();
+	values.framesPerVideo = mFrames->currentData().toInt();
+	values.quality		  = mQuality->currentData().toInt();
 	mSettings->setValues(values);
 
 	if(!mSettings->save()) {

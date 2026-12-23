@@ -50,6 +50,7 @@ class EntryModel : public QAbstractListModel
 		struct Filter {
 			QString	   text;
 			TypeFilter type = AllFiles;
+			QString	   fileType;	// like "JPG", empty: all
 			QDate	   from;		// invalid: no limit
 			QDate	   to;
 		};
@@ -57,7 +58,15 @@ class EntryModel : public QAbstractListModel
 			ItemRole = Qt::UserRole
 		};
 
+		// File types in the whole catalog, by name
+		struct FileTypes {
+			QStringList media;
+			QStringList other;
+		};
+
 		explicit EntryModel(QObject *parent = nullptr);
+
+		static FileTypes fileTypes(DataBase *db);
 
 		void setDataBase(DataBase *db);
 		void setFolder(DataBase::Id folder, bool recursive);

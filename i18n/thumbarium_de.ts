@@ -160,6 +160,14 @@
             <translation>&amp;Unlesbare Dateien erneut lesen</translation>
         </message>
         <message>
+            <source>Re&amp;name medium or change its type ...</source>
+            <translation>Medium um&amp;benennen oder Typ ändern ...</translation>
+        </message>
+        <message>
+            <source>&amp;Statistics of this medium ...</source>
+            <translation>&amp;Statistik dieses Mediums ...</translation>
+        </message>
+        <message>
             <source>Remove &amp;medium ...</source>
             <translation>Medium &amp;entfernen ...</translation>
         </message>
@@ -292,8 +300,20 @@
             <translation>Nach Länge</translation>
         </message>
         <message>
+            <source>Turn the order around</source>
+            <translation>Reihenfolge umkehren</translation>
+        </message>
+        <message>
             <source>Size of the thumbnails</source>
             <translation>Größe der Vorschaubilder</translation>
+        </message>
+        <message>
+            <source>Descending</source>
+            <translation>Absteigend</translation>
+        </message>
+        <message>
+            <source>Ascending</source>
+            <translation>Aufsteigend</translation>
         </message>
         <message>
             <source>New catalog</source>
@@ -539,6 +559,29 @@
         <message>
             <source>No picture could be decoded</source>
             <translation>Es konnte kein Bild gelesen werden</translation>
+        </message>
+    </context>
+    <context>
+        <name>MediumWin</name>
+        <message>
+            <source>Edit medium</source>
+            <translation>Medium bearbeiten</translation>
+        </message>
+        <message>
+            <source>Name in the catalog:</source>
+            <translation>Name im Katalog:</translation>
+        </message>
+        <message>
+            <source>Type:</source>
+            <translation>Typ:</translation>
+        </message>
+        <message>
+            <source>A medium with the name %1 already exists. Please choose another name.</source>
+            <translation>Ein Medium mit dem Namen %1 gibt es schon. Bitte einen anderen Namen wählen.</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
     </context>
     <context>
@@ -909,6 +952,10 @@
         <message>
             <source>Pictures in it:</source>
             <translation>Bilder darin:</translation>
+        </message>
+        <message>
+            <source>Pictures in the catalog:</source>
+            <translation>Bilder im Katalog:</translation>
         </message>
         <message>
             <source>Overview</source>

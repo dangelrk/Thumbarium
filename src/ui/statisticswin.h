@@ -6,11 +6,12 @@
 #include <QDialog>
 
 #include "database.h"
+#include "folderrecord.h"
 #include "tags.h"
 
 class QTreeWidget;
 
-// What is in the catalog: files, sizes and playing time by medium, type, codec
+// What is in the catalog or on one medium: files, sizes and playing time by medium, type, codec
 // and resolution
 class StatisticsWin : public QDialog
 {
@@ -37,9 +38,10 @@ class StatisticsWin : public QDialog
 			QList<Row> perMedium, perType, perCodec, perResolution;
 		};
 
-		explicit StatisticsWin(DataBase *db, QWidget *parent = nullptr);
+		// TopLevel: the whole catalog
+		explicit StatisticsWin(DataBase *db, DataBase::Id medium = FolderRecord::TopLevel, QWidget *parent = nullptr);
 
-		static Data collect(DataBase *db);
+		static Data collect(DataBase *db, DataBase::Id medium = FolderRecord::TopLevel);
 
 	private:
 		static QTreeWidget *table(const QString &title, const QList<Row> &rows, const Sum &all);

@@ -25,17 +25,7 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
 
 	mPath = new QLineEdit;
 	mName = new QLineEdit;
-	mType = new QComboBox;
-
-	const auto add = [this](FolderRecord::Type type, const QString &text) { mType->addItem(Icons::get(Icons::forFolder(type)), text, type); };
-	add(FolderRecord::FR_HDD, tr("Hard disk"));
-	add(FolderRecord::FR_FLASH, tr("USB stick, memory card"));
-	add(FolderRecord::FR_CD, tr("CD"));
-	add(FolderRecord::FR_DVD, tr("DVD"));
-	add(FolderRecord::FR_BD, tr("Blu-ray"));
-	add(FolderRecord::FR_NETWORK, tr("Network drive"));
-	add(FolderRecord::FR_FOLDER, tr("Folder"));
-	add(FolderRecord::FR_OTHER, tr("Other"));
+	mType = createTypeBox();
 
 	QPushButton *choose = new QPushButton(Icons::get("folder-open"), tr("Choose ..."));
 	QHBoxLayout *line	= new QHBoxLayout;
@@ -62,6 +52,23 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
 	connect(buttons, &QDialogButtonBox::accepted, this, &ScanWin::accept);
 	connect(buttons, &QDialogButtonBox::rejected, this, &ScanWin::reject);
 	pathChanged();
+}
+
+QComboBox *ScanWin::createTypeBox()
+{
+	QComboBox *box = new QComboBox;
+
+	const auto add = [box](FolderRecord::Type type, const QString &text) { box->addItem(Icons::get(Icons::forFolder(type)), text, type); };
+	add(FolderRecord::FR_HDD, tr("Hard disk"));
+	add(FolderRecord::FR_FLASH, tr("USB stick, memory card"));
+	add(FolderRecord::FR_CD, tr("CD"));
+	add(FolderRecord::FR_DVD, tr("DVD"));
+	add(FolderRecord::FR_BD, tr("Blu-ray"));
+	add(FolderRecord::FR_NETWORK, tr("Network drive"));
+	add(FolderRecord::FR_FOLDER, tr("Folder"));
+	add(FolderRecord::FR_OTHER, tr("Other"));
+
+	return box;
 }
 
 QString ScanWin::path() const

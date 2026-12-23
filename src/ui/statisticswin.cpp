@@ -3,8 +3,6 @@
 
 #include "statisticswin.h"
 
-#include "folderrecord.h"
-
 #include <QDialogButtonBox>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -39,28 +37,32 @@ static QString playingTime(qint64 ms)
 	return StatisticsWin::tr("%1 h %2 min").arg(QLocale().toString(minutes / 60)).arg(minutes % 60);
 }
 
-StatisticsWin::Data StatisticsWin::collect(DataBase *db)
+StatisticsWin::Data StatisticsWin::collect(DataBase *db, DataBase::Id medium)
 {
 	Data				data;
 	QSqlQuery			query = db->newQuery();
 	QMap<qint64, Row>	media;
 	QMap<QString, Row>	types, codecs, resolutions;
 
+	// the chosen medium or all of them, and everything below
+	const QString root = (medium == FolderRecord::TopLevel) ? QString("parent IS NULL OR parent = 0") : QString("id = %1").arg(medium);
+	const QString tree = "WITH RECURSIVE Tree (id, medium) AS (SELECT id, id FROM Folder WHERE " + root + " UNION ALL SELECT f.id, t.medium FROM Folder f JOIN Tree t ON f.parent = t.id) ";
+
 	query.setForwardOnly(true);
-	if(!query.exec("SELECT id, name FROM Folder WHERE parent IS NULL OR parent = 0")) return data;
+	if(!query.exec("SELECT id, name FROM Folder WHERE " + root)) return data;
 	while(query.next()) media[query.value(0).toLongLong()].name = query.value(1).toString();
 	data.media = media.size();
 
-	if(!query.exec("SELECT count(*) FROM Folder") || !query.next()) return data;
+	if(!query.exec(tree + "SELECT count(*) FROM Tree") || !query.next()) return data;
 	data.folders = query.value(0).toLongLong() - data.media;
 
 	// the length is known without loading the pictures
-	if(!query.exec("SELECT count(*), sum(length(image)) FROM Preview") || !query.next()) return data;
+	if(!query.exec((medium == FolderRecord::TopLevel) ? QString("SELECT count(*), sum(length(image)) FROM Preview")
+				   : tree + "SELECT count(*), sum(length(p.image)) FROM Tree t JOIN Entry e ON e.folder = t.id JOIN Preview p ON p.entry = e.id") || !query.next()) return data;
 	data.previews	  = query.value(0).toLongLong();
 	data.previewBytes = query.value(1).toLongLong();
 
-	if(!query.exec("WITH RECURSIVE Tree (id, medium) AS (SELECT id, id FROM Folder WHERE parent IS NULL OR parent = 0 UNION ALL SELECT f.id, t.medium FROM Folder f JOIN Tree t ON f.parent = t.id) "
-				   "SELECT t.medium, e.filename, e.generictype, e.filesize, e.status, d.duration, d.width, d.height, d.codec "
+	if(!query.exec(tree + "SELECT t.medium, e.filename, e.generictype, e.filesize, e.status, d.duration, d.width, d.height, d.codec "
 				   "FROM Tree t JOIN Entry e ON e.folder = t.id LEFT JOIN Detail d ON d.entry = e.id")) return data;
 	while(query.next()) {
 		EntryModel::Item item;
@@ -139,12 +141,14 @@ QTreeWidget *StatisticsWin::table(const QString &title, const QList<Row> &rows, 
 	return tree;
 }
 
-StatisticsWin::StatisticsWin(DataBase *db, QWidget *parent) : QDialog(parent)
+StatisticsWin::StatisticsWin(DataBase *db, DataBase::Id medium, QWidget *parent) : QDialog(parent)
 {
 	const QLocale locale;
-	const Data	  data = collect(db);
+	const Data	  data = collect(db, medium);
+	const bool	  whole	 = (medium == FolderRecord::TopLevel);
+	const QString name	 = whole ? QFileInfo(db->file()).completeBaseName() : data.perMedium.isEmpty() ? QString() : data.perMedium.constFirst().name;
 
-	setWindowTitle(tr("Statistics: %1").arg(QFileInfo(db->file()).completeBaseName()));
+	setWindowTitle(tr("Statistics: %1").arg(name));
 	resize(620, 480);
 
 	QVBoxLayout *layout = new QVBoxLayout(this);
@@ -157,7 +161,7 @@ StatisticsWin::StatisticsWin(DataBase *db, QWidget *parent) : QDialog(parent)
 			if(value.duration > 0) parts << playingTime(value.duration);
 			return parts.join(", ");
 		};
-		row(tr("Media:"), locale.toString(data.media));
+		if(whole) row(tr("Media:"), locale.toString(data.media));
 		row(tr("Folders:"), locale.toString(data.folders));
 		row(tr("All files:"), sum(data.all));
 		row(tr("Photos:"), sum(data.photos));
@@ -166,12 +170,12 @@ StatisticsWin::StatisticsWin(DataBase *db, QWidget *parent) : QDialog(parent)
 		row(tr("Other files:"), sum(data.other));
 		row(tr("Unreadable:"), locale.toString(data.unreadable));
 		row(tr("Not read yet:"), locale.toString(data.pending));
-		row(tr("Size of the catalog:"), locale.formattedDataSize(QFileInfo(db->file()).size()));
-		row(tr("Pictures in it:"), QString("%1, %2").arg(locale.toString(data.previews), locale.formattedDataSize(data.previewBytes)));
+		if(whole) row(tr("Size of the catalog:"), locale.formattedDataSize(QFileInfo(db->file()).size()));
+		row(whole ? tr("Pictures in it:") : tr("Pictures in the catalog:"), QString("%1, %2").arg(locale.toString(data.previews), locale.formattedDataSize(data.previewBytes)));
 
 		QTabWidget *tabs = new QTabWidget;
 		tabs->addTab(overview, tr("Overview"));
-		tabs->addTab(table(tr("Medium"), data.perMedium, data.all), tr("Media"));
+		if(whole) tabs->addTab(table(tr("Medium"), data.perMedium, data.all), tr("Media"));
 		tabs->addTab(table(tr("File type"), data.perType, data.all), tr("File types"));
 		tabs->addTab(table(tr("Codec"), data.perCodec, data.all), tr("Codecs"));
 		tabs->addTab(table(tr("Resolution"), data.perResolution, data.films), tr("Resolutions"));

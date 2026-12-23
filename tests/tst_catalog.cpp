@@ -142,7 +142,8 @@ void TestCatalog::createAndReopen()
 {
 	mDB->close();
 	QVERIFY(mDB->open());
-	QCOMPARE(mDB->getSettings()->values().framesPerVideo, 15);
+	QCOMPARE(mDB->getSettings()->values().framesPerVideo, 10);
+	QCOMPARE(mDB->getSettings()->values().quality, 50);
 	QCOMPARE(mDB->getSettings()->values().previewSize, 800);
 }
 
@@ -215,7 +216,7 @@ void TestCatalog::scan()
 	QCOMPARE(count("SELECT count(*) FROM Entry"), 7);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 4);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 3 AND length(error) > 0"), 3);
-	QCOMPARE(count("SELECT count(*) FROM Preview"), 2 + 2 + 16);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2 + 2 + 11);
 	QCOMPARE(count("SELECT count(*) FROM Medium WHERE scanned > 0"), 1);
 
 	EntryDetail detail;
@@ -459,7 +460,11 @@ void TestCatalog::lockedFileIsReadLater()
 
 void TestCatalog::cancelledFilm()
 {
-	// 4K, or a fast computer is done before anybody can cancel
+	// 4K and many pictures, or a fast computer is done before anybody can cancel
+	MediaSettings values;
+	values.framesPerVideo = 30;
+	mDB->getSettings()->setValues(values);
+	QVERIFY(mDB->getSettings()->save());
 	const QByteArray film = TestFiles::avi(3840, 2160, 32, 1);
 	for(int i = 0; i < 12; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1.avi").arg(i)), film));
 
@@ -470,10 +475,10 @@ void TestCatalog::cancelledFilm()
 	job.cancel();
 	QVERIFY(job.wait(10000));
 	QCOMPARE(job.result(), Job::Cancelled);
-	// finished films have all 16 pictures
-	QCOMPARE(count("SELECT count(*) FROM Entry e WHERE status = 0 AND (SELECT count(*) FROM Preview p WHERE p.entry = e.id) <> 16"), 0);
+	// finished films have all 31 pictures
+	QCOMPARE(count("SELECT count(*) FROM Entry e WHERE status = 0 AND (SELECT count(*) FROM Preview p WHERE p.entry = e.id) <> 31"), 0);
 	QCOMPARE(refreshAll(job.medium(), ScanJob::KeepMissing), Job::Succeeded);
-	QCOMPARE(count("SELECT count(*) FROM Preview"), 12 * 16);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 12 * 31);
 }
 
 static const QString Composed	= QString::fromUtf8("M\xc3\xbcnchen");

@@ -5,7 +5,7 @@ source, run three scripts that download and build the libraries, then CMake. The
 guide covers Windows and macOS; Linux will follow. The text is in German.*
 
 Wer Thumbarium nur benutzen möchte, braucht das alles nicht, dafür gibt es
-fertige Pakete für Windows. Diese Anleitung ist für alle, die selbst bauen oder
+fertige Pakete für Windows und macOS. Diese Anleitung ist für alle, die selbst bauen oder
 etwas ändern wollen. Sie beschreibt Windows und macOS; Linux wird ergänzt,
 sobald dort getestet ist. Hier liegt nur der Quelltext von Thumbarium; Werkzeuge und
 Bibliotheken kommen von ihren eigenen Seiten.

@@ -31,15 +31,18 @@ Parts of these libraries come from others:
   © Adobe Systems (MIT). See `COPYRIGHT` in its source archive.
 - MuPDF: FreeType (FreeType License), jbig2dec (AGPL-3.0), Little CMS (MIT),
   libjpeg of the Independent JPEG Group, OpenJPEG (BSD-2-Clause), Brotli (MIT),
-  fonts by URW++ (SIL OFL 1.1) and Droid Sans Fallback (Apache-2.0).
+  fonts by URW++ (SIL OFL 1.1) and Droid Sans Fallback (Apache-2.0); character
+  maps by Adobe (BSD-3-Clause) and smaller parts listed in
+  `MuPDF-other-notices.txt`, which `scripts/build-mupdf.sh` collects.
 
 ## With ready-made packages
 
 Packages also contain the runtime libraries of the compiler: with MinGW these
 are libstdc++ and libgcc (GPL-3.0 with GCC Runtime Library Exception) and
 winpthreads (MIT, BSD-3-Clause). On macOS the C++ library and zlib are part of
-the system and not in the package. Qt itself includes further components, listed
-at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
+the system and not in the package. Qt itself includes further components,
+see `thirdparty/qt/Qt-third-party-licenses.txt` and
+<https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
 
 Every package must come with the license texts of everything named here and
 with this file.

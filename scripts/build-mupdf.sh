@@ -66,4 +66,47 @@ cp thirdparty/openjpeg/LICENSE "$l/OpenJPEG-LICENSE.txt"
 cp thirdparty/brotli/LICENSE "$l/Brotli-LICENSE.txt"
 cp resources/fonts/urw/OFL.txt "$l/URW-fonts-OFL.txt"
 cp resources/fonts/droid/NOTICE "$l/Droid-font-NOTICE.txt"
+# parts that only say it at the top of their source
+notice() {	# title file from to: the lines between the two patterns
+	printf '\n==== %s\n\n' "$1"
+	text=$(sed -n "/$3/,/$4/p" "$2")
+	[ -n "$text" ] || { echo "no license text in $2" >&2; exit 1; }
+	printf '%s\n' "$text"
+}
+{
+	echo "Parts of MuPDF by others, with their notices"
+	notice "Character maps (Adobe)" resources/cmaps/H '^%%Copyright: Copyright' 'POSSIBILITY OF SUCH DAMAGE' | sed 's/^%%Copyright: *//'
+	notice "Unicode database (ucdn)" source/fitz/ucdn.c 'Copyright (C)' 'PERFORMANCE OF THIS SOFTWARE'
+	notice "Number formatting (ftoa)" source/fitz/ftoa.c 'Copyright (c)' 'OTHER DEALINGS IN THE SOFTWARE'
+	notice "AES" source/fitz/crypt-aes.c 'Copyright (C)' 'POSSIBILITY OF SUCH DAMAGE'
+	notice "Arcfour" source/fitz/crypt-arc4.c 'Copyright (c)' 'POSSIBILITY OF SUCH DAMAGE'
+	notice "MD5" source/fitz/crypt-md5.c 'Author:' 'cut-down "BSD license"'
+	notice "ICC header" source/fitz/icc34.h 'Copyright (c)' 'authorization from SunSoft'
+	notice "Bidirectional text" source/fitz/bidi.c 'Copyright (C) Picsel' 'Copyright (C) 1999, ASMUS'
+	cat <<'EOF'
+
+==== String functions from musl
+
+Copyright © 2005-2020 Rich Felker, et al.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+EOF
+} > "$l/MuPDF-other-notices.txt"
 echo "MuPDF $VERSION -> $deps/mupdf"

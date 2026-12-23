@@ -39,6 +39,8 @@ unpack() {	# archive folder, in the current folder
 build() {	# source build prefix options...
 	s=$1 b=$2 p=$3
 	shift 3
+	# said explicitly, CMake would keep the one of the first run
+	[ -z "${MACOSX_DEPLOYMENT_TARGET:-}" ] || set -- "$@" "-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET"
 	cmake -S "$s" -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$p" \
 		-DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_POSITION_INDEPENDENT_CODE=ON "$@"
 	cmake --build "$b"

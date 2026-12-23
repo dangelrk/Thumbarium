@@ -86,33 +86,47 @@ cp LICENSE "$L/LICENSE.txt"
 cp THIRD-PARTY-NOTICES.md "$L/THIRD-PARTY-NOTICES.txt"
 cp icons/lucide/LICENSE "$L/Lucide-LICENSE.txt"
 cp "$QT_LICENSE" "$L/Qt-LICENSE.txt"
+cp thirdparty/qt/Qt-third-party-licenses.txt "$L/"
 cp deps/ffmpeg/COPYING.LGPLv2.1 "$L/FFmpeg-COPYING.LGPLv2.1.txt"
 cp deps/dav1d/COPYING "$L/dav1d-COPYING.txt"
 cp deps/libraw/COPYRIGHT "$L/LibRaw-COPYRIGHT.txt"
 cp deps/libraw/LICENSE.LGPL "$L/LibRaw-LICENSE.LGPL.txt"
 cp deps/exiv2/COPYING "$L/Exiv2-COPYING.txt"
 cp deps/mupdf/licenses/*.txt "$L/"
+[ -f "$L/MuPDF-other-notices.txt" ] || { echo "Lizenztexte von MuPDF fehlen, bitte scripts/build-mupdf.sh noch einmal ausführen" >&2; exit 1; }
 cp thirdparty/monocypher/LICENCE.md "$L/Monocypher-LICENCE.txt"
 cp -R "$L" "$S/image/Lizenzen"
 
+# Für die Beglaubigung durch Apple braucht ein echtes Zertifikat beides
+sign() {
+    if [ "$SIGN_IDENTITY" = - ]; then codesign --force --sign - "$@"
+    else codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$@"; fi
+}
 # Ohne Signatur startet auf Apple Silicon nichts; von innen nach außen
 xattr -cr "$APP"
-find "$C/PlugIns" -name '*.dylib' -exec codesign --force --sign "$SIGN_IDENTITY" {} +
-for f in "$C"/Frameworks/*.framework; do codesign --force --sign "$SIGN_IDENTITY" "$f"; done
-codesign --force --sign "$SIGN_IDENTITY" "$APP"
+find "$C/PlugIns" -name '*.dylib' | while read -r f; do sign "$f"; done
+for f in "$C"/Frameworks/*.framework; do sign "$f"; done
+sign "$APP"
 codesign --verify --deep --strict "$APP"
 
 MINOS=$(plutil -extract LSMinimumSystemVersion raw "$C/Info.plist")
 M=$(otool -l "$C/MacOS/thumbarium" | awk '/minos/{print $2; exit}')
 [ "$M" = "$MINOS" ] || fail "Programm verlangt macOS $M, Info.plist nennt $MINOS"
+# Bibliotheken für ein neueres macOS meldet der Linker nur als Warnung
+for f in deps/*/lib/*.a; do
+    M=$(otool -l "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -t. -k1,1n -k2,2n | tail -1)
+    [ -z "$M" ] || [ "$(printf '%s\n%s\n' "$M" "$MINOS" | sort -t. -k1,1n -k2,2n | tail -1)" = "$MINOS" ] || fail "$f verlangt macOS $M, das Programm $MINOS: deps/ neu bauen"
+done
 {
     echo "Thumbarium $VERSION fuer macOS (Apple Silicon, ab macOS ${MINOS%.0})"
     echo
     echo "Thumbarium: nach Programme ziehen."
     echo
-    echo "Das Programm ist nicht bei Apple signiert. Beim ersten Start unter"
-    echo "Systemeinstellungen > Datenschutz & Sicherheit freigeben."
-    echo
+    if [ "$SIGN_IDENTITY" = - ]; then
+        echo "Das Programm ist nicht bei Apple signiert. Beim ersten Start unter"
+        echo "Systemeinstellungen > Datenschutz & Sicherheit freigeben."
+        echo
+    fi
     echo "In Entwicklung, Benutzung auf eigene Gefahr. Lizenz: GPL-3.0-or-later,"
     echo "alle Lizenztexte liegen im Ordner Lizenzen."
     echo "Quellen: https://github.com/dangelrk/Thumbarium"

@@ -9,8 +9,6 @@ ContentViewItem::ContentViewItem(QWidget *widget, EntryRecord *entry, int tw, in
 {
 	ui.setupUi(this);
 
-	QPixmap pm;
-
 	switch(mEntry->getGenericType()) {
 		case FileType::GT_AUDIO:
 			mIcon.addFile(QStringLiteral(":/icons/music.svg"), QSize(), QIcon::Normal, QIcon::Off);
@@ -25,15 +23,10 @@ ContentViewItem::ContentViewItem(QWidget *widget, EntryRecord *entry, int tw, in
 					QPixmap pm;
 
 					pm.loadFromData(thumb.getImageData());
-					if((pm.width() != tw) && (pm.height() != th)) {
-						switch(quality) {
-							case 1:
-								mIcon.addPixmap(pm.scaled(tw, th, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-								break;
-							default:
-								mIcon.addPixmap(pm.scaled(tw, th, Qt::KeepAspectRatio, Qt::FastTransformation));
-						}
+					if((pm.width() != tw) || (pm.height() != th)) {
+						pm = pm.scaled(tw, th, Qt::KeepAspectRatio, (quality == 1) ? Qt::SmoothTransformation : Qt::FastTransformation);
 					}
+					mIcon.addPixmap(pm);
 				} else {
 					if(mEntry->getGenericType() == FileType::GT_VIDEO) {
 						mIcon.addFile(QStringLiteral(":/icons/film.svg"), QSize(), QIcon::Normal, QIcon::Off);

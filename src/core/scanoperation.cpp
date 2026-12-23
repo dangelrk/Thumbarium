@@ -18,6 +18,5 @@ ScanOperation::~ScanOperation()
 
 void ScanOperation::cancelOperation()
 {
-qDebug() << "cancel requested";
 	mCancelRequested = true;
 }

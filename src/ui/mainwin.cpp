@@ -70,45 +70,53 @@ void MainWin::disableButtons()
 	ui->btnImport->setEnabled(false);
 }
 
+// Opens or creates a catalog. The current one stays in use until the new one
+// works, so a cancelled dialog or a broken file changes nothing.
+bool MainWin::useCatalog(const QString &fileName, bool create)
+{
+	if(create && (mDB != nullptr) && (QFileInfo(fileName) == QFileInfo(mDBName))) {
+		QMessageBox::critical(this, tr("New catalog"), tr("This catalog is open and cannot be overwritten."));
+		return false;
+	}
+
+	DataBase *db = new DataBase();
+
+	db->setFile(fileName);
+	if(!db->init() || !(create ? db->create() : db->open())) {
+		delete db;
+		QMessageBox::critical(this, create ? tr("New catalog") : tr("Open catalog"), tr("The catalog %1 could not be opened.").arg(QDir::toNativeSeparators(fileName)));
+		return false;
+	}
+
+	DataBase *old = mDB;
+
+	mDB     = db;
+	mDBName = fileName;
+	mBrowserView->setDataBase(mDB);
+	delete old;
+
+	setWindowTitle(QString("%1 - Thumbarium").arg(QFileInfo(fileName).completeBaseName()));
+	enableButtons();
+
+	return true;
+}
+
 void MainWin::on_btnOpenCatalog_clicked()
 {
-	disableButtons();
+	const QString fileName = QFileDialog::getOpenFileName(this, tr("Open catalog"), "", tr("Thumbarium catalog (*.thumbarium)"));
 
-	mDBName = QFileDialog::getOpenFileName(this, tr("Select Database File"), "", tr("Thumbarium catalog (*.thumbarium)"));
-	if(!QFile::exists(mDBName)) return;
-
-	if(mDB == nullptr) {
-		mDB = new DataBase();
-		if(!mDB->init()) return;
-	}
-	if(!mDB->isValid()) return;
-	if(mDB->isOpen()) mDB->close();
-
-	mDB->setFile(mDBName);
-	if(!mDB->open()) return;
-
-	mBrowserView->setDataBase(mDB);
-	enableButtons();
+	if(!fileName.isEmpty()) useCatalog(fileName, false);
 }
 
 void MainWin::on_btnNew_clicked()
 {
-	disableButtons();
-	mDBName = QFileDialog::getSaveFileName(this, tr("Create Database File"), "", tr("Thumbarium catalog (*.thumbarium)"));
+	QFileDialog dialog(this, tr("New catalog"), "", tr("Thumbarium catalog (*.thumbarium)"));
 
-	if(mDB == nullptr) {
-		mDB = new DataBase();
-		if(!mDB->init()) return;
-	}
+	// the default suffix makes the dialog ask before overwriting the real name
+	dialog.setAcceptMode(QFileDialog::AcceptSave);
+	dialog.setDefaultSuffix("thumbarium");
 
-	if(!mDB->isValid()) return;
-	if(mDB->isOpen()) mDB->close();
-
-	mDB->setFile(mDBName);
-	if(!mDB->create()) return;
-
-	mBrowserView->setDataBase(mDB);
-	enableButtons();
+	if(dialog.exec() && !dialog.selectedFiles().isEmpty()) useCatalog(dialog.selectedFiles().constFirst(), true);
 }
 
 void MainWin::show()
@@ -133,14 +141,16 @@ void MainWin::on_btnAddMedia_clicked()
 void MainWin::on_btnImport_clicked()
 {
 	QString filename = QFileDialog::getOpenFileName(this, tr("Select exported CdCat XML File"), "", tr("XML (*.xml)"));
-	if(!QFile::exists(mDBName)) return;
+	if(filename.isEmpty()) return;
 
 	setEnabled(false);
 
 	CdCatImporter importer(this, mDB);
 
 	importer.setFile(filename);
-	if(importer.import()) mBrowserView->refresh();
-
+	const bool ok = importer.import();
 	setEnabled(true);
+
+	if(ok) mBrowserView->refresh();
+	else   QMessageBox::critical(this, tr("Import CdCat XML"), tr("The file could not be imported."));
 }

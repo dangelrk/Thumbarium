@@ -40,6 +40,8 @@ class MainWin : public QMainWindow
 		QString		 mDBName;
 		DataBase	*mDB;
 
+		bool useCatalog(const QString &fileName, bool create);
+
 		void enableButtons();
 		void disableButtons();
 

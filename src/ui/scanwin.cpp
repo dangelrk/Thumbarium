@@ -26,26 +26,28 @@ ScanWin::~ScanWin()
 
 void ScanWin::on_btnScan_clicked()
 {
-//	setEnabled(false);
-
 	if(mDB->folderExists(mMediaName, FolderRecord::TopLevel)) {
 		QMessageBox::critical(this, tr("Duplicate media name"), tr("A media with the name %1 already exists. Please use another name.").arg(mMediaName));
-		setEnabled(true);
 		ui->edtMediaName->setFocus();
 		return;
 	}
 
-	ScanMedia *sm = new ScanMedia(0, mDB);
-	if(sm != nullptr) {
-		sm->setBasePath(mDirName);
-		sm->setMediaName(mMediaName);
-		sm->setType((FolderRecord::Type)(ui->cmbType->currentIndex()));
+	ScanMedia scan(nullptr, mDB);
+	scan.setBasePath(mDirName);
+	scan.setMediaName(mMediaName);
+	scan.setType((FolderRecord::Type)(ui->cmbType->currentIndex()));
 
-		bool res = sm->exec();
-		if(!res) {
-			setEnabled(true);
-			return;
+	if(!scan.exec()) {
+		if(!scan.isCancelRequested()) {
+			QMessageBox::critical(this, tr("Scan failed"), tr("The medium could not be added to the catalog."));
 		}
+		return;
+	}
+
+	if(!scan.failedFiles().isEmpty()) {
+		QMessageBox box(QMessageBox::Warning, tr("Scan finished"), tr("%n file(s) could not be read and have no preview.", nullptr, scan.failedFiles().size()), QMessageBox::Ok, this);
+		box.setDetailedText(scan.failedFiles().join('\n'));
+		box.exec();
 	}
 
 	done(1);

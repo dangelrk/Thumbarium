@@ -41,9 +41,9 @@ void FolderRecord::prepareRemoveQuery(QSqlQuery &query) const
 void FolderRecord::prepareFullSelectQueryByNameAndParent(QSqlQuery &query, const QString &name, DataBase::Id parent)
 {
 	if(parent == TopLevel) {
-		query.prepare("SELECT id FROM Folder WHERE parent IS NULL AND name LIKE :NAME LIMIT 1");
+		query.prepare("SELECT id FROM Folder WHERE parent IS NULL AND name = :NAME LIMIT 1");
 	} else {
-		query.prepare("SELECT id FROM Folder WHERE parent = :PARENT AND name LIKE :NAME LIMIT 1");
+		query.prepare("SELECT id FROM Folder WHERE parent = :PARENT AND name = :NAME LIMIT 1");
 		query.bindValue(":PARENT", parent);
 	}
 	query.bindValue(":NAME", name);

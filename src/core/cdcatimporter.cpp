@@ -84,8 +84,8 @@ qint64 CdCatImporter::parseFileSize(const QString &size)
 		value *= 1000000000000.0;
 	} else if(unit.compare("tib", Qt::CaseInsensitive) == 0) {
 		value *= 1024.0 * 1024.0 * 1024.0 * 1024.0;
-	} else {
-		value = 0;
+	} else if(!unit.isEmpty() && !unit.startsWith("b", Qt::CaseInsensitive)) {
+		value = 0;		// neither bytes nor a known unit
 	}
 
 	return (qint64)(value);
@@ -123,7 +123,7 @@ bool CdCatImporter::walkFile(QXmlStreamReader &xml, DataBase::Id folderId)
 
 	if(!insertFile(xml, folderId)) return false;
 
-	while(xml.readNextStartElement() && res) {
+	while(res && xml.readNextStartElement()) {
         if(xml.name().compare(QString("file"), Qt::CaseInsensitive) == 0) {
 			if(!insertFile(xml, folderId)) return false;
 		} else {
@@ -156,11 +156,11 @@ bool CdCatImporter::walkDirectory(QXmlStreamReader &xml, DataBase::Id parentId)
 	mFolders++;
 	folderId = fr.getId();
 
-	while(xml.readNextStartElement() && res) {
+	while(res && xml.readNextStartElement()) {
         if(xml.name().compare(QString("directory"), Qt::CaseInsensitive) == 0) {
-			walkDirectory(xml, folderId);
+			res = walkDirectory(xml, folderId);
         } else if(xml.name().compare(QString("file"), Qt::CaseInsensitive) == 0) {
-			walkFile(xml, folderId);
+			res = walkFile(xml, folderId);
 		} else {
 			xml.skipCurrentElement();
 		}
@@ -211,9 +211,9 @@ bool CdCatImporter::walkMedia(QXmlStreamReader &xml)
 	mObjects++;
 	folderId = fr.getId();
 
-	while(xml.readNextStartElement() && res) {
+	while(res && xml.readNextStartElement()) {
         if(xml.name().compare(QString("directory"), Qt::CaseInsensitive) == 0) {
-			walkDirectory(xml, folderId);
+			res = walkDirectory(xml, folderId);
 		} else {
 			xml.skipCurrentElement();
 		}
@@ -228,7 +228,7 @@ bool CdCatImporter::walkCatalog(QXmlStreamReader &xml)
 
     if(!xml.isStartElement() || (xml.name().compare(QString("catalog"), Qt::CaseInsensitive) != 0)) return true;
 
-	while(xml.readNextStartElement() && res) {
+	while(res && xml.readNextStartElement()) {
         if(xml.name().compare(QString("media"), Qt::CaseInsensitive) == 0) {
 			res = res && walkMedia(xml);
 		} else {

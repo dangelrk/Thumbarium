@@ -14,6 +14,10 @@ class DataBase
 		typedef qint64 Id;
 
 		DataBase();
+		~DataBase();
+
+		DataBase(const DataBase &) = delete;
+		DataBase &operator=(const DataBase &) = delete;
 
 		inline void setFile(const QString &filename) { this->mFileName = filename; }
 
@@ -45,6 +49,7 @@ class DataBase
 		bool			 mActiveTransaction;
 		SettingsRecord	*mSettings;
 
+		void	resetSettings();
 		Id		getFolderID(const QString &name, Id parent);
 
 };

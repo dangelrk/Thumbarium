@@ -19,6 +19,7 @@ BrowserView::BrowserView(QWidget *widget, QLayout *layout) : QWidget(widget)
 
 	mDB     = nullptr;
 	mThumbs = nullptr;
+	mCurrentEntry = 0;
 
 	mContentView = new ContentView(this, ui.widgetContent);
 	mFolderView	 = new FolderView(this, ui.widgetFolder, mContentView);
@@ -72,6 +73,9 @@ BrowserView::~BrowserView()
 bool BrowserView::setDataBase(DataBase *db)
 {
 	mDB = db;
+
+	clearDetailView();
+	mCurrentEntry = 0;
 
 	if(mThumbs != nullptr) {
 		delete mThumbs;

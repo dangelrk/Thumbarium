@@ -26,7 +26,6 @@ ProgressWin::~ProgressWin()
 
 void ProgressWin::on_btnCancel_clicked()
 {
-qDebug() << "cancel pressed";
 	emit cancelOperation();
 }
 

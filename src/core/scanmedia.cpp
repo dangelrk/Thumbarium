@@ -85,7 +85,6 @@ bool ScanMedia::exec()
 	mProgWin->setProgress2(100);
 	mProgWin->setProgress1(30);
 	if(!res) {
-		qDebug() << "rollback";
 		mDB->rollback();
 		mProgWin->hide();
 		return false;
@@ -97,7 +96,6 @@ bool ScanMedia::exec()
 	mProgWin->setProgress2(100);
 	mProgWin->setProgress1(60);
 	if(!res) {
-		qDebug() << "rollback";
 		mDB->rollback();
 		mProgWin->hide();
 		return false;
@@ -109,17 +107,12 @@ bool ScanMedia::exec()
 	mProgWin->setProgress2(100);
 	mProgWin->setProgress1(100);
 	if(!res) {
-		qDebug() << "rollback";
 		mDB->rollback();
 		mProgWin->hide();
 		return false;
 	}
 
 
-
-
-
-	qDebug() << "committed";
 	mDB->commit();
 
 	mProgWin->hide();
@@ -129,8 +122,8 @@ bool ScanMedia::exec()
 
 bool ScanMedia::buildFolderList()
 {
-	QDir			 dir(mBasePath);
-	QString			 path = dir.canonicalPath();
+	QDir			 dir(QDir(mBasePath).canonicalPath());
+	QString			 path = dir.path();
 	QDirIterator	 dit(path, QDirIterator::Subdirectories);
 	FolderEntry		*fe;
 
@@ -148,7 +141,7 @@ bool ScanMedia::buildFolderList()
 				fe = new FolderEntry();
 
 				fe->mFullPath     = dit.filePath();
-				fe->mRelativePath = fe->mFullPath.mid(path.length() + 1);
+				fe->mRelativePath = dir.relativeFilePath(fe->mFullPath);
 				mFolders.append(fe);
 
 				mProgWin->setStatus2(fe->mRelativePath);
@@ -183,9 +176,8 @@ bool ScanMedia::buildFolderRecords()
 	for(it = mFolders.begin(); it != mFolders.end(); ++it) {
 		folder = *it;
 		DataBase::Id id = mDB->resolveFolderPath(mMediaName, folder->mRelativePath, (int)mType, true);
-		if(id != FolderRecord::TopLevel) {
-			folder->mId = id;
-		}
+		if(id == FolderRecord::TopLevel) return false;
+		folder->mId = id;
 
 		mProgWin->setProgress2((int)(pos * 100 / max));
 		QCoreApplication::processEvents();
@@ -248,7 +240,6 @@ bool ScanMedia::buildFileRecords()
 	poso = 0;
 	maxo = mFolders.size();
 
-qDebug() << "------------------------------";
 
 	QList<FolderEntry *>::iterator ito;
 	for(ito = mFolders.begin(); ito != mFolders.end(); ++ito) {
@@ -262,7 +253,6 @@ qDebug() << "------------------------------";
 			mProgWin->setStatus2(file->mFileName);
 			QCoreApplication::processEvents();
 
-qDebug() << "analyzing file " << folder->mFullPath << file->mFileName;
 
 			file->mRecord = new EntryRecord(mDB);
 			file->mRecord->setFileName(file->mFileName);
@@ -271,33 +261,22 @@ qDebug() << "analyzing file " << folder->mFullPath << file->mFileName;
 			file->mRecord->setGenericType(file->mGenericType);
 			file->mRecord->setSpecificType(file->mSpecificType);
 
+			// a broken file is catalogued without previews, it never stops the scan
 			switch(file->mGenericType) {
-				case FileType::GT_AUDIO:
-					break;
 				case FileType::GT_IMAGE:
 				case FileType::GT_RAWIMAGE:
 					if(!buildThumbnails(file->mFullName, file->mGenericType, file->mSpecificType, file->mThumbs)) {
-qDebug() << "buildThumnails() failed for " << file->mFullName;
-						return false;
+						mFailedFiles.append(file->mFullName);
 					}
-/*
-					if(!buildImageDetail(file->mFullName, file->mVideoDetail)) {
-qDebug() << "buildVideoDetail() failed for " << file->mFullName;
-						return false;
-					}
-*/
-					break;
-				case FileType::GT_UNKNOWN:
 					break;
 				case FileType::GT_VIDEO:
-					if(!buildThumbnails(file->mFullName, file->mGenericType, file->mSpecificType, file->mThumbs)) {
-qDebug() << "buildThumnails() failed for " << file->mFullName;
-						return false;
+					if(!buildVideoDetail(file->mFullName, file->mVideoDetail)
+					   || !buildThumbnails(file->mFullName, file->mGenericType, file->mSpecificType, file->mThumbs)) {
+						mFailedFiles.append(file->mFullName);
 					}
-					if(!buildVideoDetail(file->mFullName, file->mVideoDetail)) {
-qDebug() << "buildVideoDetail() failed for " << file->mFullName;
-						return false;
-					}
+					break;
+				case FileType::GT_AUDIO:
+				case FileType::GT_UNKNOWN:
 					break;
 			}
 
@@ -433,9 +412,12 @@ bool ScanMedia::buildThumbsFFMpeg(const QString &filename, QList<ThumbnailRecord
 		int iw, ih, vsi;
 
 		vsi    = ffm.getVideoStreamIndex();
-		aspect = ffm.getAspectRatio(vsi);
 		iw     = ffm.getWidth(vsi);
 		ih     = ffm.getHeight(vsi);
+		if((iw <= 0) || (ih <= 0)) return false;
+
+		aspect = ffm.getAspectRatio(vsi);
+		if(aspect <= 0.0) aspect = (double)iw / ih;		// not every file states it
 
 		nw = (iw > ih) ? mDB->getSettings()->getThumbnailWidth() : ((int)(mDB->getSettings()->getThumbnailHeight() * aspect / 2)) * 2;
 		nh = (iw > ih) ? ((int)(mDB->getSettings()->getThumbnailWidth() / aspect / 2)) * 2 : mDB->getSettings()->getThumbnailHeight();
@@ -507,6 +489,8 @@ bool ScanMedia::buildThumbnails(const QString &filename, FileType::Generic type,
 					// use ffmpeg
 					return buildThumbsFFMpeg(filename, thumbs, type);
 			}
+
+			if(image.isNull()) return false;
 
 			img = image.scaled(mDB->getSettings()->getThumbnailWidth(),
 							   mDB->getSettings()->getThumbnailHeight(),

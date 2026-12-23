@@ -26,6 +26,24 @@ DataBase::DataBase()
 	mSettings          = new SettingsRecord(this);
 }
 
+DataBase::~DataBase()
+{
+	close();
+	delete mSettings;
+
+	if(!mConnName.isEmpty()) {
+		mHandle = QSqlDatabase();		// drop the last reference first
+		QSqlDatabase::removeDatabase(mConnName);
+	}
+}
+
+// every catalog has its own settings; never carry them over from the last one
+void DataBase::resetSettings()
+{
+	delete mSettings;
+	mSettings = new SettingsRecord(this);
+}
+
 bool DataBase::init()
 {
 	QUuid uuid = QUuid::createUuid();
@@ -53,7 +71,11 @@ bool DataBase::open()
 		return false;
 	}
 
-	mSettings->load(1);
+	resetSettings();
+	if(!mSettings->load(1)) {
+		close();
+		return false;
+	}
 
 	return true;
 }
@@ -96,7 +118,8 @@ bool DataBase::create()
 		return false;
 	}
 
-	mSettings->setThumbnailAspect(false);
+	resetSettings();
+	mSettings->setThumbnailAspect(true);
 	mSettings->setThumbnailCompression(50);
 	mSettings->setThumbnailWidth(64);
 	mSettings->setThumbnailHeight(64);

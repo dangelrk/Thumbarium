@@ -11,6 +11,7 @@
 #include "scanoperation.h"
 
 #include <QList>
+#include <QStringList>
 
 class ScanMedia : public ScanOperation
 {
@@ -64,6 +65,9 @@ class ScanMedia : public ScanOperation
 
 		bool exec();
 
+		// files that are in the catalog but could not be decoded
+		inline const QStringList &failedFiles() const { return mFailedFiles; }
+
 	private:
 		DataBase			   *mDB;
 		QString					mBasePath;
@@ -75,6 +79,7 @@ class ScanMedia : public ScanOperation
 		QString					mFfProbeExe;
 		QString					mMediaInfoExe;
 		QString					mDcRawExe;
+		QStringList				mFailedFiles;
 
 		bool buildFolderList();
 		bool buildFolderRecords();

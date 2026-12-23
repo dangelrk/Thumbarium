@@ -11,6 +11,7 @@ FolderView::FolderView(QObject *parent, QWidget *widget, ContentView *contentvie
 	mParent = parent;
 	mDB		= nullptr;
 	mFolder = nullptr;
+	mCurrentId = FolderRecord::TopLevel;
 	mLayout = new FlowLayout;
 	mWidget->setLayout(mLayout);
 }

@@ -1,11 +1,13 @@
 # Thumbarium bauen
 
+Der Ordner darf keine Leerzeichen im Pfad haben, daran scheitern FFmpeg und Qt.
+
 Gebraucht werden CMake ab 3.21, Ninja, ein C++17-Compiler und Qt ab 6.4
 (Module Widgets, Sql, Svg, Test, LinguistTools). Entwickelt wird mit Qt 6.12.
 
 Zwei Skripte laden einmalig Quellen in fester Version mit geprüfter Prüfsumme
 und bauen daraus statische Bibliotheken nach `deps/`: `scripts/build-ffmpeg.sh`
-(FFmpeg und dav1d, für Filme, HEIC und AVIF; braucht Python 3) und
+(FFmpeg und dav1d, für Filme, HEIC und AVIF; braucht Python ab 3.10 im `PATH`) und
 `scripts/build-photolibs.sh` (LibRaw und Exiv2, für RAW und EXIF). Danach
 braucht der Bau kein Internet mehr.
 
@@ -28,10 +30,10 @@ Noch nicht getestet.
 
 ```sh
 xcode-select --install   # falls noch nicht vorhanden
-brew install cmake ninja qt python3
+brew install cmake ninja python3 qtbase qtsvg qttools qttranslations
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix)"
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
 open build/thumbarium.app
@@ -48,3 +50,12 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
 ```
+
+## Starten und weitergeben
+
+Unter Windows findet `build/thumbarium.exe` die Qt-Dateien nur mit dem `PATH`
+von oben. Zum Weitergeben sammeln `windeployqt` (Windows) und `macdeployqt`
+(macOS) alles Nötige ein. Fertige Pakete gibt es noch nicht.
+
+Nicht enthalten ist die Entwicklung verlustbehaftet komprimierter DNG-Dateien;
+von ihnen wird die eingebettete Vorschau gezeigt.

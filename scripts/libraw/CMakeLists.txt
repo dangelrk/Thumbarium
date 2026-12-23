@@ -8,7 +8,7 @@ file(GLOB_RECURSE SRCS ${LIBRAW_SRC}/src/*.cpp)
 list(FILTER SRCS EXCLUDE REGEX "_ph\\.cpp$")    # placeholders for cut-down builds
 add_library(raw STATIC ${SRCS})
 target_include_directories(raw PRIVATE ${LIBRAW_SRC})
-target_compile_definitions(raw PRIVATE LIBRAW_NODLL USE_ZLIB)
+target_compile_definitions(raw PRIVATE LIBRAW_NODLL USE_ZLIB USE_X3FTOOLS)
 target_compile_options(raw PRIVATE -w)
 install(TARGETS raw)
 install(DIRECTORY ${LIBRAW_SRC}/libraw DESTINATION include)

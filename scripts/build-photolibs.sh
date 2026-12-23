@@ -13,6 +13,7 @@ EXIV2_VERSION=0.28.9
 EXIV2_SHA256=700b76b97695b2fab4ef8c79619c68ae57d09e0c130724791cafbd39e0eb4aef
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+case $root in *" "*) echo "Please use a folder without spaces, FFmpeg and Qt cannot be built in: $root" >&2; exit 1 ;; esac
 case $(uname -s) in
 MINGW*|MSYS*) root=$(cygpath -m "$root") ;;
 Darwin) export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}" ;;
@@ -22,8 +23,18 @@ mkdir -p "$deps/src" "$deps/build"
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 fetch() {	# url file sha256
-	[ -f "$2" ] || curl -fL --retry 3 -o "$2" "$1"
-	[ "$(sha256 "$2")" = "$3" ] || { echo "wrong checksum: $2" >&2; exit 1; }
+	if [ ! -f "$2" ]; then		# the name is only given to a complete download
+		curl -fL --retry 3 -o "$2.part" "$1"
+		mv "$2.part" "$2"
+	fi
+	[ "$(sha256 "$2")" = "$3" ] || { echo "wrong checksum, please delete it: $2" >&2; exit 1; }
+}
+unpack() {	# archive folder, in the current folder
+	[ -d "$2" ] && return
+	rm -rf "$2.tmp" && mkdir "$2.tmp"
+	tar xf "$1" -C "$2.tmp"
+	mv "$2.tmp/$2" "$2"
+	rmdir "$2.tmp"
 }
 build() {	# source build prefix options...
 	s=$1 b=$2 p=$3
@@ -37,8 +48,8 @@ build() {	# source build prefix options...
 fetch "https://www.libraw.org/data/LibRaw-$LIBRAW_VERSION.tar.gz" "$deps/src/LibRaw-$LIBRAW_VERSION.tar.gz" $LIBRAW_SHA256
 fetch "https://github.com/Exiv2/exiv2/archive/refs/tags/v$EXIV2_VERSION.tar.gz" "$deps/src/exiv2-$EXIV2_VERSION.tar.gz" $EXIV2_SHA256
 cd "$deps/build"
-[ -f "LibRaw-$LIBRAW_VERSION/README.md" ] || tar xzf "../src/LibRaw-$LIBRAW_VERSION.tar.gz"
-[ -f "exiv2-$EXIV2_VERSION/README.md" ] || tar xzf "../src/exiv2-$EXIV2_VERSION.tar.gz"
+unpack "../src/LibRaw-$LIBRAW_VERSION.tar.gz" "LibRaw-$LIBRAW_VERSION"
+unpack "../src/exiv2-$EXIV2_VERSION.tar.gz" "exiv2-$EXIV2_VERSION"
 
 build "$root/scripts/libraw" libraw "$deps/libraw" -DLIBRAW_SRC="$deps/build/LibRaw-$LIBRAW_VERSION"
 

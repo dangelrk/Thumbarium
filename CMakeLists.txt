@@ -2,6 +2,12 @@
 # Copyright (C) 2026 Ronny Krueger
 # Thumbarium - offline catalogue for photos and films. See docs/BUILD.md.
 cmake_minimum_required(VERSION 3.21)
+if(CMAKE_CURRENT_SOURCE_DIR MATCHES " ")
+    message(FATAL_ERROR "Please use a folder without spaces, Qt's translation tools cannot handle them")
+endif()
+# Apple Silicon only; must be known before project(), ignored elsewhere
+set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "")
+set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "same as in scripts/")
 project(Thumbarium VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -10,9 +16,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
-if(APPLE)
-    set(CMAKE_OSX_ARCHITECTURES arm64)   # Apple Silicon only
-endif()
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Sql Svg LinguistTools)
 

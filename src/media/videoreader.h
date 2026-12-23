@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#pragma once
+
+#include "mediareader.h"
+
+class QIODevice;
+
+// Reads films through the FFmpeg libraries. "device" must be open for reading
+// and seekable.
+namespace VideoReader
+{
+	void read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);
+
+	// decodes the first picture, for image formats Qt does not know
+	QImage readImage(QIODevice *device, QString &codec, const StopFunction &stop);
+}

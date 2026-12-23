@@ -3,84 +3,33 @@
 
 #include "filetype.h"
 
-bool FileType::analyzeExtension(const QString &filename, Generic &generic, Specific &specific)
+#include <QHash>
+
+static const QHash<QString, FileType::Generic> &extensions()
 {
-	generic  = GT_UNKNOWN;
-	specific = ST_UNKNOWN;
+	static const QHash<QString, FileType::Generic> map = [] {
+		QHash<QString, FileType::Generic> res;
+		const auto add = [&res](FileType::Generic type, const char *list) {
+			const QStringList names = QString::fromLatin1(list).split(' ');
+			for(const QString &name : names) res.insert(name, type);
+		};
 
-	int p = filename.lastIndexOf(".");
+		add(FileType::GT_IMAGE, "jpg jpeg jpe jfif png gif bmp pbm pgm ppm xbm xpm tif tiff tga webp heic heif avif");
+		add(FileType::GT_RAWIMAGE, "raw rw2 crw cr2 cr3 dng nef nrw arw sr2 srf orf raf pef rwl srw 3fr iiq erf mrw x3f");
+		add(FileType::GT_VIDEO, "mkv avi mp4 m4v mov wmv asf mpg mpeg m2v vob ts m2ts mts webm flv f4v 3gp 3g2 ogv divx rm rmvb dv mxf");
+		add(FileType::GT_AUDIO, "mp3 flac wav ogg oga opus m4a aac wma aif aiff ape wv mka");
 
-	if(p == -1) return false;
+		return res;
+	}();
 
-	QString ext = filename.mid(p + 1);
+	return map;
+}
 
-	// IMAGES
-	if(ext.compare("jpg", Qt::CaseInsensitive) == 0) {
-		specific = ST_JPEG;
-	} else if(ext.compare("jpeg", Qt::CaseInsensitive) == 0) {
-		specific = ST_JPEG;
-	} else if(ext.compare("png", Qt::CaseInsensitive) == 0) {
-		specific = ST_PNG;
-	} else if(ext.compare("gif", Qt::CaseInsensitive) == 0) {
-		specific = ST_GIF;
-	} else if(ext.compare("bmp", Qt::CaseInsensitive) == 0) {
-		specific = ST_BMP;
-	} else if(ext.compare("pbm", Qt::CaseInsensitive) == 0) {
-		specific = ST_PBM;
-	} else if(ext.compare("pgm", Qt::CaseInsensitive) == 0) {
-		specific = ST_PGM;
-	} else if(ext.compare("ppm", Qt::CaseInsensitive) == 0) {
-		specific = ST_PPM;
-	} else if(ext.compare("xbm", Qt::CaseInsensitive) == 0) {
-		specific = ST_XBM;
-	} else if(ext.compare("xpm", Qt::CaseInsensitive) == 0) {
-		specific = ST_XPM;
-	} else if(ext.compare("tif", Qt::CaseInsensitive) == 0) {
-		specific = ST_TIF;
-	} else if(ext.compare("tiff", Qt::CaseInsensitive) == 0) {
-		specific = ST_TIF;
-	} else if(ext.compare("tga", Qt::CaseInsensitive) == 0) {
-		specific = ST_TGA;
+FileType::Generic FileType::fromFileName(const QString &filename)
+{
+	const qsizetype p = filename.lastIndexOf('.');
 
+	if(p == -1) return GT_UNKNOWN;
 
-	// RAW IMAGES
-	} else if(ext.compare("rw2", Qt::CaseInsensitive) == 0) {
-		specific = ST_RW2;
-	} else if(ext.compare("raw", Qt::CaseInsensitive) == 0) {
-		specific = ST_RAW;
-	} else if(ext.compare("crw", Qt::CaseInsensitive) == 0) {
-		specific = ST_CRW;
-	} else if(ext.compare("dng", Qt::CaseInsensitive) == 0) {
-		specific = ST_DNG;
-
-	// VIDEOS
-	} else if(ext.compare("mkv", Qt::CaseInsensitive) == 0) {
-		specific = ST_MKV;
-	} else if(ext.compare("avi", Qt::CaseInsensitive) == 0) {
-		specific = ST_AVI;
-	} else if(ext.compare("mp4", Qt::CaseInsensitive) == 0) {
-		specific = ST_MP4;
-	} else if(ext.compare("mov", Qt::CaseInsensitive) == 0) {
-		specific = ST_MOV;
-
-	// AUDIO
-	} else if(ext.compare("mp3", Qt::CaseInsensitive) == 0) {
-		specific = ST_MP3;
-	} else if(ext.compare("flac", Qt::CaseInsensitive) == 0) {
-		specific = ST_FLAC;
-	} else if(ext.compare("wav", Qt::CaseInsensitive) == 0) {
-		specific = ST_WAV;
-	}
-
-	if((specific >= ST_IMAGEMIN) && (specific <= ST_IMAGEMAX)) {
-		generic = GT_IMAGE;
-	} else if((specific >= ST_RAWIMAGEMIN) && (specific <= ST_RAWIMAGEMAX)) {
-		generic = GT_RAWIMAGE;
-	} else if((specific >= ST_VIDEOMIN) && (specific <= ST_VIDEOMAX)) {
-		generic = GT_VIDEO;
-	} else if((specific >= ST_AUDIOMIN) && (specific <= ST_AUDIOMAX)) {
-		generic = GT_AUDIO;
-	}
-
-	return true;
+	return extensions().value(filename.mid(p + 1).toLower(), GT_UNKNOWN);
 }

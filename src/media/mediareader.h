@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#pragma once
+
+#include <QByteArray>
+#include <QImage>
+#include <QList>
+#include <QSize>
+#include <QString>
+
+#include <functional>
+#include <optional>
+
+#include "filetype.h"
+
+// What the catalog stores of a file. Everything in src/media only ever opens
+// the originals with QIODevice::ReadOnly; nothing writes next to them.
+
+struct MediaSettings {
+	int thumbSize	   = 256;	// longest side of the overview thumbnail
+	int previewSize	   = 800;	// longest side of the photo preview
+	int frameSize	   = 480;	// longest side of a film frame
+	int framesPerVideo = 15;
+	int quality		   = 80;	// JPEG
+};
+
+struct MediaPreview {
+	// stored in the catalog, never renumber
+	enum Kind {
+		Thumb = 0,
+		Large = 1,
+		Frame = 2
+	};
+
+	Kind	   kind		= Thumb;
+	int		   position = 0;
+	qint64	   timeMs	= 0;	// position in the film
+	QSize	   size;
+	QByteArray jpeg;
+};
+
+struct MediaResult {
+	bool				 ok = false;
+	bool				 notMedia = false;	// the extension was misleading
+	QString				 error;
+	QByteArray			 fingerprint;		// see mediareader.cpp
+	QList<MediaPreview>	 previews;
+
+	int					 width	= 0;
+	int					 height = 0;
+	QString				 codec;
+
+	// films
+	qint64				 durationMs = 0;
+	double				 frameRate	= 0.0;
+	QString				 audio;				// "ac3 deu 5.1, aac eng stereo"
+	QString				 subtitles;			// "deu, eng"
+
+	// photos
+	QString				 taken;				// "2019-07-31T12:00:00", camera time
+	QString				 camera;
+	std::optional<double> latitude;
+	std::optional<double> longitude;
+};
+
+// returns true as soon as reading should stop (cancelled or timed out)
+typedef std::function<bool()> StopFunction;
+
+namespace MediaReader
+{
+	MediaResult read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop);
+
+	// shared by the readers
+	QByteArray	 toJpeg(const QImage &image, int quality);
+	MediaPreview makePreview(const QImage &image, MediaPreview::Kind kind, int maxSide, int quality);
+}

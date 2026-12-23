@@ -3,30 +3,37 @@
 
 #pragma once
 
+#include "job.h"
+
+#include <QFile>
 #include "database.h"
-#include "standbywin.h"
 
 #include <QXmlStreamReader>
 
-class CdCatImporter
+// Takes over the media of a CdCat catalog (XML export), names and sizes only
+class CdCatImporter : public Job
 {
+	Q_OBJECT
+
 	public:
-		CdCatImporter(QWidget *parent, DataBase *db);
-		~CdCatImporter();
+		CdCatImporter(const QString &catalog, const QString &xmlFile, QObject *parent = nullptr);
 
-		inline void setFile(const QString &filename)  { this->mFile = filename; }
+		QString title() const override;
 
-		bool import();
+	protected:
+		Result work() override;
 
 	private:
-		DataBase	*mDB;
+		QString		 mCatalog;
 		QString		 mFile;
-		int			 mObjects;
-		int			 mFiles;
-		int			 mFolders;
-		StandByWin	*sbwin;
+		QFile		 mSource;
+		DataBase	*mDB	  = nullptr;
+		int			 mObjects = 0;
+		int			 mFiles	  = 0;
+		int			 mFolders = 0;
+		JobProgress	 mState;
 
-		void   updateStatus();
+		void   updateStatus(const QString &item);
 
 		qint64 parseFileSize(const QString &size);
 		bool   insertFile(QXmlStreamReader &xml, DataBase::Id folderId);

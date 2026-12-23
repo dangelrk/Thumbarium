@@ -9,7 +9,7 @@
 #include <QVariant>
 #include <QSqlQuery>
 
-const QString FolderRecord::mTableDefinition = "CREATE TABLE Folder (id INTEGER PRIMARY KEY, name TEXT NOT NULL ON CONFLICT FAIL, parent INTEGER DEFAULT NULL REFERENCES Folder (id) ON DELETE CASCADE ON UPDATE CASCADE, type INTEGER DEFAULT 0)";
+const QString FolderRecord::mTableDefinition = "CREATE TABLE Folder (id INTEGER PRIMARY KEY, name TEXT NOT NULL ON CONFLICT FAIL, parent INTEGER DEFAULT NULL REFERENCES Folder (id) ON DELETE CASCADE ON UPDATE CASCADE, type INTEGER DEFAULT 0, UNIQUE (parent, name))";
 const DataBase::Id FolderRecord::TopLevel = 0;
 
 void FolderRecord::prepareFields(QSqlQuery &query) const
@@ -52,7 +52,7 @@ void FolderRecord::prepareFullSelectQueryByNameAndParent(QSqlQuery &query, const
 void FolderRecord::prepareFullSelectQueryByParent(QSqlQuery &query, DataBase::Id parent)
 {
 	if(parent == TopLevel) {
-		query.prepare("SELECT id, name, parent, type FROM Folder WHERE parent IS NULL ORDER BY name ASC");
+		query.prepare("SELECT id, name, parent, type FROM Folder WHERE parent IS NULL ORDER BY name COLLATE NOCASE ASC");
 	} else {
 		query.prepare("SELECT id, name, parent, type FROM Folder WHERE parent = :PARENT UNION SELECT parent, NULL, NULL, :TYPEPARENT FROM Folder WHERE id = :ID UNION SELECT NULL, NULL, NULL, :TYPEROOT ORDER BY name ASC, type ASC");
 		query.bindValue(":PARENT", parent);

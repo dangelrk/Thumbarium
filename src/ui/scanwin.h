@@ -1,45 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2015-2026 Ronny Krueger
+// Copyright (C) 2026 Ronny Krueger
 
-#ifndef SCANWIN_H
-#define SCANWIN_H
-
-#include "database.h"
+#pragma once
 
 #include <QDialog>
-#include <QString>
 
-namespace Ui {
-	class ScanWin;
-}
+#include "database.h"
+#include "folderrecord.h"
 
+class QComboBox;
+class QLineEdit;
+class QPushButton;
+
+// Asks what to read into the catalog
 class ScanWin : public QDialog
 {
-		Q_OBJECT
+	Q_OBJECT
 
 	public:
-		explicit ScanWin(QWidget *parent, DataBase *db);
-		~ScanWin();
+		ScanWin(DataBase *db, QWidget *parent = nullptr);
+
+		QString			   path() const;
+		QString			   name() const;
+		FolderRecord::Type type() const;
+
+		void accept() override;
 
 	private slots:
-		void on_btnScan_clicked();
-
-		void on_btnCancel_clicked();
-
-		void on_btnBasePath_clicked();
-
-		void on_edtBasePath_editingFinished();
-
-		void on_edtMediaName_textEdited(const QString &arg1);
+		void choosePath();
+		void pathChanged();
 
 	private:
 		DataBase	*mDB;
-		Ui::ScanWin *ui;
-		QString		 mDirName;
-		QString		 mMediaName;
-
-		void enableScanButton();
-
+		QLineEdit	*mPath;
+		QLineEdit	*mName;
+		QComboBox	*mType;
+		QPushButton *mStart;
+		QString		 mProposedName;
 };
-
-#endif // SCANWIN_H

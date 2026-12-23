@@ -1,50 +1,102 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2015-2026 Ronny Krueger
+// Copyright (C) 2026 Ronny Krueger
 
-#ifndef MAINWIN_H
-#define MAINWIN_H
+#pragma once
 
 #include <QMainWindow>
 
-#include "database.h"
-#include "browserview.h"
+#include "detailpanel.h"
+#include "entrydelegate.h"
+#include "entrymodel.h"
+#include "scanjob.h"
 
-namespace Ui {
-	class MainWin;
-}
+class ProgressWin;
+class QComboBox;
+class QDateEdit;
+class QCheckBox;
+class QLabel;
+class QLineEdit;
+class QListView;
+class QSlider;
+class QSplitter;
+class QStandardItem;
+class QStandardItemModel;
+class QTreeView;
 
 class MainWin : public QMainWindow
 {
-		Q_OBJECT
+	Q_OBJECT
 
 	public:
-		explicit MainWin(QWidget *parent = 0);
-		~MainWin();
+		explicit MainWin(QWidget *parent = nullptr);
+		~MainWin() override;
 
-		void show();
+		// Opens or creates a catalog. The current one stays in use until the
+		// new one works.
+		bool useCatalog(const QString &fileName, bool create);
+		bool startJob(Job *job, const std::function<void()> &finished = nullptr);
+
+		EntryModel *entries() const { return mEntries; }
+
+	protected:
+		void closeEvent(QCloseEvent *event) override;
+		void changeEvent(QEvent *event) override;
 
 	private slots:
-		void on_btnOptions_clicked();
+		void newCatalog();
+		void openCatalog();
+		void addMedium();
+		void refreshMedium();
+		void removeMedium();
+		void importCdCat();
+		void compactCatalog();
+		void editSettings();
+		void about();
 
-		void on_btnOpenCatalog_clicked();
-
-		void on_btnNew_clicked();
-
-		void on_btnAddMedia_clicked();
-
-		void on_btnImport_clicked();
+		void folderChanged();
+		void filterChanged();
+		void sortingChanged();
+		void entryChanged();
+		void showPreview();
+		void openOriginal();
+		void openFolder();
+		void jobFinished();
 
 	private:
-		Ui::MainWin *ui;
-		BrowserView	*mBrowserView;
-		QString		 mDBName;
-		DataBase	*mDB;
+		DataBase			 *mDB = nullptr;
+		Job					 *mJob = nullptr;
+		ProgressWin			 *mProgress = nullptr;
+		std::function<void()> mJobFinished;
+		bool				  mCloseAfterJob = false;
 
-		bool useCatalog(const QString &fileName, bool create);
+		QStandardItemModel	 *mFolders;
+		EntryModel			 *mEntries;
+		EntryDelegate		 *mDelegate;
+		QTreeView			 *mTree;
+		QListView			 *mList;
+		DetailPanel			 *mDetail;
+		QSplitter			 *mSplitter;
+		QLabel				 *mHint;
+		QLabel				 *mCount;
+		QLineEdit			 *mSearch;
+		QComboBox			 *mType;
+		QComboBox			 *mSort;
+		QCheckBox			 *mUseDate;
+		QDateEdit			 *mFrom;
+		QDateEdit			 *mTo;
+		QSlider				 *mSize;
 
-		void enableButtons();
-		void disableButtons();
+		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRemove, *mImport, *mCompact, *mSettings, *mQuit, *mAbout;
+		QAction *mRecursive, *mDescending, *mPreview, *mOpenOriginal, *mOpenFolder;
 
+		void		 createActions();
+		void		 createWidgets();
+		void		 updateIcons();
+		void		 updateActions();
+		void		 updateCount();
+		void		 loadFolders();
+		DataBase::Id currentFolder() const;
+		DataBase::Id currentMedium(QString *name = nullptr) const;
+		QString		 originalPath(const EntryModel::Item &item, bool folderOnly);
+		ScanJob::Decision confirmRefresh(const ScanJob::Summary &summary);
 };
-
-#endif // MAINWIN_H

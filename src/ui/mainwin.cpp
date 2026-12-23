@@ -1,81 +1,317 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2015-2026 Ronny Krueger
+// Copyright (C) 2026 Ronny Krueger
 
 #include "mainwin.h"
-#include "ui_mainwin.h"
 
-#include <QDebug>
-#include <QPushButton>
-#include <QFileDialog>
-#include <QFile>
-#include <QList>
 #include "appsettings.h"
-#include <QMessageBox>
-
-#include "settingswin.h"
-#include "scanwin.h"
+#include "catalogjobs.h"
 #include "cdcatimporter.h"
-#include "standbywin.h"
+#include "icons.h"
+#include "previewwin.h"
+#include "progresswin.h"
+#include "scanwin.h"
+#include "settingswin.h"
 
-MainWin::MainWin(QWidget *parent) :
-	QMainWindow(parent),
-	ui(new Ui::MainWin)
+#include <QApplication>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDateEdit>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListView>
+#include <QLocale>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSlider>
+#include <QSplitter>
+#include <QStandardItemModel>
+#include <QStatusBar>
+#include <QTimer>
+#include <QToolBar>
+#include <QTreeView>
+#include <QUrl>
+#include <QVBoxLayout>
+
+static const int IdRole	  = Qt::UserRole + 1;
+static const int TypeRole = Qt::UserRole + 2;
+
+MainWin::MainWin(QWidget *parent) : QMainWindow(parent)
 {
-	ui->setupUi(this);
+	setWindowTitle("Thumbarium");
+	resize(1280, 800);
 
-	disableButtons();
+	createActions();
+	createWidgets();
+	updateIcons();
+	updateActions();
+	updateCount();
 
-	mDB = nullptr;
-
-	mBrowserView = new BrowserView(ui->centralWidget, ui->centralLayout);
-	ui->centralLayout->setStretch(0, 0);
-	ui->centralLayout->setStretch(1, 1);
+	AppSettings settings;
+	restoreGeometry(settings.value("geometry").toByteArray());
+	mSplitter->restoreState(settings.value("splitter").toByteArray());
+	mSize->setValue(settings.value("thumbSize", 160).toInt());
+	mRecursive->setChecked(settings.value("recursive", false).toBool());
+	mSort->setCurrentIndex(settings.value("sort", 0).toInt());
+	mDescending->setChecked(settings.value("descending", false).toBool());
 }
 
 MainWin::~MainWin()
 {
-	AppSettings settings;
-
-	settings.setValue("state", (int)windowState());
-
-	delete ui;
-	if(mBrowserView != nullptr) delete mBrowserView;
-	if(mDB != nullptr) delete mDB;
+	delete mJob;		// cancels and waits
+	mEntries->setDataBase(nullptr);
+	delete mDB;
 }
 
-void MainWin::on_btnOptions_clicked()
+void MainWin::createActions()
 {
-	SettingsWin *swin = new SettingsWin(0, (mDB != nullptr) ? mDB->getSettings() : nullptr);
+	const auto action = [this](const QString &text, const QKeySequence &key, auto slot) {
+		QAction *result = new QAction(text, this);
+		if(!key.isEmpty()) result->setShortcut(key);
+		connect(result, &QAction::triggered, this, slot);
+		return result;
+	};
 
-	swin->exec();
+	mNew	  = action(tr("&New catalog ..."), QKeySequence::New, &MainWin::newCatalog);
+	mOpen	  = action(tr("&Open catalog ..."), QKeySequence::Open, &MainWin::openCatalog);
+	mAdd	  = action(tr("&Add medium ..."), QKeySequence("Ctrl+M"), &MainWin::addMedium);
+	mRefresh  = action(tr("&Refresh medium"), QKeySequence("F5"), &MainWin::refreshMedium);
+	mRemove	  = action(tr("Remove &medium ..."), QKeySequence(), &MainWin::removeMedium);
+	mImport	  = action(tr("&Import CdCat catalog ..."), QKeySequence(), &MainWin::importCdCat);
+	mCompact  = action(tr("&Compact catalog"), QKeySequence(), &MainWin::compactCatalog);
+	mSettings = action(tr("&Settings of this catalog ..."), QKeySequence(), &MainWin::editSettings);
+	mQuit	  = action(tr("&Quit"), QKeySequence::Quit, &MainWin::close);
+	mAbout	  = action(tr("&About Thumbarium"), QKeySequence(), &MainWin::about);
+	mQuit->setMenuRole(QAction::QuitRole);
+	mAbout->setMenuRole(QAction::AboutRole);
+	mSettings->setMenuRole(QAction::NoRole);
 
-	delete swin;
+	mPreview	  = action(tr("&Preview"), QKeySequence(), &MainWin::showPreview);
+	mOpenOriginal = action(tr("&Open original"), QKeySequence("Ctrl+Return"), &MainWin::openOriginal);
+	mOpenFolder	  = action(tr("Open &folder"), QKeySequence(), &MainWin::openFolder);
+
+	mRecursive = new QAction(tr("Include &subfolders"), this);
+	mRecursive->setCheckable(true);
+	connect(mRecursive, &QAction::toggled, this, &MainWin::folderChanged);
+	mDescending = new QAction(tr("&Descending"), this);
+	mDescending->setCheckable(true);
+	connect(mDescending, &QAction::toggled, this, &MainWin::sortingChanged);
+
+	QMenu *catalog = menuBar()->addMenu(tr("&Catalog"));
+	catalog->addActions({mNew, mOpen});
+	catalog->addSeparator();
+	catalog->addActions({mImport, mCompact, mSettings});
+	catalog->addSeparator();
+	catalog->addAction(mQuit);
+	menuBar()->addMenu(tr("&Medium"))->addActions({mAdd, mRefresh, mRemove});
+	QMenu *view = menuBar()->addMenu(tr("&View"));
+	view->addActions({mRecursive, mDescending});
+	view->addSeparator();
+	view->addActions({mPreview, mOpenOriginal, mOpenFolder});
+	menuBar()->addMenu(tr("&Help"))->addAction(mAbout);
+
+	QToolBar *bar = addToolBar(tr("Toolbar"));
+	bar->setObjectName("toolbar");
+	bar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+	bar->setMovable(false);
+	bar->setIconSize(QSize(24, 24));
+	bar->addActions({mNew, mOpen});
+	bar->addSeparator();
+	bar->addActions({mAdd, mRefresh, mRemove});
+	bar->addSeparator();
+	bar->addAction(mRecursive);
+	setContextMenuPolicy(Qt::NoContextMenu);
 }
 
-void MainWin::enableButtons()
+void MainWin::createWidgets()
 {
-	ui->btnAddMedia->setEnabled(true);
-	ui->btnUpdateMedia->setEnabled(true);
-	ui->btnRemoveMedia->setEnabled(true);
-	ui->btnSearch->setEnabled(true);
-	ui->btnImport->setEnabled(true);
+	mFolders  = new QStandardItemModel(this);
+	mEntries  = new EntryModel(this);
+	mDelegate = new EntryDelegate(this);
+
+	mTree = new QTreeView;
+	mTree->setModel(mFolders);
+	mTree->setHeaderHidden(true);
+	mTree->setUniformRowHeights(true);
+	mTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	mTree->setContextMenuPolicy(Qt::ActionsContextMenu);
+	mTree->addActions({mRefresh, mRemove});
+	connect(mTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::folderChanged);
+
+	mList = new QListView;
+	mList->setModel(mEntries);
+	mList->setObjectName("files");
+	mList->setItemDelegate(mDelegate);
+	mList->setViewMode(QListView::IconMode);
+	mList->setMovement(QListView::Static);
+	mList->setResizeMode(QListView::Adjust);
+	mList->setUniformItemSizes(true);
+	mList->setLayoutMode(QListView::Batched);
+	mList->setBatchSize(1000);
+	mList->setMouseTracking(true);
+	mList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+	mList->setContextMenuPolicy(Qt::ActionsContextMenu);
+	mList->addActions({mPreview, mOpenOriginal, mOpenFolder});
+	connect(mList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::entryChanged);
+	connect(mEntries, &QAbstractItemModel::modelReset, this, &MainWin::updateCount);
+	connect(mList, &QListView::activated, this, &MainWin::showPreview);
+
+	mHint = new QLabel(mList);
+	mHint->setAlignment(Qt::AlignCenter);
+	mHint->setWordWrap(true);
+	mHint->setEnabled(false);
+	QVBoxLayout *overlay = new QVBoxLayout(mList);
+	overlay->addWidget(mHint);
+	mHint->setAttribute(Qt::WA_TransparentForMouseEvents);
+
+	// search bar
+	mSearch = new QLineEdit;
+	mSearch->setMinimumWidth(180);
+	mSearch->setObjectName("search");
+	mSearch->setPlaceholderText(tr("Search in file names"));
+	mSearch->setClearButtonEnabled(true);
+	QTimer *delay = new QTimer(this);
+	delay->setSingleShot(true);
+	delay->setInterval(250);
+	connect(mSearch, &QLineEdit::textChanged, delay, qOverload<>(&QTimer::start));
+	connect(delay, &QTimer::timeout, this, &MainWin::filterChanged);
+	QAction *find = new QAction(this);
+	find->setShortcut(QKeySequence::Find);
+	connect(find, &QAction::triggered, this, [this] { mSearch->setFocus(); mSearch->selectAll(); });
+	addAction(find);
+
+	mType = new QComboBox;
+	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Unreadable files")});
+	connect(mType, &QComboBox::currentIndexChanged, this, &MainWin::filterChanged);
+
+	mUseDate = new QCheckBox(tr("Date:"));
+	mFrom	 = new QDateEdit(QDate(2000, 1, 1));
+	mTo		 = new QDateEdit(QDate::currentDate());
+	for(QDateEdit *edit : {mFrom, mTo}) {
+		edit->setCalendarPopup(true);
+		edit->setEnabled(false);
+		connect(edit, &QDateEdit::dateChanged, this, &MainWin::filterChanged);
+		connect(mUseDate, &QCheckBox::toggled, edit, &QDateEdit::setEnabled);
+	}
+	connect(mUseDate, &QCheckBox::toggled, this, &MainWin::filterChanged);
+
+	mSort = new QComboBox;
+	mSort->addItems({tr("By name"), tr("By date"), tr("By size"), tr("By type"), tr("By length")});
+	connect(mSort, &QComboBox::currentIndexChanged, this, &MainWin::sortingChanged);
+
+	mSize = new QSlider(Qt::Horizontal);
+	mSize->setRange(64, 320);
+	mSize->setFixedWidth(120);
+	mSize->setToolTip(tr("Size of the thumbnails"));
+	connect(mSize, &QSlider::valueChanged, this, [this](int value) {
+		mDelegate->setThumbSize(value);
+		mList->setSpacing(2);		// also makes the view ask for the new size
+		mList->doItemsLayout();
+	});
+
+	QHBoxLayout *filter = new QHBoxLayout;
+	filter->addWidget(mSearch, 1);
+	filter->addWidget(mType);
+	filter->addWidget(mUseDate);
+	filter->addWidget(mFrom);
+	filter->addWidget(new QLabel(QString::fromUtf8("\xe2\x80\x93")));
+	filter->addWidget(mTo);
+	filter->addSpacing(12);
+	filter->addWidget(mSort);
+
+	QWidget		*center = new QWidget;
+	QVBoxLayout *column = new QVBoxLayout(center);
+	column->setContentsMargins(0, 4, 0, 0);
+	column->addLayout(filter);
+	column->addWidget(mList, 1);
+
+	mDetail = new DetailPanel;
+	connect(mDetail, &DetailPanel::previewRequested, this, &MainWin::showPreview);
+	connect(mDetail, &DetailPanel::openRequested, this, &MainWin::openOriginal);
+
+	mSplitter = new QSplitter;
+	mSplitter->addWidget(mTree);
+	mSplitter->addWidget(center);
+	mSplitter->addWidget(mDetail);
+	mSplitter->setSizes({240, 700, 340});
+	mSplitter->setStretchFactor(1, 1);
+	mSplitter->setCollapsible(1, false);
+	setCentralWidget(mSplitter);
+
+	mCount = new QLabel;
+	statusBar()->addWidget(mCount, 1);
+	statusBar()->addPermanentWidget(mSize);
 }
 
-void MainWin::disableButtons()
+void MainWin::updateIcons()
 {
-	ui->btnAddMedia->setEnabled(false);
-	ui->btnUpdateMedia->setEnabled(false);
-	ui->btnRemoveMedia->setEnabled(false);
-	ui->btnSearch->setEnabled(false);
-	ui->btnImport->setEnabled(false);
+	mNew->setIcon(Icons::get("database"));
+	mOpen->setIcon(Icons::get("folder-open"));
+	mAdd->setIcon(Icons::get("copy-plus"));
+	mRefresh->setIcon(Icons::get("refresh-cw"));
+	mRemove->setIcon(Icons::get("trash-2"));
+	mImport->setIcon(Icons::get("import"));
+	mCompact->setIcon(Icons::get("shrink"));
+	mSettings->setIcon(Icons::get("settings"));
+	mQuit->setIcon(Icons::get("log-out"));
+	mAbout->setIcon(Icons::get("info"));
+	mRecursive->setIcon(Icons::get("folder-tree"));
+	mPreview->setIcon(Icons::get("image"));
+	mOpenOriginal->setIcon(Icons::get("external-link"));
+	mOpenFolder->setIcon(Icons::get("folder"));
+
+	QList<QStandardItem *> todo = {mFolders->invisibleRootItem()};
+	while(!todo.isEmpty()) {
+		QStandardItem *item = todo.takeLast();
+		for(int i = 0; i < item->rowCount(); i++) {
+			QStandardItem *child = item->child(i);
+			child->setIcon(Icons::get(Icons::forFolder(static_cast<FolderRecord::Type>(child->data(TypeRole).toInt()))));
+			todo << child;
+		}
+	}
 }
 
-// Opens or creates a catalog. The current one stays in use until the new one
-// works, so a cancelled dialog or a broken file changes nothing.
+void MainWin::changeEvent(QEvent *event)
+{
+	QMainWindow::changeEvent(event);
+	// the theme may change while the program runs
+	if(event->type() == QEvent::PaletteChange) QTimer::singleShot(0, this, &MainWin::updateIcons);
+}
+
+void MainWin::updateActions()
+{
+	const bool open	  = (mDB != nullptr);
+	const bool idle	  = (mJob == nullptr);
+	const bool medium = open && (currentMedium() != FolderRecord::TopLevel);
+	const bool entry  = open && mList->currentIndex().isValid();
+	const bool media  = entry && (mEntries->item(mList->currentIndex().row()).type != FileType::GT_UNKNOWN);
+
+	mNew->setEnabled(idle);
+	mOpen->setEnabled(idle);
+	mAdd->setEnabled(open && idle);
+	mRefresh->setEnabled(medium && idle);
+	mRemove->setEnabled(medium && idle);
+	mImport->setEnabled(open && idle);
+	mCompact->setEnabled(open && idle);
+	mSettings->setEnabled(open && idle);
+	mPreview->setEnabled(entry);
+	mOpenOriginal->setEnabled(media);
+	mOpenFolder->setEnabled(entry);
+}
+
 bool MainWin::useCatalog(const QString &fileName, bool create)
 {
-	if(create && (mDB != nullptr) && (QFileInfo(fileName) == QFileInfo(mDBName))) {
-		QMessageBox::critical(this, tr("New catalog"), tr("This catalog is open and cannot be overwritten."));
+	const QString title = create ? tr("New catalog") : tr("Open catalog");
+
+	if(create && (mDB != nullptr) && (QFileInfo(fileName) == QFileInfo(mDB->file()))) {
+		QMessageBox::critical(this, title, tr("This catalog is open and cannot be overwritten."));
 		return false;
 	}
 
@@ -83,74 +319,437 @@ bool MainWin::useCatalog(const QString &fileName, bool create)
 
 	db->setFile(fileName);
 	if(!db->init() || !(create ? db->create() : db->open())) {
+		QMessageBox::critical(this, title, tr("%1 cannot be opened.").arg(QDir::toNativeSeparators(fileName)) + "\n\n" + db->errorText());
 		delete db;
-		QMessageBox::critical(this, create ? tr("New catalog") : tr("Open catalog"), tr("The catalog %1 could not be opened.").arg(QDir::toNativeSeparators(fileName)));
 		return false;
 	}
 
 	DataBase *old = mDB;
-
-	mDB     = db;
-	mDBName = fileName;
-	mBrowserView->setDataBase(mDB);
+	mDB = db;
+	mDetail->clear();
+	mEntries->setDataBase(mDB);
 	delete old;
 
-	setWindowTitle(QString("%1 - Thumbarium").arg(QFileInfo(fileName).completeBaseName()));
-	enableButtons();
+	setWindowTitle(QFileInfo(fileName).completeBaseName() + " - Thumbarium");
+	AppSettings().setValue("lastCatalog", QFileInfo(fileName).absoluteFilePath());
+	loadFolders();
 
 	return true;
 }
 
-void MainWin::on_btnOpenCatalog_clicked()
+void MainWin::newCatalog()
 {
-	const QString fileName = QFileDialog::getOpenFileName(this, tr("Open catalog"), "", tr("Thumbarium catalog (*.thumbarium)"));
+	QFileDialog dialog(this, tr("New catalog"), QFileInfo(AppSettings().value("lastCatalog").toString()).path(), tr("Thumbarium catalog (*.thumbarium)"));
 
-	if(!fileName.isEmpty()) useCatalog(fileName, false);
-}
-
-void MainWin::on_btnNew_clicked()
-{
-	QFileDialog dialog(this, tr("New catalog"), "", tr("Thumbarium catalog (*.thumbarium)"));
-
-	// the default suffix makes the dialog ask before overwriting the real name
+	// with the default suffix the dialog asks before overwriting the real name
 	dialog.setAcceptMode(QFileDialog::AcceptSave);
 	dialog.setDefaultSuffix("thumbarium");
 
 	if(dialog.exec() && !dialog.selectedFiles().isEmpty()) useCatalog(dialog.selectedFiles().constFirst(), true);
 }
 
-void MainWin::show()
+void MainWin::openCatalog()
 {
-	QMainWindow::show();
+	const QString fileName = QFileDialog::getOpenFileName(this, tr("Open catalog"), QFileInfo(AppSettings().value("lastCatalog").toString()).path(), tr("Thumbarium catalog (*.thumbarium)"));
+
+	if(!fileName.isEmpty()) useCatalog(fileName, false);
+}
+
+// Fills the tree, keeps selection and open branches
+void MainWin::loadFolders()
+{
+	const DataBase::Id selected = currentFolder();
+	QSet<DataBase::Id> expanded;
+	QList<QStandardItem *> todo = {mFolders->invisibleRootItem()};
+	while(!todo.isEmpty()) {
+		QStandardItem *item = todo.takeLast();
+		for(int i = 0; i < item->rowCount(); i++) {
+			if(mTree->isExpanded(item->child(i)->index())) expanded << item->child(i)->data(IdRole).toLongLong();
+			todo << item->child(i);
+		}
+	}
+
+	const QSignalBlocker block(mTree->selectionModel());
+	mFolders->clear();
+
+	QHash<int, QIcon> icons;
+	const auto create = [&icons](const QString &name, DataBase::Id id, int type) {
+		if(!icons.contains(type)) icons.insert(type, Icons::get(Icons::forFolder(static_cast<FolderRecord::Type>(type))));
+		QStandardItem *item = new QStandardItem(icons.value(type), name);
+		item->setData(id, IdRole);
+		item->setData(type, TypeRole);
+		return item;
+	};
+
+	QStandardItem *all = create(tr("All media"), FolderRecord::TopLevel, FolderRecord::FR_ROOT);
+	mFolders->appendRow(all);
+
+	QHash<DataBase::Id, QStandardItem *>	   items;
+	QList<QPair<DataBase::Id, QStandardItem *>> order;
+	QSqlQuery query = mDB->newQuery();
+	query.exec("SELECT id, parent, name, type FROM Folder ORDER BY name COLLATE NOCASE");
+	while(query.next()) {
+		QStandardItem *item = create(query.value(2).toString(), query.value(0).toLongLong(), query.value(3).toInt());
+		items.insert(query.value(0).toLongLong(), item);
+		order.append({query.value(1).toLongLong(), item});
+	}
+	for(const auto &entry : std::as_const(order)) items.value(entry.first, all)->appendRow(entry.second);
+
+	mTree->expand(all->index());
+	for(auto it = items.cbegin(); it != items.cend(); ++it) {
+		if(expanded.contains(it.key())) mTree->expand(it.value()->index());
+	}
+	mTree->setCurrentIndex(items.value(selected, all)->index());
+
+	folderChanged();
+}
+
+DataBase::Id MainWin::currentFolder() const
+{
+	return mTree->currentIndex().isValid() ? mTree->currentIndex().data(IdRole).toLongLong() : FolderRecord::TopLevel;
+}
+
+DataBase::Id MainWin::currentMedium(QString *name) const
+{
+	QModelIndex index = mTree->currentIndex();
+
+	// below "All media" come the media
+	while(index.parent().parent().isValid()) index = index.parent();
+	if(!index.parent().isValid()) return FolderRecord::TopLevel;
+	if(name != nullptr) *name = index.data().toString();
+
+	return index.data(IdRole).toLongLong();
+}
+
+void MainWin::folderChanged()
+{
+	if(mDB == nullptr) return;
+
+	// a search always looks below the chosen folder, too
+	mEntries->setFolder(currentFolder(), mRecursive->isChecked() || !mSearch->text().trimmed().isEmpty() || (mType->currentIndex() == EntryModel::Unreadable));
+	mList->scrollToTop();
+	entryChanged();
+	updateCount();
+}
+
+void MainWin::filterChanged()
+{
+	EntryModel::Filter filter;
+
+	filter.text = mSearch->text();
+	filter.type = static_cast<EntryModel::TypeFilter>(mType->currentIndex());
+	if(mUseDate->isChecked()) {
+		filter.from = mFrom->date();
+		filter.to	= mTo->date();
+	}
+	mEntries->setFilter(filter);
+	folderChanged();
+}
+
+void MainWin::sortingChanged()
+{
+	mEntries->setSorting(static_cast<EntryModel::SortKey>(mSort->currentIndex()), mDescending->isChecked() ? Qt::DescendingOrder : Qt::AscendingOrder);
+	entryChanged();
+}
+
+void MainWin::updateCount()
+{
+	const QLocale locale;
+	const int	  shown = mEntries->rowCount(), total = mEntries->totalCount();
+
+	mCount->setText((shown == total) ? tr("%n file(s)", nullptr, total) : tr("%1 of %2 files").arg(locale.toString(shown), locale.toString(total)));
+
+	QString hint;
+	if(mDB == nullptr) {
+		hint = tr("Create a new catalog or open an existing one.");
+	} else if(shown == 0) {
+		if((mFolders->rowCount() == 0) || (mFolders->item(0)->rowCount() == 0)) hint = tr("The catalog is still empty. \"Add medium\" reads a CD, a disk or a folder.");
+		else if(total > 0)					   hint = tr("Nothing found.");
+		else if(!mRecursive->isChecked() && mTree->model()->hasChildren(mTree->currentIndex())) hint = tr("There are only subfolders here. \"Include subfolders\" shows their files as well.");
+		else								   hint = tr("There are no files here.");
+	}
+	mHint->setText(hint);
+	mHint->setVisible(!hint.isEmpty());
+}
+
+void MainWin::entryChanged()
+{
+	const QModelIndex index = mList->currentIndex();
+
+	if(index.isValid() && (mDB != nullptr)) mDetail->showEntry(mDB, mEntries->item(index.row()));
+	else									mDetail->clear();
+	updateActions();
+	if(mDB == nullptr) updateCount();
+}
+
+void MainWin::showPreview()
+{
+	const QModelIndex index = mList->currentIndex();
+	if(!index.isValid()) return;
+
+	PreviewWin preview(mDB, mEntries, index.row(), this);
+	preview.exec();
+	if(preview.row() < mEntries->rowCount()) mList->setCurrentIndex(mEntries->index(preview.row()));
+}
+
+// Full path of the original; explains what is missing if there is none
+QString MainWin::originalPath(const EntryModel::Item &item, bool folderOnly)
+{
+	QStringList	 path;
+	FolderRecord folder(mDB);
+	DataBase::Id id = item.folder;
+
+	if(!folderOnly) path << item.name;
+	while(folder.load(id) && (folder.getParent() != FolderRecord::TopLevel)) {
+		path.prepend(folder.getName());
+		id = folder.getParent();
+	}
+
+	MediumRecord medium;
+	QString		 root;
+	if(medium.load(mDB, id)) {
+		QApplication::setOverrideCursor(Qt::WaitCursor);
+		root = medium.locate();
+		QApplication::restoreOverrideCursor();
+	}
+	if(root.isEmpty()) {
+		QString text = tr("Please connect the medium \"%1\".").arg(folder.getName());
+		if(!medium.label.isEmpty()) text += "\n\n" + tr("Volume name: %1").arg(medium.label);
+		QMessageBox::information(this, tr("Open original"), text);
+		return QString();
+	}
+
+	const QString full = path.isEmpty() ? root : QDir(root).filePath(path.join('/'));
+	if(!QFileInfo::exists(full)) {
+		QMessageBox::information(this, tr("Open original"), tr("%1 no longer exists. \"Refresh medium\" brings the catalog up to date.").arg(QDir::toNativeSeparators(full)));
+		return QString();
+	}
+	return full;
+}
+
+void MainWin::openOriginal()
+{
+	const QModelIndex index = mList->currentIndex();
+
+	// only media files: opening an unknown file could start a program
+	if(!index.isValid() || (mEntries->item(index.row()).type == FileType::GT_UNKNOWN)) return;
+
+	const QString path = originalPath(mEntries->item(index.row()), false);
+	if(!path.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+
+void MainWin::openFolder()
+{
+	const QModelIndex index = mList->currentIndex();
+	if(!index.isValid()) return;
+
+	const QString path = originalPath(mEntries->item(index.row()), true);
+	if(!path.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+
+// Runs one job at a time; "finished" is called after success or cancelling
+bool MainWin::startJob(Job *job, const std::function<void()> &finished)
+{
+	if(mJob != nullptr) {
+		delete job;
+		return false;
+	}
+
+	mJob		 = job;
+	mJobFinished = finished;
+	mProgress	 = new ProgressWin(job, this);
+	connect(job, &QThread::finished, this, &MainWin::jobFinished);
+	updateActions();
+	mProgress->show();
+	job->start();
+
+	return true;
+}
+
+void MainWin::jobFinished()
+{
+	Job *job = mJob;
+
+	mJob = nullptr;
+	mProgress->deleteLater();
+	mProgress = nullptr;
+
+	loadFolders();
+	updateActions();
+
+	if(mCloseAfterJob) {
+		job->deleteLater();
+		close();
+		return;
+	}
+	if(job->result() == Job::Failed) {
+		QMessageBox::critical(this, job->title(), job->errorText());
+	} else if(mJobFinished) {
+		mJobFinished();
+	}
+	job->deleteLater();
+}
+
+void MainWin::closeEvent(QCloseEvent *event)
+{
+	if(mJob != nullptr) {
+		event->ignore();
+		if(!mCloseAfterJob && (QMessageBox::question(this, mJob->title(), tr("This is still running. Cancel it and quit?")) == QMessageBox::Yes)) {
+			mCloseAfterJob = true;
+			if(mJob != nullptr) mProgress->cancelJob();		// closes when it is done
+			else				close();
+		}
+		return;
+	}
 
 	AppSettings settings;
-
-	setWindowState((Qt::WindowStates)settings.value("state", (int)Qt::WindowNoState).toInt());
-
+	settings.setValue("geometry", saveGeometry());
+	settings.setValue("splitter", mSplitter->saveState());
+	settings.setValue("thumbSize", mSize->value());
+	settings.setValue("recursive", mRecursive->isChecked());
+	settings.setValue("sort", mSort->currentIndex());
+	settings.setValue("descending", mDescending->isChecked());
+	event->accept();
 }
 
-void MainWin::on_btnAddMedia_clicked()
+void MainWin::addMedium()
 {
-	ScanWin *swin = new ScanWin(0, mDB);
+	ScanWin dialog(mDB, this);
+	if(!dialog.exec()) return;
 
-	if(swin->exec()) mBrowserView->refresh();
-
-	delete swin;
+	ScanJob *job = new ScanJob(mDB->file(), dialog.path(), dialog.name(), dialog.type());
+	startJob(job, [this, job] {
+		if(job->result() == Job::Cancelled) {
+			if(job->medium() != 0) statusBar()->showMessage(tr("Cancelled. \"Refresh medium\" continues where it stopped."), 10000);
+			return;
+		}
+		QString		text  = tr("The medium has been read.");
+		const auto &summary = job->summary();
+		if(job->failedFiles() > 0) text += "\n\n" + tr("%n file(s) could not be read. The filter \"Unreadable files\" shows them.", nullptr, job->failedFiles());
+		if(!summary.unreadable.isEmpty()) text += "\n\n" + tr("Folders without access:") + "\n" + summary.unreadable.mid(0, 10).join('\n');
+		if((job->failedFiles() > 0) || !summary.unreadable.isEmpty()) QMessageBox::warning(this, job->title(), text);
+		else statusBar()->showMessage(text, 10000);
+	});
 }
 
-void MainWin::on_btnImport_clicked()
+// Runs in the main thread while the job waits for the answer
+ScanJob::Decision MainWin::confirmRefresh(const ScanJob::Summary &summary)
 {
-	QString filename = QFileDialog::getOpenFileName(this, tr("Select exported CdCat XML File"), "", tr("XML (*.xml)"));
-	if(filename.isEmpty()) return;
+	if(mCloseAfterJob) return ScanJob::Cancel;
 
-	setEnabled(false);
+	QStringList lines = {tr("New files: %1").arg(summary.added), tr("Changed files: %1").arg(summary.changed), tr("Missing files: %1").arg(summary.missing)};
+	if(summary.unfinished > 0) lines << tr("Not read yet: %1").arg(summary.unfinished);
+	if(!summary.unreadable.isEmpty()) lines << tr("Folders without access (stay as they are): %1").arg(summary.unreadable.size());
 
-	CdCatImporter importer(this, mDB);
+	if((summary.missing == 0) && summary.unreadable.isEmpty()) return ScanJob::KeepMissing;		// nothing to decide
 
-	importer.setFile(filename);
-	const bool ok = importer.import();
-	setEnabled(true);
+	QMessageBox box(QMessageBox::Question, tr("Refresh medium"), lines.join('\n'), QMessageBox::NoButton, mProgress);
+	if(summary.missing > 0) box.setInformativeText(tr("Remove the missing files from the catalog? Their previews are lost then."));
+	QPushButton *remove = (summary.missing > 0) ? box.addButton(tr("Remove missing"), QMessageBox::DestructiveRole) : nullptr;
+	QPushButton *keep	= box.addButton((summary.missing > 0) ? tr("Keep missing") : tr("Continue"), QMessageBox::AcceptRole);
+	box.addButton(QMessageBox::Cancel);
+	box.setDefaultButton(keep);
+	if(!summary.unreadable.isEmpty()) box.setDetailedText(summary.unreadable.join('\n'));
+	box.exec();
 
-	if(ok) mBrowserView->refresh();
-	else   QMessageBox::critical(this, tr("Import CdCat XML"), tr("The file could not be imported."));
+	if((remove != nullptr) && (box.clickedButton() == remove)) return ScanJob::RemoveMissing;
+	return (box.clickedButton() == keep) ? ScanJob::KeepMissing : ScanJob::Cancel;
+}
+
+void MainWin::refreshMedium()
+{
+	QString			   name;
+	const DataBase::Id medium = currentMedium(&name);
+	MediumRecord	   record;
+	QString			   path;
+	bool			   anyVolume = false;
+
+	if(medium == FolderRecord::TopLevel) return;
+
+	if(record.load(mDB, medium)) {
+		QApplication::setOverrideCursor(Qt::WaitCursor);
+		path = record.locate();
+		QApplication::restoreOverrideCursor();
+	}
+
+	if(path.isEmpty()) {
+		QMessageBox box(QMessageBox::Question, tr("Refresh medium"), tr("The medium \"%1\" is not connected.").arg(name), QMessageBox::Cancel, this);
+		box.setInformativeText(tr("Please connect it and try again. If the files have moved to another place, choose the new folder."));
+		QPushButton *retry	= box.addButton(tr("Try again"), QMessageBox::AcceptRole);
+		QPushButton *choose = box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole);
+		box.exec();
+		if(box.clickedButton() == retry) {
+			QTimer::singleShot(0, this, &MainWin::refreshMedium);
+			return;
+		}
+		if(box.clickedButton() != choose) return;
+
+		path = QFileDialog::getExistingDirectory(this, tr("New place of \"%1\"").arg(name));
+		if(path.isEmpty()) return;
+		anyVolume = true;
+	}
+
+	const ScanJob::ConfirmFunction confirm = [this](const ScanJob::Summary &summary) {
+		ScanJob::Decision decision = ScanJob::Cancel;
+		QMetaObject::invokeMethod(this, [&] { decision = confirmRefresh(summary); }, Qt::BlockingQueuedConnection);
+		return decision;
+	};
+	ScanJob *job = new ScanJob(mDB->file(), path, medium, confirm);
+	job->setAnyVolume(anyVolume);
+	startJob(job, [this, job] {
+		const auto &summary = job->summary();
+		if(job->result() == Job::Cancelled) statusBar()->showMessage(tr("Cancelled. \"Refresh medium\" continues where it stopped."), 10000);
+		else statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
+	});
+}
+
+void MainWin::removeMedium()
+{
+	QString			   name;
+	const DataBase::Id medium = currentMedium(&name);
+	if(medium == FolderRecord::TopLevel) return;
+
+	QMessageBox box(QMessageBox::Warning, tr("Remove medium"), tr("Remove \"%1\" and all its previews from the catalog?").arg(name), QMessageBox::Cancel, this);
+	box.setInformativeText(tr("The files on the medium itself are not touched."));
+	QPushButton *remove = box.addButton(tr("Remove"), QMessageBox::DestructiveRole);
+	box.setDefaultButton(QMessageBox::Cancel);
+	box.exec();
+
+	if(box.clickedButton() == remove) startJob(new RemoveJob(mDB->file(), medium));
+}
+
+void MainWin::importCdCat()
+{
+	const QString fileName = QFileDialog::getOpenFileName(this, tr("Import CdCat catalog"), QString(), tr("CdCat export (*.xml)"));
+
+	if(!fileName.isEmpty()) startJob(new CdCatImporter(mDB->file(), fileName));
+}
+
+void MainWin::compactCatalog()
+{
+	startJob(new CompactJob(mDB->file()));
+}
+
+void MainWin::editSettings()
+{
+	SettingsWin(mDB->getSettings(), this).exec();
+}
+
+void MainWin::about()
+{
+	QMessageBox box(this);
+
+	box.setWindowTitle(tr("About Thumbarium"));
+	box.setIconPixmap(Icons::pixmap("gallery-thumbnails", 64, palette().color(QPalette::WindowText), devicePixelRatioF()));
+	box.setTextFormat(Qt::RichText);
+	box.setText(QString("<h3>Thumbarium %1</h3>").arg(THUMBARIUM_VERSION)
+				+ tr("<p>Offline catalogue for photos and films.</p>"
+					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
+					 "<p>Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).</p>"
+					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
+					 "<p>Uses Qt %1, FFmpeg (LGPL) and icons by Lucide (ISC).</p>").arg(qVersion()));
+	box.addButton(QMessageBox::Close);
+	QPushButton *qt = box.addButton(tr("About Qt"), QMessageBox::HelpRole);
+	box.exec();
+	if(box.clickedButton() == qt) QApplication::aboutQt();
 }

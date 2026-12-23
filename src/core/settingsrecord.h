@@ -4,12 +4,16 @@
 #pragma once
 
 #include "database.h"
+#include "mediareader.h"
 #include "recordbase.h"
 
 class SettingsRecord : public RecordBase
 {
 	public:
-		SettingsRecord(DataBase *database) : RecordBase(database) {}
+		SettingsRecord(DataBase *database) : RecordBase(database) { setValues(MediaSettings()); }
+
+		MediaSettings values() const;
+		void		  setValues(const MediaSettings &values);
 
 		static const QString &getTableDefinition() { return mTableDefinition; }
 		static void prepareFullSelectQuery(QSqlQuery &query);
@@ -22,27 +26,27 @@ class SettingsRecord : public RecordBase
 
 		void setFromQuery(QSqlQuery &query) override;
 
-		inline int  getThumbnailWidth() const { return mThumbnailWidth; }
-		inline int  getThumbnailHeight() const { return mThumbnailHeight; }
-		inline int  getThumbnailCompression() const { return mThumbnailCompression; }
-		inline bool getThumbnailAspect() const { return mThumbnailAspect; }
-		inline int  getThumbnailsPerVideo() const { return mThumbnailsPerVideo; }
+		inline int  getThumbSize() const { return mThumbSize; }
+		inline int  getPreviewSize() const { return mPreviewSize; }
+		inline int  getQuality() const { return mQuality; }
+		inline int  getFrameSize() const { return mFrameSize; }
+		inline int  getFramesPerVideo() const { return mFramesPerVideo; }
 
-		inline void setThumbnailWidth(int value) { mThumbnailWidth = value; mChanged = true; }
-		inline void setThumbnailHeight(int value) { mThumbnailHeight = value; mChanged = true; }
-		inline void setThumbnailCompression(int value) { mThumbnailCompression = value; mChanged = true; }
-		inline void setThumbnailAspect(bool value) { mThumbnailAspect = value; mChanged = true; }
-		inline void setThumbnailsPerVideo(int value) { mThumbnailsPerVideo = value; mChanged = true; }
+		inline void setThumbSize(int value) { mThumbSize = value; mChanged = true; }
+		inline void setPreviewSize(int value) { mPreviewSize = value; mChanged = true; }
+		inline void setQuality(int value) { mQuality = value; mChanged = true; }
+		inline void setFrameSize(int value) { mFrameSize = value; mChanged = true; }
+		inline void setFramesPerVideo(int value) { mFramesPerVideo = value; mChanged = true; }
 
 		inline void setNewId(DataBase::Id newId) override { Q_UNUSED(newId) }
 		inline void clear() override {}
 
 	private:
-		int  mThumbnailWidth;
-		int  mThumbnailHeight;
-		int  mThumbnailCompression;
-		bool mThumbnailAspect;
-		int	 mThumbnailsPerVideo;
+		int  mThumbSize;
+		int  mPreviewSize;
+		int  mQuality;
+		int  mFrameSize;
+		int	 mFramesPerVideo;
 
 		static const QString mTableDefinition;
 

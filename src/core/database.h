@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QCoreApplication>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 
@@ -10,6 +11,8 @@ class SettingsRecord;
 
 class DataBase
 {
+	Q_DECLARE_TR_FUNCTIONS(DataBase)
+
 	public:
 		typedef qint64 Id;
 
@@ -20,6 +23,9 @@ class DataBase
 		DataBase &operator=(const DataBase &) = delete;
 
 		inline void setFile(const QString &filename) { this->mFileName = filename; }
+
+		inline const QString &file() const { return mFileName; }
+		inline const QString &errorText() const { return mError; }
 
 		inline bool isOpen()  const { return mHandle.isOpen();  }
 		inline bool isValid() const { return mHandle.isValid(); }
@@ -49,7 +55,11 @@ class DataBase
 		bool			 mActiveTransaction;
 		SettingsRecord	*mSettings;
 
+		QString	mError;
+
 		void	resetSettings();
+		bool	prepareConnection();
+		int		pragma(const QString &name);
 		Id		getFolderID(const QString &name, Id parent);
 
 };

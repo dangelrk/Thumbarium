@@ -14,7 +14,7 @@ if(APPLE)
     set(CMAKE_OSX_ARCHITECTURES arm64)   # Apple Silicon only
 endif()
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Sql Svg)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Sql Svg LinguistTools)
 
 # Everything except main(), so that the tests can link it
 file(GLOB THUMBARIUM_SRCS CONFIGURE_DEPENDS
@@ -26,11 +26,34 @@ add_library(thumbarium_lib STATIC ${THUMBARIUM_SRCS})
 target_include_directories(thumbarium_lib PUBLIC src/core src/media src/ui
     ${CMAKE_CURRENT_BINARY_DIR}/thumbarium_lib_autogen/include)   # ui_*.h
 target_link_libraries(thumbarium_lib PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Sql Qt6::Svg)
+
+# FFmpeg: static LGPL build made by scripts/build-ffmpeg.sh
+set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/deps/ffmpeg CACHE PATH "FFmpeg made by scripts/build-ffmpeg.sh")
+if(NOT EXISTS ${FFMPEG_DIR}/include/libavcodec/avcodec.h)
+    message(FATAL_ERROR "FFmpeg not found in ${FFMPEG_DIR}, please run scripts/build-ffmpeg.sh first")
+endif()
+find_package(Threads REQUIRED)
+target_include_directories(thumbarium_lib SYSTEM PRIVATE ${FFMPEG_DIR}/include)
+target_link_libraries(thumbarium_lib PRIVATE
+    ${FFMPEG_DIR}/lib/libavformat.a ${FFMPEG_DIR}/lib/libavcodec.a
+    ${FFMPEG_DIR}/lib/libswscale.a ${FFMPEG_DIR}/lib/libavutil.a
+    z Threads::Threads)
+if(WIN32)
+    target_link_libraries(thumbarium_lib PRIVATE bcrypt)
+elseif(APPLE)
+    target_link_libraries(thumbarium_lib PRIVATE "-framework CoreFoundation" iconv)
+else()
+    target_link_libraries(thumbarium_lib PRIVATE m)
+endif()
 target_compile_definitions(thumbarium_lib PUBLIC THUMBARIUM_VERSION="${PROJECT_VERSION}")
 target_compile_options(thumbarium_lib PRIVATE -Wall -Wextra)
 
 add_executable(thumbarium WIN32 MACOSX_BUNDLE src/ui/main.cpp icons/icons.qrc)
 target_link_libraries(thumbarium PRIVATE thumbarium_lib)
+qt_add_translations(thumbarium
+    TS_FILES i18n/thumbarium_de.ts i18n/thumbarium_en.ts
+    RESOURCE_PREFIX /i18n
+    LUPDATE_OPTIONS -no-obsolete -locations none)
 set_target_properties(thumbarium PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME Thumbarium
     MACOSX_BUNDLE_GUI_IDENTIFIER de.planet-rk.thumbarium

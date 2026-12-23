@@ -7,39 +7,44 @@
 #include <QVariant>
 #include <QSqlQuery>
 
-const QString ThumbnailRecord::mTableDefinition = "CREATE TABLE Thumbnail (id INTEGER PRIMARY KEY, entry INTEGER NOT NULL REFERENCES Entry (id) ON DELETE CASCADE ON UPDATE CASCADE, image BLOB NOT NULL)";
+const QString ThumbnailRecord::mTableDefinition = "CREATE TABLE Preview (id INTEGER PRIMARY KEY, entry INTEGER NOT NULL REFERENCES Entry (id) ON DELETE CASCADE ON UPDATE CASCADE, kind INTEGER NOT NULL, position INTEGER NOT NULL, timems INTEGER, width INTEGER, height INTEGER, image BLOB NOT NULL, UNIQUE (entry, kind, position))";
 
 void ThumbnailRecord::prepareFields(QSqlQuery &query) const
 {
 	query.bindValue(":ENTRY", mEntry);
-	query.bindValue(":IMAGE", mImageData);
+	query.bindValue(":KIND", (int)mPreview.kind);
+	query.bindValue(":POSITION", mPreview.position);
+	query.bindValue(":TIMEMS", mPreview.timeMs);
+	query.bindValue(":WIDTH", mPreview.size.width());
+	query.bindValue(":HEIGHT", mPreview.size.height());
+	query.bindValue(":IMAGE", mPreview.jpeg);
 }
 
 void ThumbnailRecord::prepareInsertQuery(QSqlQuery &query) const
 {
-	query.prepare("INSERT INTO Thumbnail (entry, image) VALUES (:ENTRY, :IMAGE)");
+	query.prepare("INSERT INTO Preview (entry, kind, position, timems, width, height, image) VALUES (:ENTRY, :KIND, :POSITION, :TIMEMS, :WIDTH, :HEIGHT, :IMAGE)");
 	prepareFields(query);
 }
 
 void ThumbnailRecord::prepareUpdateQuery(QSqlQuery &query) const
 {
-	query.prepare("UPDATE Thumbnail SET entry = :ENTRY, image = :IMAGE WHERE id = :ID");
+	query.prepare("UPDATE Preview SET entry = :ENTRY, kind = :KIND, position = :POSITION, timems = :TIMEMS, width = :WIDTH, height = :HEIGHT, image = :IMAGE WHERE id = :ID");
 	prepareFields(query);
 	query.bindValue(":ID", mId);
 }
 
 void ThumbnailRecord::prepareRemoveQuery(QSqlQuery &query) const
 {
-	query.prepare("DELETE FROM Thumbnail WHERE id = :ID");
+	query.prepare("DELETE FROM Preview WHERE id = :ID");
 	query.bindValue(":ID", mId);
 }
 
 void ThumbnailRecord::prepareFullSelectQueryByEntry(QSqlQuery &query, DataBase::Id entry, int count)
 {
 	if(count == -1) {
-		query.prepare("SELECT id, entry, image FROM Thumbnail WHERE entry = :ENTRY");
+		query.prepare("SELECT id, entry, image, kind, position, timems, width, height FROM Preview WHERE entry = :ENTRY ORDER BY kind, position");
 	} else {
-		query.prepare("SELECT id, entry, image FROM Thumbnail WHERE entry = :ENTRY LIMIT :COUNT");
+		query.prepare("SELECT id, entry, image, kind, position, timems, width, height FROM Preview WHERE entry = :ENTRY ORDER BY kind, position LIMIT :COUNT");
 		query.bindValue(":COUNT", count);
 	}
 	query.bindValue(":ENTRY", entry);
@@ -47,7 +52,7 @@ void ThumbnailRecord::prepareFullSelectQueryByEntry(QSqlQuery &query, DataBase::
 
 void ThumbnailRecord::prepareFullSelectQuery(QSqlQuery &query)
 {
-	query.prepare("SELECT id, entry, image FROM Thumbnail");
+	query.prepare("SELECT id, entry, image, kind, position, timems, width, height FROM Preview");
 }
 
 void ThumbnailRecord::prepareSelectQuery(QSqlQuery &query) const
@@ -57,7 +62,7 @@ void ThumbnailRecord::prepareSelectQuery(QSqlQuery &query) const
 
 void ThumbnailRecord::prepareSelectQuery(QSqlQuery &query, const DataBase::Id id) const
 {
-	query.prepare("SELECT id, entry, image FROM Thumbnail WHERE id = :ID");
+	query.prepare("SELECT id, entry, image, kind, position, timems, width, height FROM Preview WHERE id = :ID");
 	query.bindValue(":ID", id);
 }
 
@@ -65,33 +70,21 @@ void ThumbnailRecord::setFromQuery(QSqlQuery &query)
 {
 	mId	       = query.value(0).toLongLong();
 	mEntry     = query.value(1).toLongLong();
-	mImageData = query.value(2).toByteArray();
+	mPreview.jpeg	  = query.value(2).toByteArray();
+	mPreview.kind	  = (MediaPreview::Kind)query.value(3).toInt();
+	mPreview.position = query.value(4).toInt();
+	mPreview.timeMs	  = query.value(5).toLongLong();
+	mPreview.size	  = QSize(query.value(6).toInt(), query.value(7).toInt());
 
 	setIsNew(false);
 	setIsChanged(false);
-}
-
-QImage *ThumbnailRecord::getImage() const
-{
-	if(mImageData.size() == 0) return nullptr;
-
-	QImage *image = new QImage();
-	if(image == nullptr) return nullptr;
-
-	if(image->loadFromData(mImageData)) {
-		return image;
-	} else {
-		delete image;
-	}
-
-	return nullptr;
 }
 
 void ThumbnailRecord::clear()
 {
 	mId	   = 0;
 	mEntry = 0;
-	mImageData.clear();
+	mPreview = MediaPreview();
 
 	setIsNew(true);
 	setIsChanged(false);

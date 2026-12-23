@@ -7,8 +7,7 @@
 #include "entryrecord.h"
 #include "recordbase.h"
 
-#include <QByteArray>
-#include <QImage>
+#include "mediareader.h"
 
 class ThumbnailRecord : public RecordBase
 {
@@ -29,8 +28,7 @@ class ThumbnailRecord : public RecordBase
 
 		inline DataBase::Id getId() const { return mId; }
 		inline DataBase::Id getEntry() const { return mEntry; }
-		QImage *getImage() const;
-		inline const QByteArray &getImageData() const { return mImageData; }
+		inline const QByteArray &getImageData() const { return mPreview.jpeg; }
 
 		inline void setNewId(DataBase::Id newId) override { mId = newId; }
 
@@ -38,7 +36,8 @@ class ThumbnailRecord : public RecordBase
 		inline void setEntry(DataBase::Id entry) { mEntry = entry; mChanged = true; }
 		inline void setEntry(const EntryRecord &entry) { mEntry = entry.getId(); mChanged = true; }
 		inline void setEntry(const EntryRecord *entry) { mEntry = entry->getId(); mChanged = true; }
-		inline void setImageData(const QByteArray &data) { mImageData.clear(); mImageData = data; mChanged = true; }
+		inline const MediaPreview &getPreview() const { return mPreview; }
+		inline void setPreview(const MediaPreview &preview) { mPreview = preview; mChanged = true; }
 
 		void clear() override;
 
@@ -47,7 +46,7 @@ class ThumbnailRecord : public RecordBase
 	private:
 		DataBase::Id mId;
 		DataBase::Id mEntry;
-		QByteArray	 mImageData;
+		MediaPreview mPreview;
 
 		static const QString mTableDefinition;
 

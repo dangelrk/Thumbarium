@@ -1,0 +1,751 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="de_DE">
+    <context>
+        <name>CdCatImporter</name>
+        <message>
+            <source>Importing CdCat catalog</source>
+            <translation>CdCat-Katalog importieren</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation>In den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+        <message>
+            <source>Reading %1</source>
+            <translation>%1 wird gelesen</translation>
+        </message>
+        <message>
+            <source>Line %1: %2</source>
+            <translation>Zeile %1: %2</translation>
+        </message>
+        <message>
+            <source>This is not a CdCat catalog, or the catalog cannot be written.</source>
+            <translation>Das ist kein CdCat-Katalog, oder in den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+    </context>
+    <context>
+        <name>CompactJob</name>
+        <message>
+            <source>Making the file smaller</source>
+            <translation>Datei wird verkleinert</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation>In den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+        <message>
+            <source>Compacting catalog</source>
+            <translation>Katalog komprimieren</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataBase</name>
+        <message>
+            <source>The file does not exist.</source>
+            <translation>Die Datei existiert nicht.</translation>
+        </message>
+        <message>
+            <source>This is not a Thumbarium catalog.</source>
+            <translation>Das ist kein Thumbarium-Katalog.</translation>
+        </message>
+        <message>
+            <source>The catalog was made by a newer version of Thumbarium.</source>
+            <translation>Der Katalog stammt von einer neueren Thumbarium-Version.</translation>
+        </message>
+        <message>
+            <source>The catalog is damaged.</source>
+            <translation>Der Katalog ist beschädigt.</translation>
+        </message>
+        <message>
+            <source>The existing file cannot be replaced.</source>
+            <translation>Die vorhandene Datei kann nicht ersetzt werden.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DetailPanel</name>
+        <message>
+            <source>Open original</source>
+            <translation>Original öffnen</translation>
+        </message>
+        <message>
+            <source>Place:</source>
+            <translation>Ort:</translation>
+        </message>
+        <message>
+            <source>Size:</source>
+            <translation>Größe:</translation>
+        </message>
+        <message>
+            <source>Resolution:</source>
+            <translation>Auflösung:</translation>
+        </message>
+        <message>
+            <source>Length:</source>
+            <translation>Länge:</translation>
+        </message>
+        <message>
+            <source>Format:</source>
+            <translation>Format:</translation>
+        </message>
+        <message>
+            <source>%1, %2 pictures/s</source>
+            <translation>%1, %2 Bilder/s</translation>
+        </message>
+        <message>
+            <source>Audio:</source>
+            <translation>Ton:</translation>
+        </message>
+        <message>
+            <source>Subtitles:</source>
+            <translation>Untertitel:</translation>
+        </message>
+        <message>
+            <source>Taken:</source>
+            <translation>Aufgenommen:</translation>
+        </message>
+        <message>
+            <source>Camera:</source>
+            <translation>Kamera:</translation>
+        </message>
+        <message>
+            <source>Position:</source>
+            <translation>Position:</translation>
+        </message>
+        <message>
+            <source>Changed:</source>
+            <translation>Geändert:</translation>
+        </message>
+        <message>
+            <source>Unreadable:</source>
+            <translation>Nicht lesbar:</translation>
+        </message>
+        <message>
+            <source>Preview:</source>
+            <translation>Vorschau:</translation>
+        </message>
+        <message>
+            <source>not read yet, use "Refresh"</source>
+            <translation>noch nicht gelesen, bitte „Auffrischen“</translation>
+        </message>
+    </context>
+    <context>
+        <name>MainWin</name>
+        <message>
+            <source>&amp;New catalog ...</source>
+            <translation>&amp;Neuer Katalog ...</translation>
+        </message>
+        <message>
+            <source>&amp;Open catalog ...</source>
+            <translation>Katalog ö&amp;ffnen ...</translation>
+        </message>
+        <message>
+            <source>&amp;Add medium ...</source>
+            <translation>Medium &amp;hinzufügen ...</translation>
+        </message>
+        <message>
+            <source>&amp;Refresh medium</source>
+            <translation>Medium &amp;auffrischen</translation>
+        </message>
+        <message>
+            <source>Remove &amp;medium ...</source>
+            <translation>Medium &amp;entfernen ...</translation>
+        </message>
+        <message>
+            <source>&amp;Import CdCat catalog ...</source>
+            <translation>CdCat-Katalog &amp;importieren ...</translation>
+        </message>
+        <message>
+            <source>&amp;Compact catalog</source>
+            <translation>Katalog &amp;komprimieren</translation>
+        </message>
+        <message>
+            <source>&amp;Settings of this catalog ...</source>
+            <translation>&amp;Einstellungen dieses Katalogs ...</translation>
+        </message>
+        <message>
+            <source>&amp;Quit</source>
+            <translation>&amp;Beenden</translation>
+        </message>
+        <message>
+            <source>&amp;About Thumbarium</source>
+            <translation>Ü&amp;ber Thumbarium</translation>
+        </message>
+        <message>
+            <source>&amp;Preview</source>
+            <translation>&amp;Vorschau</translation>
+        </message>
+        <message>
+            <source>&amp;Open original</source>
+            <translation>&amp;Original öffnen</translation>
+        </message>
+        <message>
+            <source>Open &amp;folder</source>
+            <translation>Or&amp;dner öffnen</translation>
+        </message>
+        <message>
+            <source>Include &amp;subfolders</source>
+            <translation>Mit &amp;Unterordnern</translation>
+        </message>
+        <message>
+            <source>&amp;Descending</source>
+            <translation>&amp;Absteigend</translation>
+        </message>
+        <message>
+            <source>&amp;Catalog</source>
+            <translation>&amp;Katalog</translation>
+        </message>
+        <message>
+            <source>&amp;Medium</source>
+            <translation>&amp;Medium</translation>
+        </message>
+        <message>
+            <source>&amp;View</source>
+            <translation>&amp;Ansicht</translation>
+        </message>
+        <message>
+            <source>&amp;Help</source>
+            <translation>&amp;Hilfe</translation>
+        </message>
+        <message>
+            <source>Toolbar</source>
+            <translation>Werkzeugleiste</translation>
+        </message>
+        <message>
+            <source>Search in file names</source>
+            <translation>In Dateinamen suchen</translation>
+        </message>
+        <message>
+            <source>All files</source>
+            <translation>Alle Dateien</translation>
+        </message>
+        <message>
+            <source>Photos and films</source>
+            <translation>Fotos und Filme</translation>
+        </message>
+        <message>
+            <source>Photos</source>
+            <translation>Fotos</translation>
+        </message>
+        <message>
+            <source>Films</source>
+            <translation>Filme</translation>
+        </message>
+        <message>
+            <source>Music</source>
+            <translation>Musik</translation>
+        </message>
+        <message>
+            <source>Unreadable files</source>
+            <translation>Nicht lesbare Dateien</translation>
+        </message>
+        <message>
+            <source>Date:</source>
+            <translation>Datum:</translation>
+        </message>
+        <message>
+            <source>By name</source>
+            <translation>Nach Name</translation>
+        </message>
+        <message>
+            <source>By date</source>
+            <translation>Nach Datum</translation>
+        </message>
+        <message>
+            <source>By size</source>
+            <translation>Nach Größe</translation>
+        </message>
+        <message>
+            <source>By type</source>
+            <translation>Nach Typ</translation>
+        </message>
+        <message>
+            <source>By length</source>
+            <translation>Nach Länge</translation>
+        </message>
+        <message>
+            <source>Size of the thumbnails</source>
+            <translation>Größe der Vorschaubilder</translation>
+        </message>
+        <message>
+            <source>New catalog</source>
+            <translation>Neuer Katalog</translation>
+        </message>
+        <message>
+            <source>Open catalog</source>
+            <translation>Katalog öffnen</translation>
+        </message>
+        <message>
+            <source>This catalog is open and cannot be overwritten.</source>
+            <translation>Dieser Katalog ist geöffnet und kann nicht überschrieben werden.</translation>
+        </message>
+        <message>
+            <source>%1 cannot be opened.</source>
+            <translation>%1 kann nicht geöffnet werden.</translation>
+        </message>
+        <message>
+            <source>Thumbarium catalog (*.thumbarium)</source>
+            <translation>Thumbarium-Katalog (*.thumbarium)</translation>
+        </message>
+        <message>
+            <source>All media</source>
+            <translation>Alle Medien</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s)</source>
+            <translation>
+                <numerusform>%n Datei</numerusform>
+                <numerusform>%n Dateien</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>%1 of %2 files</source>
+            <translation>%1 von %2 Dateien</translation>
+        </message>
+        <message>
+            <source>Create a new catalog or open an existing one.</source>
+            <translation>Lege einen neuen Katalog an oder öffne einen vorhandenen.</translation>
+        </message>
+        <message>
+            <source>The catalog is still empty. "Add medium" reads a CD, a disk or a folder.</source>
+            <translation>Der Katalog ist noch leer. „Medium hinzufügen“ liest eine CD, eine Festplatte oder einen Ordner ein.</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>Nichts gefunden.</translation>
+        </message>
+        <message>
+            <source>There are only subfolders here. "Include subfolders" shows their files as well.</source>
+            <translation>Hier gibt es nur Unterordner. „Mit Unterordnern“ zeigt auch deren Dateien.</translation>
+        </message>
+        <message>
+            <source>There are no files here.</source>
+            <translation>Hier sind keine Dateien.</translation>
+        </message>
+        <message>
+            <source>Please connect the medium "%1".</source>
+            <translation>Bitte schließe das Medium „%1“ an.</translation>
+        </message>
+        <message>
+            <source>Volume name: %1</source>
+            <translation>Name des Datenträgers: %1</translation>
+        </message>
+        <message>
+            <source>Open original</source>
+            <translation>Original öffnen</translation>
+        </message>
+        <message>
+            <source>%1 no longer exists. "Refresh medium" brings the catalog up to date.</source>
+            <translation>%1 gibt es nicht mehr. „Medium auffrischen“ bringt den Katalog auf den neuesten Stand.</translation>
+        </message>
+        <message>
+            <source>This is still running. Cancel it and quit?</source>
+            <translation>Der Vorgang läuft noch. Abbrechen und beenden?</translation>
+        </message>
+        <message>
+            <source>Cancelled. "Refresh medium" continues where it stopped.</source>
+            <translation>Abgebrochen. „Medium auffrischen“ macht an dieser Stelle weiter.</translation>
+        </message>
+        <message>
+            <source>The medium has been read.</source>
+            <translation>Das Medium wurde eingelesen.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) could not be read. The filter "Unreadable files" shows them.</source>
+            <translation>
+                <numerusform>%n Datei konnte nicht gelesen werden. Der Filter „Nicht lesbare Dateien“ zeigt sie.</numerusform>
+                <numerusform>%n Dateien konnten nicht gelesen werden. Der Filter „Nicht lesbare Dateien“ zeigt sie.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Folders without access:</source>
+            <translation>Ordner ohne Zugriff:</translation>
+        </message>
+        <message>
+            <source>New files: %1</source>
+            <translation>Neue Dateien: %1</translation>
+        </message>
+        <message>
+            <source>Changed files: %1</source>
+            <translation>Geänderte Dateien: %1</translation>
+        </message>
+        <message>
+            <source>Missing files: %1</source>
+            <translation>Fehlende Dateien: %1</translation>
+        </message>
+        <message>
+            <source>Not read yet: %1</source>
+            <translation>Noch nicht gelesen: %1</translation>
+        </message>
+        <message>
+            <source>Folders without access (stay as they are): %1</source>
+            <translation>Ordner ohne Zugriff (bleiben unverändert): %1</translation>
+        </message>
+        <message>
+            <source>Refresh medium</source>
+            <translation>Medium auffrischen</translation>
+        </message>
+        <message>
+            <source>Remove the missing files from the catalog? Their previews are lost then.</source>
+            <translation>Sollen die fehlenden Dateien aus dem Katalog entfernt werden? Ihre Vorschauen gehen dabei verloren.</translation>
+        </message>
+        <message>
+            <source>Remove missing</source>
+            <translation>Fehlende entfernen</translation>
+        </message>
+        <message>
+            <source>Keep missing</source>
+            <translation>Fehlende behalten</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Weiter</translation>
+        </message>
+        <message>
+            <source>The medium "%1" is not connected.</source>
+            <translation>Das Medium „%1“ ist nicht angeschlossen.</translation>
+        </message>
+        <message>
+            <source>Please connect it and try again. If the files have moved to another place, choose the new folder.</source>
+            <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen, wähle den neuen Ordner.</translation>
+        </message>
+        <message>
+            <source>Try again</source>
+            <translation>Noch einmal versuchen</translation>
+        </message>
+        <message>
+            <source>Choose folder ...</source>
+            <translation>Ordner wählen ...</translation>
+        </message>
+        <message>
+            <source>New place of "%1"</source>
+            <translation>Neuer Ort von „%1“</translation>
+        </message>
+        <message>
+            <source>Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable</source>
+            <translation>Aufgefrischt: %1 neu, %2 geändert, %3 fehlend, %4 nicht lesbar</translation>
+        </message>
+        <message>
+            <source>Remove medium</source>
+            <translation>Medium entfernen</translation>
+        </message>
+        <message>
+            <source>Remove "%1" and all its previews from the catalog?</source>
+            <translation>„%1“ mit allen Vorschauen aus dem Katalog entfernen?</translation>
+        </message>
+        <message>
+            <source>The files on the medium itself are not touched.</source>
+            <translation>Die Dateien auf dem Medium selbst bleiben unberührt.</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Entfernen</translation>
+        </message>
+        <message>
+            <source>Import CdCat catalog</source>
+            <translation>CdCat-Katalog importieren</translation>
+        </message>
+        <message>
+            <source>CdCat export (*.xml)</source>
+            <translation>CdCat-Export (*.xml)</translation>
+        </message>
+        <message>
+            <source>About Thumbarium</source>
+            <translation>Über Thumbarium</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <translation>&lt;p&gt;Offline-Katalog für Fotos und Filme.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Hervorgegangen aus dem Collector des Projekts EMPIS (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>Über Qt</translation>
+        </message>
+    </context>
+    <context>
+        <name>MediaReader</name>
+        <message>
+            <source>The file is empty</source>
+            <translation>Die Datei ist leer</translation>
+        </message>
+        <message>
+            <source>RAW photos are not supported yet</source>
+            <translation>RAW-Fotos werden noch nicht unterstützt</translation>
+        </message>
+        <message>
+            <source>The file could not be read</source>
+            <translation>Die Datei konnte nicht gelesen werden</translation>
+        </message>
+        <message>
+            <source>Out of memory</source>
+            <translation>Nicht genug Speicher</translation>
+        </message>
+        <message>
+            <source>No readable video stream</source>
+            <translation>Keine lesbare Videospur</translation>
+        </message>
+        <message>
+            <source>No picture could be decoded</source>
+            <translation>Es konnte kein Bild gelesen werden</translation>
+        </message>
+    </context>
+    <context>
+        <name>PreviewView</name>
+        <message>
+            <source>No preview</source>
+            <translation>Keine Vorschau</translation>
+        </message>
+    </context>
+    <context>
+        <name>PreviewWin</name>
+        <message>
+            <source>Previous (Page Up)</source>
+            <translation>Zurück (Bild auf)</translation>
+        </message>
+        <message>
+            <source>Next (Page Down)</source>
+            <translation>Weiter (Bild ab)</translation>
+        </message>
+        <message>
+            <source>%1 (%2 of %3)</source>
+            <translation>%1 (%2 von %3)</translation>
+        </message>
+    </context>
+    <context>
+        <name>ProgressWin</name>
+        <message>
+            <source>Starting</source>
+            <translation>Start</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Abbrechen</translation>
+        </message>
+        <message>
+            <source>Cancelling, waiting for the drive ...</source>
+            <translation>Wird abgebrochen, warte auf das Laufwerk ...</translation>
+        </message>
+        <message>
+            <source>less than a minute</source>
+            <translation>weniger als eine Minute</translation>
+        </message>
+        <message numerus="yes">
+            <source>about %n minute(s)</source>
+            <translation>
+                <numerusform>etwa %n Minute</numerusform>
+                <numerusform>etwa %n Minuten</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>about %1 h %2 min</source>
+            <translation>etwa %1 Std. %2 Min.</translation>
+        </message>
+        <message>
+            <source>%1 of %2</source>
+            <translation>%1 von %2</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n unreadable</source>
+            <translation>
+                <numerusform>%n nicht lesbar</numerusform>
+                <numerusform>%n nicht lesbar</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>%1 left</source>
+            <translation>noch %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>RemoveJob</name>
+        <message>
+            <source>Removing entries</source>
+            <translation>Einträge werden entfernt</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation>In den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+        <message>
+            <source>Removing medium</source>
+            <translation>Medium entfernen</translation>
+        </message>
+    </context>
+    <context>
+        <name>ScanJob</name>
+        <message>
+            <source>Reading medium</source>
+            <translation>Medium einlesen</translation>
+        </message>
+        <message>
+            <source>Refreshing medium</source>
+            <translation>Medium auffrischen</translation>
+        </message>
+        <message>
+            <source>The folder %1 cannot be reached.</source>
+            <translation>Der Ordner %1 ist nicht erreichbar.</translation>
+        </message>
+        <message>
+            <source>The catalog itself lies in this folder. Please move it somewhere else, Thumbarium never writes to a medium.</source>
+            <translation>Der Katalog selbst liegt in diesem Ordner. Bitte verschiebe ihn an einen anderen Ort, Thumbarium schreibt nie auf ein Medium.</translation>
+        </message>
+        <message>
+            <source>A medium with the name %1 already exists.</source>
+            <translation>Es gibt schon ein Medium mit dem Namen %1.</translation>
+        </message>
+        <message>
+            <source>The medium is not in the catalog.</source>
+            <translation>Das Medium ist nicht im Katalog.</translation>
+        </message>
+        <message>
+            <source>This is not the medium "%1".</source>
+            <translation>Das ist nicht das Medium „%1“.</translation>
+        </message>
+        <message>
+            <source>Listing folders</source>
+            <translation>Ordner werden aufgelistet</translation>
+        </message>
+        <message>
+            <source>The folder %1 cannot be read.</source>
+            <translation>Der Ordner %1 kann nicht gelesen werden.</translation>
+        </message>
+        <message>
+            <source>Comparing with the catalog</source>
+            <translation>Vergleich mit dem Katalog</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation>Der Katalog kann nicht gelesen werden.</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation>In den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+        <message>
+            <source>Thumbarium crashed while reading this file, it is skipped</source>
+            <translation>Thumbarium ist beim Lesen dieser Datei abgestürzt, sie wird übersprungen</translation>
+        </message>
+        <message>
+            <source>Reading files</source>
+            <translation>Dateien werden gelesen</translation>
+        </message>
+        <message>
+            <source>Reading took too long</source>
+            <translation>Das Lesen hat zu lange gedauert</translation>
+        </message>
+    </context>
+    <context>
+        <name>ScanWin</name>
+        <message>
+            <source>Add medium</source>
+            <translation>Medium hinzufügen</translation>
+        </message>
+        <message>
+            <source>Hard disk</source>
+            <translation>Festplatte</translation>
+        </message>
+        <message>
+            <source>USB stick, memory card</source>
+            <translation>USB-Stick, Speicherkarte</translation>
+        </message>
+        <message>
+            <source>CD</source>
+            <translation>CD</translation>
+        </message>
+        <message>
+            <source>DVD</source>
+            <translation>DVD</translation>
+        </message>
+        <message>
+            <source>Blu-ray</source>
+            <translation>Blu-ray</translation>
+        </message>
+        <message>
+            <source>Network drive</source>
+            <translation>Netzlaufwerk</translation>
+        </message>
+        <message>
+            <source>Folder</source>
+            <translation>Ordner</translation>
+        </message>
+        <message>
+            <source>Other</source>
+            <translation>Sonstiges</translation>
+        </message>
+        <message>
+            <source>Choose ...</source>
+            <translation>Wählen ...</translation>
+        </message>
+        <message>
+            <source>The files are only read, never changed. If the medium is already in the catalog, use "Refresh" instead.</source>
+            <translation>Die Dateien werden nur gelesen, nie verändert. Ist das Medium schon im Katalog, nimm stattdessen „Auffrischen“.</translation>
+        </message>
+        <message>
+            <source>Read</source>
+            <translation>Einlesen</translation>
+        </message>
+        <message>
+            <source>Drive or folder:</source>
+            <translation>Laufwerk oder Ordner:</translation>
+        </message>
+        <message>
+            <source>Name in the catalog:</source>
+            <translation>Name im Katalog:</translation>
+        </message>
+        <message>
+            <source>Type:</source>
+            <translation>Typ:</translation>
+        </message>
+        <message>
+            <source>Drive or folder</source>
+            <translation>Laufwerk oder Ordner</translation>
+        </message>
+        <message>
+            <source>This folder does not exist.</source>
+            <translation>Diesen Ordner gibt es nicht.</translation>
+        </message>
+        <message>
+            <source>A medium with the name %1 already exists. Please choose another name or use "Refresh".</source>
+            <translation>Es gibt schon ein Medium mit dem Namen %1. Bitte wähle einen anderen Namen oder nimm „Auffrischen“.</translation>
+        </message>
+    </context>
+    <context>
+        <name>SettingsWin</name>
+        <message>
+            <source>Settings of this catalog</source>
+            <translation>Einstellungen dieses Katalogs</translation>
+        </message>
+        <message>
+            <source> pixels</source>
+            <translation> Pixel</translation>
+        </message>
+        <message>
+            <source>The longest side is given. Larger previews make the catalog file larger. Changes apply to files read from now on.</source>
+            <translation>Angegeben ist die längste Seite. Größere Vorschauen machen die Katalogdatei größer. Änderungen gelten für Dateien, die ab jetzt gelesen werden.</translation>
+        </message>
+        <message>
+            <source>Thumbnails:</source>
+            <translation>Vorschaubilder:</translation>
+        </message>
+        <message>
+            <source>Photo previews:</source>
+            <translation>Foto-Vorschauen:</translation>
+        </message>
+        <message>
+            <source>Film pictures:</source>
+            <translation>Filmbilder:</translation>
+        </message>
+        <message>
+            <source>Pictures per film:</source>
+            <translation>Bilder je Film:</translation>
+        </message>
+        <message>
+            <source>JPEG quality:</source>
+            <translation>JPEG-Qualität:</translation>
+        </message>
+        <message>
+            <source>The settings could not be saved.</source>
+            <translation>Die Einstellungen konnten nicht gespeichert werden.</translation>
+        </message>
+    </context>
+</TS>

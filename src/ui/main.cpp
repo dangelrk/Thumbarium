@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2015-2026 Ronny Krueger
 
+#include "appsettings.h"
+#include "icons.h"
 #include "mainwin.h"
 
 #include <QApplication>
+#include <QFileInfo>
 #include <QImageReader>
+#include <QLibraryInfo>
+#include <QLocale>
+#include <QTranslator>
 
 int main(int argc, char *argv[])
 {
@@ -13,10 +19,26 @@ int main(int argc, char *argv[])
 	QApplication::setApplicationName("Thumbarium");
 	QApplication::setApplicationVersion(THUMBARIUM_VERSION);
 
-	QImageReader::setAllocationLimit(0);
+	// large scans are fine, but a damaged header must not claim all memory
+	QImageReader::setAllocationLimit(4096);
+
+	// German systems get German, all others English; the English file only has
+	// the plural forms
+	const bool	german = (QLocale::system().language() == QLocale::German);
+	QTranslator qtTexts, texts;
+	if(german && qtTexts.load("qtbase_de", QLibraryInfo::path(QLibraryInfo::TranslationsPath))) app.installTranslator(&qtTexts);
+	if(texts.load(german ? ":/i18n/thumbarium_de.qm" : ":/i18n/thumbarium_en.qm")) app.installTranslator(&texts);
+
+	QApplication::setWindowIcon(Icons::get("gallery-thumbnails"));
 
 	MainWin win;
 	win.show();
+
+	// a catalog given on the command line, or the last one
+	const QStringList arguments = QApplication::arguments();
+	const QString	  last		= AppSettings().value("lastCatalog").toString();
+	if(arguments.size() > 1)		  win.useCatalog(arguments.at(1), false);
+	else if(QFileInfo::exists(last)) win.useCatalog(last, false);
 
 	return app.exec();
 }

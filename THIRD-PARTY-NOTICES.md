@@ -8,10 +8,11 @@ or later (see `LICENSE`). This file lists what comes from someone else.
 | Component | Where | License |
 |---|---|---|
 | Lucide icons 1.96.0, © Lucide Icons and Contributors, partly derived from Feather, © Cole Bemis | `icons/lucide/` | ISC, Feather parts MIT; see `icons/lucide/LICENSE` |
-| Flow layout example, © The Qt Company Ltd. | `src/ui/flowlayout.{cpp,h}` | BSD, header preserved in the files |
 
 ## Libraries
 
 | Component | License |
 |---|---|
 | Qt 6 | LGPL-3.0 / GPL |
+| FFmpeg 9.0.3 (libavformat, libavcodec, libswscale, libavutil), unmodified, built by `scripts/build-ffmpeg.sh` without GPL or nonfree parts | LGPL-2.1-or-later |
+| zlib | zlib |

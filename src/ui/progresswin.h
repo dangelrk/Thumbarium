@@ -1,40 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2015-2026 Ronny Krueger
 
-#ifndef PROGRESSWIN_H
-#define PROGRESSWIN_H
+#pragma once
 
 #include <QDialog>
+#include <QElapsedTimer>
 
-class ScanOperation;
+#include "job.h"
 
-namespace Ui {
-	class ProgressWin;
-}
+class QLabel;
+class QProgressBar;
+class QPushButton;
 
+// Shows a running job. Not modal: the catalog can be browsed meanwhile.
 class ProgressWin : public QDialog
 {
-		Q_OBJECT
+	Q_OBJECT
 
 	public:
-		explicit ProgressWin(QWidget *parent, ScanOperation *so);
-		~ProgressWin();
+		ProgressWin(Job *job, QWidget *parent = nullptr);
 
-		void setProgress1(int percent);
-		void setProgress2(int percent);
-		void setStatus1(const QString &status);
-		void setStatus2(const QString &status);
-		void setTitle(const QString &text);
-		void enableCancelButton(bool state);
+		static QString formatTime(qint64 seconds);
+
+	public slots:
+		void cancelJob();
+
+	protected:
+		void reject() override { cancelJob(); }		// Esc and the close button
 
 	private slots:
-		void on_btnCancel_clicked();
-
-	signals:
-		void cancelOperation();
+		void showProgress(const JobProgress &state);
 
 	private:
-		Ui::ProgressWin *ui;
+		Job			 *mJob;
+		QLabel		 *mStep;
+		QLabel		 *mItem;
+		QLabel		 *mCount;
+		QLabel		 *mRemaining;
+		QProgressBar *mBar;
+		QPushButton	 *mCancel;
+		QElapsedTimer mTimer;			// since the effort is known
+		double		  mFirstFraction = 0.0;
 };
-
-#endif // PROGRESSWIN_H

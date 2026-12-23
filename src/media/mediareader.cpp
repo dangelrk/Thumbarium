@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#include "mediareader.h"
+
+#include "videoreader.h"
+
+#include <QBuffer>
+#include <QColorSpace>
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QFile>
+#include <QImageReader>
+#include <QPainter>
+
+// Short fingerprint: SHA-1 over the size and the first and last 64 KiB. Equal
+// fingerprints make two files candidates for being the same, not proof of it.
+static QByteArray fingerprint(QIODevice *device)
+{
+	const qint64	   block = 64 * 1024;
+	const qint64	   size	 = device->size();
+	QCryptographicHash hash(QCryptographicHash::Sha1);
+
+	hash.addData(QByteArray::number(size));
+	if(!device->seek(0)) return QByteArray();
+	hash.addData(device->read(block));
+	if(size > block) {
+		if(!device->seek(qMax(block, size - block))) return QByteArray();
+		hash.addData(device->read(block));
+	}
+	device->seek(0);
+
+	return hash.result();
+}
+
+QByteArray MediaReader::toJpeg(const QImage &image, int quality)
+{
+	QByteArray data;
+	QBuffer	   buffer(&data);
+	QImage	   opaque = image;
+
+	if(image.hasAlphaChannel()) {
+		opaque = QImage(image.size(), QImage::Format_RGB32);
+		opaque.fill(Qt::white);
+		QPainter(&opaque).drawImage(0, 0, image);
+	}
+
+	return opaque.save(&buffer, "JPG", quality) ? data : QByteArray();
+}
+
+MediaPreview MediaReader::makePreview(const QImage &image, MediaPreview::Kind kind, int maxSide, int quality)
+{
+	MediaPreview preview;
+	QImage		 scaled = image;
+
+	// never enlarge
+	if(qMax(image.width(), image.height()) > maxSide) {
+		scaled = image.scaled(maxSide, maxSide, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	}
+
+	preview.kind = kind;
+	preview.size = scaled.size();
+	preview.jpeg = toJpeg(scaled, quality);
+
+	return preview;
+}
+
+static void readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+{
+	QImageReader reader(device);
+	QImage		 image;
+
+	reader.setDecideFormatFromContent(true);	// a PNG may be called .jpg
+	reader.setAutoTransform(true);				// EXIF orientation
+
+	QSize size = reader.size();
+	if(size.isValid()) {
+		// JPEG decodes to a reduced size much faster; keep a reserve for quality
+		QSize	  wanted = size;
+		const int side	 = settings.previewSize * 2;
+		if(qMax(size.width(), size.height()) > side) {
+			wanted.scale(side, side, Qt::KeepAspectRatio);
+			reader.setScaledSize(wanted.expandedTo(QSize(1, 1)));
+		}
+		if(reader.transformation() & QImageIOHandler::TransformationRotate90) size.transpose();
+	}
+
+	result.codec = QString::fromLatin1(reader.format());
+	if(reader.read(&image)) {
+		result.width  = size.isValid() ? size.width() : image.width();
+		result.height = size.isValid() ? size.height() : image.height();
+	} else {
+		result.error = reader.errorString();
+		device->seek(0);
+		image = VideoReader::readImage(device, result.codec, stop);
+		result.width  = image.width();
+		result.height = image.height();
+	}
+
+	if(image.isNull()) return;
+
+	if(image.colorSpace().isValid() && (image.colorSpace() != QColorSpace(QColorSpace::SRgb))) {
+		image.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
+	}
+
+	const MediaPreview large = MediaReader::makePreview(image, MediaPreview::Large, settings.previewSize, settings.quality);
+	result.previews << MediaReader::makePreview(image, MediaPreview::Thumb, settings.thumbSize, settings.quality) << large;
+	result.error.clear();
+	result.ok = !large.jpeg.isEmpty();
+}
+
+MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop)
+{
+	MediaResult result;
+	QFile		file(fileName);
+
+	if(!file.open(QIODevice::ReadOnly)) {
+		result.error = file.errorString();
+		return result;
+	}
+	if(file.size() == 0) {
+		result.error = QCoreApplication::translate("MediaReader", "The file is empty");
+		return result;
+	}
+
+	// .ts is also used for TypeScript and Qt translations
+	if((type == FileType::GT_VIDEO) && fileName.endsWith(".ts", Qt::CaseInsensitive) && !file.peek(1).startsWith('\x47')) {
+		result.notMedia = true;
+		result.ok		= true;
+		return result;
+	}
+
+	// Photos are read once from front to back, which suits a CD much better
+	// than jumping around in the file
+	QByteArray data;
+	QBuffer	   buffer(&data);
+	QIODevice *device = &file;
+	if((type != FileType::GT_VIDEO) && (type != FileType::GT_AUDIO) && (file.size() <= 128 * 1024 * 1024)) {
+		data = file.readAll();
+		if(data.size() != file.size()) {
+			result.error = file.errorString();
+			return result;
+		}
+		buffer.open(QIODevice::ReadOnly);
+		device = &buffer;
+	}
+
+	result.fingerprint = fingerprint(device);
+	if(result.fingerprint.isEmpty()) {
+		result.error = device->errorString();
+		return result;
+	}
+
+	switch(type) {
+		case FileType::GT_IMAGE:
+			readImage(device, result, settings, stop);
+			break;
+		case FileType::GT_VIDEO:
+			VideoReader::read(device, result, settings, stop);
+			break;
+		case FileType::GT_RAWIMAGE:
+			result.error = QCoreApplication::translate("MediaReader", "RAW photos are not supported yet");
+			break;
+		case FileType::GT_AUDIO:
+		case FileType::GT_UNKNOWN:
+			result.ok = true;
+			break;
+	}
+
+	if(!result.ok && result.error.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The file could not be read");
+
+	return result;
+}

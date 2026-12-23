@@ -1,87 +1,123 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2015-2026 Ronny Krueger
+// Copyright (C) 2026 Ronny Krueger
 
 #include "scanwin.h"
-#include "ui_scanwin.h"
 
-#include "database.h"
-#include "scanmedia.h"
+#include "appsettings.h"
+#include "icons.h"
+#include "mediumrecord.h"
 
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
 
-ScanWin::ScanWin(QWidget *parent, DataBase *db) :
-	QDialog(parent), mDB(db),
-	ui(new Ui::ScanWin)
+ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
 {
-	ui->setupUi(this);
-	setWindowFlags(Qt::Tool);
-	ui->btnScan->setEnabled(false);
+	setWindowTitle(tr("Add medium"));
+	setMinimumWidth(520);
+
+	mPath = new QLineEdit;
+	mName = new QLineEdit;
+	mType = new QComboBox;
+
+	const auto add = [this](FolderRecord::Type type, const QString &text) { mType->addItem(Icons::get(Icons::forFolder(type)), text, type); };
+	add(FolderRecord::FR_HDD, tr("Hard disk"));
+	add(FolderRecord::FR_FLASH, tr("USB stick, memory card"));
+	add(FolderRecord::FR_CD, tr("CD"));
+	add(FolderRecord::FR_DVD, tr("DVD"));
+	add(FolderRecord::FR_BD, tr("Blu-ray"));
+	add(FolderRecord::FR_NETWORK, tr("Network drive"));
+	add(FolderRecord::FR_FOLDER, tr("Folder"));
+	add(FolderRecord::FR_OTHER, tr("Other"));
+
+	QPushButton *choose = new QPushButton(Icons::get("folder-open"), tr("Choose ..."));
+	QHBoxLayout *line	= new QHBoxLayout;
+	line->addWidget(mPath);
+	line->addWidget(choose);
+
+	QLabel *note = new QLabel(tr("The files are only read, never changed. If the medium is already in the catalog, use \"Refresh\" instead."));
+	note->setWordWrap(true);
+
+	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+	mStart = buttons->addButton(tr("Read"), QDialogButtonBox::AcceptRole);
+
+	QFormLayout *layout = new QFormLayout(this);
+	layout->addRow(tr("Drive or folder:"), line);
+	layout->addRow(tr("Name in the catalog:"), mName);
+	layout->addRow(tr("Type:"), mType);
+	layout->addRow(note);
+	layout->addRow(buttons);
+
+	connect(choose, &QPushButton::clicked, this, &ScanWin::choosePath);
+	connect(mPath, &QLineEdit::textChanged, this, &ScanWin::pathChanged);
+	connect(mName, &QLineEdit::textChanged, this, &ScanWin::pathChanged);
+	connect(mPath, &QLineEdit::editingFinished, this, [this] { pathChanged(); });
+	connect(buttons, &QDialogButtonBox::accepted, this, &ScanWin::accept);
+	connect(buttons, &QDialogButtonBox::rejected, this, &ScanWin::reject);
+	pathChanged();
 }
 
-ScanWin::~ScanWin()
+QString ScanWin::path() const
 {
-	delete ui;
+	return QDir::fromNativeSeparators(mPath->text().trimmed());
 }
 
-void ScanWin::on_btnScan_clicked()
+QString ScanWin::name() const
 {
-	if(mDB->folderExists(mMediaName, FolderRecord::TopLevel)) {
-		QMessageBox::critical(this, tr("Duplicate media name"), tr("A media with the name %1 already exists. Please use another name.").arg(mMediaName));
-		ui->edtMediaName->setFocus();
+	return mName->text().trimmed();
+}
+
+FolderRecord::Type ScanWin::type() const
+{
+	return static_cast<FolderRecord::Type>(mType->currentData().toInt());
+}
+
+void ScanWin::choosePath()
+{
+	const QString chosen = QFileDialog::getExistingDirectory(this, tr("Drive or folder"), path());
+	if(chosen.isEmpty()) return;
+
+	mPath->setText(QDir::toNativeSeparators(chosen));
+
+	// propose name and type
+	const MediumRecord medium = MediumRecord::fromPath(chosen);
+	const bool		   whole  = (medium.subPath == ".") || medium.subPath.isEmpty();
+	const QString	   name	  = whole ? medium.label : QDir(chosen).dirName();
+	if(name.isEmpty() || (!mName->text().isEmpty() && (mName->text() != mProposedName))) return;
+
+	mProposedName = name;
+	for(int i = 2; mDB->folderExists(mProposedName, FolderRecord::TopLevel); i++) mProposedName = QString("%1 (%2)").arg(name).arg(i);
+	mName->setText(mProposedName);
+	if(medium.isOptical()) {
+		// a CD holds up to 900 MB, a DVD up to 17 GB
+		const FolderRecord::Type type = (medium.size < 1000000000LL) ? FolderRecord::FR_CD : (medium.size < 18000000000LL) ? FolderRecord::FR_DVD : FolderRecord::FR_BD;
+		mType->setCurrentIndex(mType->findData(type));
+	} else if(!whole) {
+		mType->setCurrentIndex(mType->findData(FolderRecord::FR_FOLDER));
+	}
+}
+
+void ScanWin::pathChanged()
+{
+	mStart->setEnabled(!path().isEmpty() && !name().isEmpty());
+}
+
+void ScanWin::accept()
+{
+	if(!QDir(path()).exists()) {
+		QMessageBox::warning(this, windowTitle(), tr("This folder does not exist."));
 		return;
 	}
-
-	ScanMedia scan(nullptr, mDB);
-	scan.setBasePath(mDirName);
-	scan.setMediaName(mMediaName);
-	scan.setType((FolderRecord::Type)(ui->cmbType->currentIndex()));
-
-	if(!scan.exec()) {
-		if(!scan.isCancelRequested()) {
-			QMessageBox::critical(this, tr("Scan failed"), tr("The medium could not be added to the catalog."));
-		}
+	if(mDB->folderExists(name(), FolderRecord::TopLevel)) {
+		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name or use \"Refresh\".").arg(name()));
 		return;
 	}
-
-	if(!scan.failedFiles().isEmpty()) {
-		QMessageBox box(QMessageBox::Warning, tr("Scan finished"), tr("%n file(s) could not be read and have no preview.", nullptr, scan.failedFiles().size()), QMessageBox::Ok, this);
-		box.setDetailedText(scan.failedFiles().join('\n'));
-		box.exec();
-	}
-
-	done(1);
-}
-
-void ScanWin::on_btnCancel_clicked()
-{
-	done(0);
-}
-
-void ScanWin::on_btnBasePath_clicked()
-{
-	mDirName = QFileDialog::getExistingDirectory(this, tr("Select base directory"));
-	ui->edtBasePath->setText(mDirName);
-	enableScanButton();
-}
-
-void ScanWin::enableScanButton()
-{
-	if(QDir(mDirName).exists() && !mMediaName.isEmpty()) {
-		ui->btnScan->setEnabled(true);
-	} else {
-		ui->btnScan->setEnabled(false);
-	}
-}
-
-void ScanWin::on_edtBasePath_editingFinished()
-{
-	mDirName = ui->edtBasePath->text();
-	enableScanButton();
-}
-
-void ScanWin::on_edtMediaName_textEdited(const QString &arg1)
-{
-	mMediaName = arg1;
-	enableScanButton();
+	QDialog::accept();
 }

@@ -11,6 +11,15 @@
 class EntryRecord : public RecordBase
 {
 	public:
+		// stored in the catalog, never renumber
+		enum Status {
+			ES_OK		= 0,
+			ES_PENDING	= 1,	// known, but not read yet
+			ES_WORKING	= 2,	// being read; left over only after a crash
+			ES_FAILED	= 3,	// unreadable, see error
+			ES_SUSPECT	= 4		// read alone after a crash; left over: this one did it
+		};
+
 		EntryRecord(DataBase *database) : RecordBase(database) {}
 
 		static const QString &getTableDefinition() { return mTableDefinition; }
@@ -29,7 +38,9 @@ class EntryRecord : public RecordBase
 		inline DataBase::Id getFolder() const { return mFolder; }
 		inline const QString &getFileName() const { return mFileName; }
 		inline FileType::Generic getGenericType() const { return mGenericType; }
-		inline FileType::Specific getSpecificType() const { return mSpecificType; }
+		inline qint64 getModified() const { return mModified; }
+		inline Status getStatus() const { return mStatus; }
+		inline const QString &getError() const { return mError; }
 		inline qint64 getFileSize() const { return mFileSize; }
 
 		inline void setNewId(DataBase::Id newId) override { mId = newId; }
@@ -40,7 +51,8 @@ class EntryRecord : public RecordBase
 		inline void setFolder(const FolderRecord *folder) { mFolder = folder->getId(); mChanged = true; }
 		inline void setFileName(const QString &filename) { mFileName = filename; mChanged = true; }
 		inline void setGenericType(FileType::Generic generictype) { mGenericType = generictype; mChanged = true; }
-		inline void setSpecificType(FileType::Specific specifictype) { mSpecificType = specifictype; mChanged = true; }
+		inline void setModified(qint64 value) { mModified = value; mChanged = true; }
+		inline void setStatus(Status value) { mStatus = value; mChanged = true; }
 		inline void setFileSize(qint64 value) { mFileSize = value; mChanged = true; }
 
 		void clear() override;
@@ -50,8 +62,10 @@ class EntryRecord : public RecordBase
 		QString				 mFileName;
 		DataBase::Id		 mFolder;
 		FileType::Generic	 mGenericType;
-		FileType::Specific	 mSpecificType;
-		qint64				 mFileSize;
+		qint64				 mFileSize = 0;
+		qint64				 mModified = 0;		// seconds since 1970, UTC
+		Status				 mStatus = ES_OK;
+		QString				 mError;
 
 		static const QString mTableDefinition;
 

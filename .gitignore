@@ -13,3 +13,4 @@ portable.ini
 .vscode/
 .idea/
 __pycache__/
+deps/

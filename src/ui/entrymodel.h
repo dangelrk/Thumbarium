@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#pragma once
+
+#include <QAbstractListModel>
+#include <QCache>
+#include <QDate>
+#include <QPixmap>
+
+#include "database.h"
+#include "entryrecord.h"
+
+// The files of a folder, optionally with everything below it, filtered and
+// sorted. Holds names and data of all files, but loads thumbnails only when
+// they are shown.
+class EntryModel : public QAbstractListModel
+{
+	Q_OBJECT
+
+	public:
+		struct Item {
+			DataBase::Id		id	   = 0;
+			DataBase::Id		folder = 0;
+			QString				name;
+			FileType::Generic	type	 = FileType::GT_UNKNOWN;
+			qint64				size	 = 0;
+			qint64				time	 = 0;		// taken, or else last modified
+			qint64				duration = 0;		// ms
+			EntryRecord::Status status	 = EntryRecord::ES_OK;
+		};
+		enum SortKey {
+			SortName,
+			SortDate,
+			SortSize,
+			SortType,
+			SortDuration
+		};
+		enum TypeFilter {
+			AllFiles,
+			PhotosAndFilms,
+			Photos,
+			Films,
+			Music,
+			Unreadable
+		};
+		struct Filter {
+			QString	   text;
+			TypeFilter type = AllFiles;
+			QDate	   from;		// invalid: no limit
+			QDate	   to;
+		};
+		enum Role {
+			ItemRole = Qt::UserRole
+		};
+
+		explicit EntryModel(QObject *parent = nullptr);
+
+		void setDataBase(DataBase *db);
+		void setFolder(DataBase::Id folder, bool recursive);
+		void setFilter(const Filter &filter);
+		void setSorting(SortKey key, Qt::SortOrder order);
+		void reload();
+
+		const Item &item(int row) const { return mAll.at(mVisible.at(row)); }
+		int			rowOf(DataBase::Id id) const;
+		int			totalCount() const { return static_cast<int>(mAll.size()); }
+
+		int		 rowCount(const QModelIndex &parent = QModelIndex()) const override;
+		QVariant data(const QModelIndex &index, int role) const override;
+
+	private:
+		DataBase	 *mDB		= nullptr;
+		DataBase::Id  mFolder	= 0;
+		bool		  mRecursive = false;
+		Filter		  mFilter;
+		SortKey		  mSortKey	 = SortName;
+		Qt::SortOrder mSortOrder = Qt::AscendingOrder;
+		QList<Item>	  mAll;
+		QList<int>	  mVisible;
+		mutable QCache<DataBase::Id, QPixmap> mThumbs;
+
+		void apply();
+		bool matches(const Item &item) const;
+};
+
+Q_DECLARE_METATYPE(EntryModel::Item)

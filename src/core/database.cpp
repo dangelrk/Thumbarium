@@ -7,18 +7,21 @@
 
 #include <QUuid>
 #include <QFile>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QDir>
 #include <QStringList>
 
+#include "entrydetail.h"
 #include "entryrecord.h"
-#include "videodetailrecord.h"
-#include "audiodetailrecord.h"
-#include "subtitledetailrecord.h"
-#include "imagedetailrecord.h"
+#include "mediumrecord.h"
 #include "folderrecord.h"
 #include "thumbnailrecord.h"
 #include "settingsrecord.h"
+
+// "Thmb" in the header of the SQLite file, tells catalogs from other databases
+static const int ApplicationId = 0x54686d62;
+static const int SchemaVersion = 1;
 
 DataBase::DataBase()
 {
@@ -54,78 +57,104 @@ bool DataBase::init()
 	return isValid();
 }
 
+// settings every connection needs
+bool DataBase::prepareConnection()
+{
+	QSqlQuery query(mHandle);
+
+	// no WAL: the catalog has to stay a single file that can be copied.
+	// Without spilling, readers are only locked out for the commit itself.
+	return query.exec("PRAGMA foreign_keys = ON")
+		   && query.exec("PRAGMA journal_mode = DELETE")
+		   && query.exec("PRAGMA cache_spill = OFF");
+}
+
 bool DataBase::open()
 {
-	if(!isValid())				  return false;
-	if(mFileName.isEmpty())		  return false;
-	if(!QFile::exists(mFileName)) return false;
+	mError.clear();
+
+	if(!isValid() || mFileName.isEmpty() || !QFile::exists(mFileName)) {
+		mError = tr("The file does not exist.");
+		return false;
+	}
 
 	mHandle.setDatabaseName(mFileName);
-	mHandle.open();
-
-	if(!isOpen()) return false;
-
-	QSqlQuery query(mHandle);
-	if(!query.exec("PRAGMA foreign_keys = ON")) {
-		close();
+	mHandle.setConnectOptions("QSQLITE_BUSY_TIMEOUT=30000");
+	if(!mHandle.open()) {
+		mError = mHandle.lastError().text();
 		return false;
 	}
 
-	resetSettings();
-	if(!mSettings->load(1)) {
-		close();
-		return false;
+	if(pragma("application_id") != ApplicationId) {
+		mError = tr("This is not a Thumbarium catalog.");
+	} else if(pragma("user_version") > SchemaVersion) {
+		mError = tr("The catalog was made by a newer version of Thumbarium.");
+	} else if(!prepareConnection()) {
+		mError = mHandle.lastError().text();
+	} else {
+		resetSettings();
+		if(mSettings->load(1)) return true;
+		mError = tr("The catalog is damaged.");
 	}
 
-	return true;
+	close();
+	return false;
 }
 
 bool DataBase::create()
 {
-	bool res;
+	mError.clear();
 
-	if(!isValid())			return false;
-	if(mFileName.isEmpty())	return false;
+	if(!isValid() || mFileName.isEmpty()) return false;
 
-	if(QFile::exists(mFileName)) {
-		if(!QFile::remove(mFileName)) return false;
+	if(QFile::exists(mFileName) && !QFile::remove(mFileName)) {
+		mError = tr("The existing file cannot be replaced.");
+		return false;
 	}
 
 	mHandle.setDatabaseName(mFileName);
-	mHandle.open();
-
-	if(!isOpen()) return false;
-
-	QSqlQuery query(mHandle);
-	if(!query.exec("PRAGMA foreign_keys = OFF")) {
-		close();
+	mHandle.setConnectOptions("QSQLITE_BUSY_TIMEOUT=30000");
+	if(!mHandle.open()) {
+		mError = mHandle.lastError().text();
 		return false;
 	}
 
-	res = true;
-	res = res && query.exec(SettingsRecord::getTableDefinition());
-	res = res && query.exec(EntryRecord::getTableDefinition());
-	res = res && query.exec(AudioDetailRecord::getTableDefinition());
-	res = res && query.exec(VideoDetailRecord::getTableDefinition());
-	res = res && query.exec(SubtitleDetailRecord::getTableDefinition());
-	res = res && query.exec(ImageDetailRecord::getTableDefinition());
-	res = res && query.exec(FolderRecord::getTableDefinition());
-	res = res && query.exec(ThumbnailRecord::getTableDefinition());
-	res = res && query.exec("PRAGMA foreign_keys = ON");
+	const QStringList statements = {
+		"PRAGMA auto_vacuum = INCREMENTAL",		// see CompactJob, only works before the first table
+		QString("PRAGMA application_id = %1").arg(ApplicationId),
+		QString("PRAGMA user_version = %1").arg(SchemaVersion),
+		SettingsRecord::getTableDefinition(),
+		FolderRecord::getTableDefinition(),
+		MediumRecord::tableDefinition(),
+		EntryRecord::getTableDefinition(),
+		EntryDetail::tableDefinition(),
+		ThumbnailRecord::getTableDefinition(),
+		// the UNIQUE constraints already index Folder, Entry and Preview by parent
+		"CREATE INDEX EntryStatus ON Entry (status) WHERE status <> 0",
+		"CREATE INDEX EntryFingerprint ON Entry (fingerprint)"
+	};
 
-	if(!res) {
-		close();
-		return false;
+	QSqlQuery query(mHandle);
+	bool	  res = prepareConnection();
+	for(const QString &sql : statements) {
+		if(sql.startsWith("CREATE") && !mActiveTransaction) res = res && beginTransaction();
+		res = res && query.exec(sql);
+		if(!res) {
+			mError = query.lastError().text();
+			close();
+			return false;
+		}
 	}
 
 	resetSettings();
-	mSettings->setThumbnailAspect(true);
-	mSettings->setThumbnailCompression(50);
-	mSettings->setThumbnailWidth(64);
-	mSettings->setThumbnailHeight(64);
-	mSettings->setThumbnailsPerVideo(15);
+	return mSettings->save() && commit();
+}
 
-	return mSettings->save();
+int DataBase::pragma(const QString &name)
+{
+	QSqlQuery query(mHandle);
+
+	return (query.exec("PRAGMA " + name) && query.next()) ? query.value(0).toInt() : -1;
 }
 
 void DataBase::close()

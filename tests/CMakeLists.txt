@@ -9,3 +9,6 @@ function(thumbarium_test name)
 endfunction()
 
 thumbarium_test(tst_catalog)
+thumbarium_test(tst_media)
+thumbarium_test(tst_ui)
+target_sources(tst_ui PRIVATE ${CMAKE_SOURCE_DIR}/icons/icons.qrc)

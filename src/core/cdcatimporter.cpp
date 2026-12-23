@@ -3,38 +3,32 @@
 
 #include "cdcatimporter.h"
 
-#include <QDebug>
-#include <QApplication>
-
 #include <QXmlStreamReader>
 #include <QFile>
 #include <QLocale>
-#include <QObject>
+#include <QFileInfo>
 
 #include "database.h"
 #include "folderrecord.h"
 #include "entryrecord.h"
 #include "filetype.h"
 
-CdCatImporter::CdCatImporter(QWidget *parent, DataBase *db) : mDB(db)
+CdCatImporter::CdCatImporter(const QString &catalog, const QString &xmlFile, QObject *parent)
+	: Job(parent), mCatalog(catalog), mFile(xmlFile)
 {
-	sbwin = new StandByWin(parent);
-
-	sbwin->show();
-
-	mObjects = 0;
-	mFiles   = 0;
-	mFolders = 0;
-
-	updateStatus();
 }
-CdCatImporter::~CdCatImporter()
+
+QString CdCatImporter::title() const
 {
-	delete sbwin;
+	return tr("Importing CdCat catalog");
 }
-void CdCatImporter::updateStatus()
+
+void CdCatImporter::updateStatus(const QString &item)
 {
-	sbwin->setStatusText(QObject::tr("Importing Data\n\n%1 Objects\n%2 Folders\n%3 Files").arg(mObjects).arg(mFolders).arg(mFiles));
+	mState.item	 = item;
+	mState.count = mFiles;
+	if(mSource.size() > 0) mState.fraction = static_cast<double>(mSource.pos()) / mSource.size();
+	report(mState);
 }
 qint64 CdCatImporter::parseFileSize(const QString &size)
 {
@@ -93,18 +87,13 @@ qint64 CdCatImporter::parseFileSize(const QString &size)
 bool CdCatImporter::insertFile(QXmlStreamReader &xml, DataBase::Id folderId)
 {
 	EntryRecord			er(mDB);
-	FileType::Generic	gt;
-	FileType::Specific	st;
 	QString				name = xml.attributes().value("name").toString();
 	QString				fsize = xml.attributes().value("size").toString();
 	qint64				filesize = parseFileSize(fsize);
 
-	FileType::analyzeExtension(name, gt, st);
-
 	er.setFileName(name);
 	er.setFolder(folderId);
-	er.setGenericType(gt);
-	er.setSpecificType(st);
+	er.setGenericType(FileType::fromFileName(name));
 	er.setFileSize(filesize);
 
 	if(!er.save()) {
@@ -112,6 +101,7 @@ bool CdCatImporter::insertFile(QXmlStreamReader &xml, DataBase::Id folderId)
 	}
 
 	mFiles++;
+	updateStatus(name);
 
 	return true;
 }
@@ -123,13 +113,12 @@ bool CdCatImporter::walkFile(QXmlStreamReader &xml, DataBase::Id folderId)
 
 	if(!insertFile(xml, folderId)) return false;
 
-	while(res && xml.readNextStartElement()) {
+	while(res && !isCancelled() && xml.readNextStartElement()) {
         if(xml.name().compare(QString("file"), Qt::CaseInsensitive) == 0) {
 			if(!insertFile(xml, folderId)) return false;
 		} else {
 			xml.skipCurrentElement();
 		}
-		QApplication::processEvents();
 	}
 
 	return res;
@@ -140,8 +129,6 @@ bool CdCatImporter::walkDirectory(QXmlStreamReader &xml, DataBase::Id parentId)
 	DataBase::Id folderId;
 
     if(!xml.isStartElement() || (xml.name().compare(QString("directory"), Qt::CaseInsensitive) != 0)) return true;
-
-	QString name = xml.attributes().value("name").toString();
 
 	FolderRecord fr(mDB);
 
@@ -156,7 +143,7 @@ bool CdCatImporter::walkDirectory(QXmlStreamReader &xml, DataBase::Id parentId)
 	mFolders++;
 	folderId = fr.getId();
 
-	while(res && xml.readNextStartElement()) {
+	while(res && !isCancelled() && xml.readNextStartElement()) {
         if(xml.name().compare(QString("directory"), Qt::CaseInsensitive) == 0) {
 			res = walkDirectory(xml, folderId);
         } else if(xml.name().compare(QString("file"), Qt::CaseInsensitive) == 0) {
@@ -164,7 +151,6 @@ bool CdCatImporter::walkDirectory(QXmlStreamReader &xml, DataBase::Id parentId)
 		} else {
 			xml.skipCurrentElement();
 		}
-		QApplication::processEvents();
 	}
 
 	return res;
@@ -211,13 +197,12 @@ bool CdCatImporter::walkMedia(QXmlStreamReader &xml)
 	mObjects++;
 	folderId = fr.getId();
 
-	while(res && xml.readNextStartElement()) {
+	while(res && !isCancelled() && xml.readNextStartElement()) {
         if(xml.name().compare(QString("directory"), Qt::CaseInsensitive) == 0) {
 			res = walkDirectory(xml, folderId);
 		} else {
 			xml.skipCurrentElement();
 		}
-		QApplication::processEvents();
 	}
 
 	return res;
@@ -228,47 +213,50 @@ bool CdCatImporter::walkCatalog(QXmlStreamReader &xml)
 
     if(!xml.isStartElement() || (xml.name().compare(QString("catalog"), Qt::CaseInsensitive) != 0)) return true;
 
-	while(res && xml.readNextStartElement()) {
+	while(res && !isCancelled() && xml.readNextStartElement()) {
         if(xml.name().compare(QString("media"), Qt::CaseInsensitive) == 0) {
 			res = res && walkMedia(xml);
 		} else {
 			xml.skipCurrentElement();
 		}
-		updateStatus();
-		QApplication::processEvents();
 	}
 
 	return res;
 }
-bool CdCatImporter::import()
+Job::Result CdCatImporter::work()
 {
-	QFile file(mFile);
-	if(!file.open(QIODevice::ReadOnly)) return false;
+	DataBase db;
 
-	QXmlStreamReader xml;
-	bool res = false;
+	db.setFile(mCatalog);
+	if(!db.init() || !db.open()) return fail(db.errorText());
+	mDB = &db;
 
-	xml.setDevice(&file);
+	mSource.setFileName(mFile);
+	if(!mSource.open(QIODevice::ReadOnly)) return fail(mSource.errorString());
+	if(!db.beginTransaction()) return fail(tr("The catalog cannot be written."));
 
-	if(!mDB->beginTransaction()) return false;
+	mState.step = tr("Reading %1").arg(QFileInfo(mFile).fileName());
+
+	QXmlStreamReader xml(&mSource);
+	bool			 res = false;
 
 	if(xml.readNextStartElement()) {
-        if(xml.name().compare(QString("catalog"), Qt::CaseInsensitive) == 0) {
+		if(xml.name().compare(QString("catalog"), Qt::CaseInsensitive) == 0) {
 			res = walkCatalog(xml);
-        } else if(xml.name().compare(QString("media"), Qt::CaseInsensitive) == 0) {
+		} else if(xml.name().compare(QString("media"), Qt::CaseInsensitive) == 0) {
 			res = walkMedia(xml);
 		}
 	}
 
-	if(xml.tokenType() == QXmlStreamReader::Invalid) xml.readNext();
-
-	if(xml.hasError()) res = false;
-
-	if(res) {
-		res = mDB->commit();
-	} else {
-		mDB->rollback();
+	// all or nothing
+	if(isCancelled()) {
+		db.rollback();
+		return Cancelled;
+	}
+	if(xml.hasError() || !res) {
+		db.rollback();
+		return fail(xml.hasError() ? tr("Line %1: %2").arg(xml.lineNumber()).arg(xml.errorString()) : tr("This is not a CdCat catalog, or the catalog cannot be written."));
 	}
 
-	return res;
+	return db.commit() ? Succeeded : fail(tr("The catalog cannot be written."));
 }

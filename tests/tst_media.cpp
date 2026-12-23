@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#include "mediareader.h"
+#include "testfiles.h"
+
+#include <QTemporaryDir>
+#include <QtTest>
+
+class TestMedia : public QObject
+{
+	Q_OBJECT
+
+	private slots:
+		void fileTypes();
+		void photo();
+		void smallPhotoIsNotEnlarged();
+		void misnamedPhoto();
+		void film();
+		void filmCancelled();
+		void broken_data();
+		void broken();
+		void typeScript();
+		void fingerprint();
+
+	private:
+		QTemporaryDir mDir;
+		MediaSettings mSettings;
+
+		MediaResult read(const QString &name, const QByteArray &data)
+		{
+			const QString path = mDir.filePath(name);
+			if(!TestFiles::write(path, data)) return MediaResult();
+			return MediaReader::read(path, FileType::fromFileName(name), mSettings, [] { return false; });
+		}
+};
+
+void TestMedia::fileTypes()
+{
+	QCOMPARE(FileType::fromFileName("a.JPG"), FileType::GT_IMAGE);
+	QCOMPARE(FileType::fromFileName("a.b.cr3"), FileType::GT_RAWIMAGE);
+	QCOMPARE(FileType::fromFileName("Star Trek 1080p x265.mkv"), FileType::GT_VIDEO);
+	QCOMPARE(FileType::fromFileName("jpg"), FileType::GT_UNKNOWN);
+}
+
+void TestMedia::photo()
+{
+	const MediaResult result = read("a.jpg", TestFiles::encoded(TestFiles::picture(3000, 2000), "JPG"));
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(QSize(result.width, result.height), QSize(3000, 2000));
+	QCOMPARE(result.previews.size(), 2);
+	QCOMPARE(result.previews.at(0).kind, MediaPreview::Thumb);
+	QCOMPARE(result.previews.at(1).kind, MediaPreview::Large);
+	QCOMPARE(QImage::fromData(result.previews.at(0).jpeg).width(), 256);
+	QCOMPARE(QImage::fromData(result.previews.at(1).jpeg).width(), 800);
+}
+
+void TestMedia::smallPhotoIsNotEnlarged()
+{
+	const MediaResult result = read("small.png", TestFiles::encoded(TestFiles::picture(40, 30), "PNG"));
+
+	QVERIFY(result.ok);
+	QCOMPARE(result.previews.at(1).size, QSize(40, 30));
+}
+
+void TestMedia::misnamedPhoto()
+{
+	QVERIFY(read("really-a-png.jpg", TestFiles::encoded(TestFiles::picture(300, 200), "PNG")).ok);
+}
+
+void TestMedia::film()
+{
+	const MediaResult result = read("film.avi", TestFiles::avi(320, 240, 100, 5));
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.codec, QString("mjpeg"));
+	QCOMPARE(QSize(result.width, result.height), QSize(320, 240));
+	QCOMPARE(result.durationMs, 20000);
+	QCOMPARE(result.previews.size(), 1 + mSettings.framesPerVideo);
+	QCOMPARE(result.previews.at(0).kind, MediaPreview::Thumb);
+
+	// all pictures differ, so the seeking works
+	QSet<QByteArray> different;
+	for(const MediaPreview &preview : result.previews.mid(1)) different.insert(preview.jpeg);
+	QCOMPARE(different.size(), mSettings.framesPerVideo);
+
+	// and the colours are right: 1250 ms is nearest to frame 6
+	const QColor expected = QColor::fromHsv((6 * 47) % 360, 200, 200);
+	const QColor actual	  = QImage::fromData(result.previews.at(1).jpeg).pixelColor(5, 5);
+	QVERIFY2(qAbs(expected.red() - actual.red()) < 12 && qAbs(expected.green() - actual.green()) < 12 && qAbs(expected.blue() - actual.blue()) < 12,
+			 qPrintable(expected.name() + " " + actual.name()));
+}
+
+void TestMedia::filmCancelled()
+{
+	const QString path = mDir.filePath("cancel.avi");
+	QVERIFY(TestFiles::write(path, TestFiles::avi(320, 240, 100, 5)));
+
+	int calls = 0;
+	const MediaResult result = MediaReader::read(path, FileType::GT_VIDEO, mSettings, [&calls] { return ++calls > 20; });
+	QVERIFY(result.previews.size() < mSettings.framesPerVideo);
+}
+
+void TestMedia::broken_data()
+{
+	QTest::addColumn<QString>("name");
+	QTest::addColumn<QByteArray>("data");
+	for(const char *name : {"a.jpg", "a.png", "a.mkv", "a.mp4", "a.cr2", "a.heic", "a.ts"}) {
+		QTest::addRow("text in %s", name) << name << QByteArray("G not what the name says");
+		QTest::addRow("empty %s", name) << name << QByteArray();
+	}
+	QTest::newRow("cut jpg") << "b.jpg" << TestFiles::encoded(TestFiles::picture(300, 200), "JPG").left(200);
+	QTest::newRow("cut avi") << "b.avi" << TestFiles::avi(320, 240, 10, 5).left(300);
+}
+
+void TestMedia::broken()
+{
+	QFETCH(QString, name);
+	QFETCH(QByteArray, data);
+
+	const MediaResult result = read(name, data);
+	QVERIFY(!result.ok);
+	QVERIFY(!result.error.isEmpty());
+}
+
+void TestMedia::typeScript()
+{
+	const MediaResult result = read("app.ts", "import { x } from 'y';");
+	QVERIFY(result.ok);
+	QVERIFY(result.notMedia);
+}
+
+void TestMedia::fingerprint()
+{
+	QByteArray data(300000, 'x');
+	const QByteArray first = read("a.mp3", data).fingerprint;
+	QCOMPARE(first.size(), 20);
+	QCOMPARE(read("b.mp3", data).fingerprint, first);
+	data[data.size() - 1] = 'y';
+	QVERIFY(read("c.mp3", data).fingerprint != first);
+	data.chop(1);
+	QVERIFY(read("d.mp3", data).fingerprint != first);
+}
+
+QTEST_MAIN(TestMedia)
+#include "tst_media.moc"

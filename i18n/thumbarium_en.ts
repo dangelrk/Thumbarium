@@ -1,0 +1,751 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="en_US">
+    <context>
+        <name>CdCatImporter</name>
+        <message>
+            <source>Importing CdCat catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Reading %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Line %1: %2</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>This is not a CdCat catalog, or the catalog cannot be written.</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>CompactJob</name>
+        <message>
+            <source>Making the file smaller</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Compacting catalog</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>DataBase</name>
+        <message>
+            <source>The file does not exist.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>This is not a Thumbarium catalog.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog was made by a newer version of Thumbarium.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog is damaged.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The existing file cannot be replaced.</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>DetailPanel</name>
+        <message>
+            <source>Open original</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Place:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Size:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Resolution:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Length:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Format:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>%1, %2 pictures/s</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Audio:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Subtitles:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Taken:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Camera:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Position:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Changed:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Unreadable:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Preview:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>not read yet, use "Refresh"</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>MainWin</name>
+        <message>
+            <source>&amp;New catalog ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Open catalog ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Add medium ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Refresh medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Remove &amp;medium ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Import CdCat catalog ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Compact catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Settings of this catalog ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Quit</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;About Thumbarium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Preview</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Open original</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Open &amp;folder</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Include &amp;subfolders</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Descending</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;View</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Help</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Toolbar</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Search in file names</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>All files</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Photos and films</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Photos</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Films</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Music</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Unreadable files</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Date:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>By name</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>By date</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>By size</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>By type</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>By length</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Size of the thumbnails</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>New catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Open catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>This catalog is open and cannot be overwritten.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>%1 cannot be opened.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Thumbarium catalog (*.thumbarium)</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>All media</source>
+            <translation type="unfinished" />
+        </message>
+        <message numerus="yes">
+            <source>%n file(s)</source>
+            <translation>
+                <numerusform>%n file</numerusform>
+                <numerusform>%n files</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>%1 of %2 files</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Create a new catalog or open an existing one.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog is still empty. "Add medium" reads a CD, a disk or a folder.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>There are only subfolders here. "Include subfolders" shows their files as well.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>There are no files here.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Please connect the medium "%1".</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Volume name: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Open original</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>%1 no longer exists. "Refresh medium" brings the catalog up to date.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>This is still running. Cancel it and quit?</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Cancelled. "Refresh medium" continues where it stopped.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The medium has been read.</source>
+            <translation type="unfinished" />
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) could not be read. The filter "Unreadable files" shows them.</source>
+            <translation>
+                <numerusform>%n file could not be read. The filter "Unreadable files" shows it.</numerusform>
+                <numerusform>%n files could not be read. The filter "Unreadable files" shows them.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Folders without access:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>New files: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Changed files: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Missing files: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Not read yet: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Folders without access (stay as they are): %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Refresh medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Remove the missing files from the catalog? Their previews are lost then.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Remove missing</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Keep missing</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The medium "%1" is not connected.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Please connect it and try again. If the files have moved to another place, choose the new folder.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Try again</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Choose folder ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>New place of "%1"</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Remove medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Remove "%1" and all its previews from the catalog?</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The files on the medium itself are not touched.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Import CdCat catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>CdCat export (*.xml)</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>About Thumbarium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>MediaReader</name>
+        <message>
+            <source>The file is empty</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>RAW photos are not supported yet</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The file could not be read</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Out of memory</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>No readable video stream</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>No picture could be decoded</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>PreviewView</name>
+        <message>
+            <source>No preview</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>PreviewWin</name>
+        <message>
+            <source>Previous (Page Up)</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Next (Page Down)</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>%1 (%2 of %3)</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>ProgressWin</name>
+        <message>
+            <source>Starting</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Cancelling, waiting for the drive ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>less than a minute</source>
+            <translation type="unfinished" />
+        </message>
+        <message numerus="yes">
+            <source>about %n minute(s)</source>
+            <translation>
+                <numerusform>about %n minute</numerusform>
+                <numerusform>about %n minutes</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>about %1 h %2 min</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>%1 of %2</source>
+            <translation type="unfinished" />
+        </message>
+        <message numerus="yes">
+            <source>%n unreadable</source>
+            <translation>
+                <numerusform>%n unreadable</numerusform>
+                <numerusform>%n unreadable</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>%1 left</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>RemoveJob</name>
+        <message>
+            <source>Removing entries</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Removing medium</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>ScanJob</name>
+        <message>
+            <source>Reading medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Refreshing medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The folder %1 cannot be reached.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog itself lies in this folder. Please move it somewhere else, Thumbarium never writes to a medium.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>A medium with the name %1 already exists.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The medium is not in the catalog.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>This is not the medium "%1".</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Listing folders</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The folder %1 cannot be read.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Comparing with the catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Thumbarium crashed while reading this file, it is skipped</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Reading files</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Reading took too long</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>ScanWin</name>
+        <message>
+            <source>Add medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Hard disk</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>USB stick, memory card</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>CD</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>DVD</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Blu-ray</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Network drive</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Folder</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Other</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Choose ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The files are only read, never changed. If the medium is already in the catalog, use "Refresh" instead.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Read</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Drive or folder:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Name in the catalog:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Type:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Drive or folder</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>This folder does not exist.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>A medium with the name %1 already exists. Please choose another name or use "Refresh".</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>SettingsWin</name>
+        <message>
+            <source>Settings of this catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source> pixels</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The longest side is given. Larger previews make the catalog file larger. Changes apply to files read from now on.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Thumbnails:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Photo previews:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Film pictures:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Pictures per film:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>JPEG quality:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The settings could not be saved.</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+</TS>

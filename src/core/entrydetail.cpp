@@ -93,6 +93,8 @@ bool EntryDetail::load(DataBase *db, DataBase::Id entry)
 			if(personal.at(2).isValid()) longitude = personal.at(2).toDouble();
 			title  = personal.at(3).toString();
 			author = personal.at(4).toString();
+		} else {
+			damaged = true;
 		}
 	}
 

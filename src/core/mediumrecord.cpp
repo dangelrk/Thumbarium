@@ -5,6 +5,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QRegularExpression>
 #include <QStorageInfo>
 #include <QVariant>
 
@@ -136,18 +137,18 @@ MediumRecord::System MediumRecord::thisSystem()
 }
 
 // Windows and Linux read the same number from FAT and NTFS, but write it differently
-static MediumRecord::Match compareWindowsLinux(QString windows, QString linux)
+static MediumRecord::Match compareWindowsLinux(const QString &windows, const QString &linuxId)
 {
-	windows = windows.remove('-').toUpper();
-	linux	= linux.remove('-').toUpper();
-	if(windows.size() != 8) return MediumRecord::Unsure;
+	static const QRegularExpression fat("^[0-9A-F]{4}-[0-9A-F]{4}$", QRegularExpression::CaseInsensitiveOption);
+	static const QRegularExpression ntfs("^[0-9A-F]{16}$", QRegularExpression::CaseInsensitiveOption);
 
-	// NTFS has 16 digits, of which Windows tells the last 8
-	if((linux.size() == 8) || (linux.size() == 16)) return linux.endsWith(windows) ? MediumRecord::Same : MediumRecord::Different;
-	return MediumRecord::Unsure;
+	// NTFS has 16 digits, of which Windows tells the last 8. Everything else is
+	// another number, e.g. the date of a CD.
+	if((windows.size() != 8) || !(fat.match(linuxId).hasMatch() || ntfs.match(linuxId).hasMatch())) return MediumRecord::Unsure;
+	return QString(linuxId).remove('-').endsWith(windows, Qt::CaseInsensitive) ? MediumRecord::Same : MediumRecord::Different;
 }
 
-MediumRecord::Match MediumRecord::match(const MediumRecord &other) const
+MediumRecord::Match MediumRecord::matchSerials(const MediumRecord &other) const
 {
 	// the same system decides, if it knows both
 	bool known = false;
@@ -157,16 +158,32 @@ MediumRecord::Match MediumRecord::match(const MediumRecord &other) const
 		known = true;
 	}
 	if(known) return Same;
+	if(isOptical() || other.isOptical()) return Unsure;
 
 	for(const auto &pair : {std::make_pair(serials[Windows], other.serials[Linux]), std::make_pair(other.serials[Windows], serials[Linux])}) {
-		if(pair.first.isEmpty() || pair.second.isEmpty()) continue;
 		const Match result = compareWindowsLinux(pair.first, pair.second);
 		if(result != Unsure) return result;
 	}
+	return Unsure;
+}
+
+// Without a name every system shows something else
+static QString realLabel(const QString &label)
+{
+	const QString name = label.trimmed().toUpper();
+
+	return ((name == "NO NAME") || (name == "UNTITLED")) ? QString() : name;
+}
+
+MediumRecord::Match MediumRecord::match(const MediumRecord &other) const
+{
+	const Match bySerial = matchSerials(other);
+	if(bySerial != Unsure) return bySerial;
 
 	// Systems do not count the size in quite the same way
-	const bool sameLabel = (label.trimmed().compare(other.label.trimmed(), Qt::CaseInsensitive) == 0);
-	const bool sameSize	 = (qAbs(size - other.size) <= qMax(size, other.size) / 50);
+	const QString one = realLabel(label), two = realLabel(other.label);
+	const bool	  sameLabel = one.isEmpty() || two.isEmpty() || (one == two);
+	const bool	  sameSize	= (qAbs(size - other.size) <= qMax(size, other.size) / 50);
 	return (sameLabel && sameSize) ? Unsure : Different;
 }
 
@@ -179,8 +196,8 @@ void MediumRecord::addSerials(const MediumRecord &other)
 
 QList<MediumRecord::Place> MediumRecord::locate() const
 {
-	QList<Place> places;
-	QStringList	 seen;
+	QList<Place> certain, unsure;
+	QStringList	 seen, devices;
 
 	// the usual case first: still at the same place
 	QStringList candidates;
@@ -196,9 +213,15 @@ QList<MediumRecord::Place> MediumRecord::locate() const
 		seen << real;
 
 		const Match result = match(fromPath(candidate));
-		if(result == Same)	 return {{candidate, Same}};
-		if(result == Unsure) places << Place{candidate, Unsure};
+		if(result == Unsure) unsure << Place{candidate, Unsure};
+		if(result != Same) continue;
+
+		// one volume can be mounted at several places
+		const QString device = QString::fromUtf8(QStorageInfo(candidate).device());
+		if(!device.isEmpty() && devices.contains(device)) continue;
+		devices << device;
+		certain << Place{candidate, Same};
 	}
 
-	return places;
+	return certain.isEmpty() ? unsure : certain;
 }

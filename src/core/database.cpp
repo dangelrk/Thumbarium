@@ -100,6 +100,7 @@ bool DataBase::open(const QString &password)
 		mNeedsPassword = (result == Cipher::PasswordNeeded) || (result == Cipher::PasswordWrong);
 		if(result == Cipher::PasswordNeeded)	 mError = tr("The catalog is protected with a password.");
 		else if(result == Cipher::PasswordWrong) mError = tr("The password is wrong.");
+		else if(result == Cipher::NoMemory)		 mError = tr("There is not enough memory.");
 		else									 mError = tr("The catalog is damaged.");
 	}
 
@@ -114,11 +115,43 @@ bool DataBase::create(const QString &password)
 
 	if(!isValid() || mFileName.isEmpty()) return false;
 
-	if(QFile::exists(mFileName) && !QFile::remove(mFileName)) {
+	// An existing catalog is only replaced once the new one is complete
+	const QString target = mFileName;
+	mFileName = target + "." + QUuid::createUuid().toString(QUuid::Id128) + ".new";
+	const bool	  made = createTables(password);
+	const QString temporary = mFileName;
+	close();
+	mFileName = target;
+
+	if(made && replaceBy(temporary) && open()) return true;		// the key is known by now
+
+	if(mCipher.isActive()) Cipher::forget(mCipher.catalog());
+	QFile::remove(temporary);
+	return false;
+}
+
+// Puts a finished file in the place of the catalog
+bool DataBase::replaceBy(const QString &fileName)
+{
+	const QString old	  = fileName + ".old";
+	const bool	  existed = QFile::exists(mFileName);
+
+	if(existed && !QFile::rename(mFileName, old)) {
 		mError = tr("The existing file cannot be replaced.");
 		return false;
 	}
+	if(!QFile::rename(fileName, mFileName)) {
+		if(existed) QFile::rename(old, mFileName);
+		mError = tr("The catalog cannot be written.");
+		return false;
+	}
+	if(existed) QFile::remove(old);
 
+	return true;
+}
+
+bool DataBase::createTables(const QString &password)
+{
 	mHandle.setDatabaseName(mFileName);
 	mHandle.setConnectOptions("QSQLITE_BUSY_TIMEOUT=30000");
 	if(!mHandle.open()) {
@@ -155,8 +188,9 @@ bool DataBase::create(const QString &password)
 	}
 
 	resetSettings();
-	if(mCipher.create(this, password) && mSettings->save() && commit()) return true;
-	mError = tr("The catalog cannot be written.");
+	const Cipher::Result result = mCipher.create(this, password);
+	if((result == Cipher::Ready) && mSettings->save() && commit()) return true;
+	mError = (result == Cipher::NoMemory) ? tr("There is not enough memory.") : tr("The catalog cannot be written.");
 	close();
 	return false;
 }

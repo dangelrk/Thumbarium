@@ -24,6 +24,7 @@ class Cipher
 			Ready,				// unlocked, or not encrypted
 			PasswordNeeded,
 			PasswordWrong,
+			NoMemory,			// making a key from the password takes 128 MiB
 			Broken
 		};
 		static const int MinimumLength = 8;		// of a new password
@@ -33,7 +34,7 @@ class Cipher
 		static const char *tableDefinition();
 
 		// both write to the catalog, the caller has to start a transaction
-		bool   create(DataBase *db, const QString &password);
+		Result create(DataBase *db, const QString &password);
 		Result changePassword(DataBase *db, const QString &from, const QString &to);
 
 		Result load(DataBase *db, const QString &password);

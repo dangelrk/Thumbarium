@@ -66,6 +66,10 @@
             <translation>Das Passwort ist falsch.</translation>
         </message>
         <message>
+            <source>There is not enough memory.</source>
+            <translation>Der Arbeitsspeicher reicht nicht aus.</translation>
+        </message>
+        <message>
             <source>The catalog is damaged.</source>
             <translation>Der Katalog ist beschädigt.</translation>
         </message>
@@ -143,6 +147,14 @@
         <message>
             <source>Camera:</source>
             <translation>Kamera:</translation>
+        </message>
+        <message>
+            <source>Encrypted details:</source>
+            <translation>Verschlüsselte Angaben:</translation>
+        </message>
+        <message>
+            <source>damaged</source>
+            <translation>beschädigt</translation>
         </message>
         <message>
             <source>Position:</source>
@@ -451,10 +463,6 @@
             <translation>Das ist wahrscheinlich nicht das Medium „%1“.</translation>
         </message>
         <message>
-            <source>Of its %1 files in the catalog only %2 are here. Nothing has been changed yet.</source>
-            <translation>Von seinen %1 Dateien im Katalog sind hier nur %2. Es wurde noch nichts geändert.</translation>
-        </message>
-        <message>
             <source>Refresh all the same</source>
             <translation>Trotzdem auffrischen</translation>
         </message>
@@ -556,6 +564,14 @@
         <message>
             <source>Choose folder ...</source>
             <translation>Ordner wählen ...</translation>
+        </message>
+        <message>
+            <source>Is this really the medium "%1"?</source>
+            <translation>Ist das wirklich das Medium „%1“?</translation>
+        </message>
+        <message>
+            <source>Of its %1 files in the catalog, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.</source>
+            <translation>Von seinen %1 Dateien im Katalog sind hier %2 unverändert vorhanden. %3 sind anders, %4 fehlen, %5 sind neu. Es wurde noch nichts geändert.</translation>
         </message>
         <message>
             <source>New place of "%1"</source>
@@ -701,6 +717,10 @@
         <message>
             <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable. This can only be decided now, not later.</source>
             <translation>Verschlüsselt werden alle Bilder, Kamera und Position von Fotos sowie Titel und Autor von Dokumenten. Datei- und Ordnernamen, Größen und Datum bleiben lesbar. Das lässt sich nur jetzt festlegen, nicht später.</translation>
+        </message>
+        <message>
+            <source>Older copies of the catalog can still be opened with the old password.</source>
+            <translation>Ältere Kopien des Katalogs lassen sich weiterhin mit dem alten Passwort öffnen.</translation>
         </message>
         <message>
             <source>At least %1 characters</source>

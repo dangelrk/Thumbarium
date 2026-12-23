@@ -28,11 +28,11 @@ class ScanJob final : public Job
 			int missing	   = 0;
 			int unfinished = 0;			// left over from a cancelled run
 			QStringList unreadable;		// folders that could not be listed
-			// The volume is not certain, and less than half of the files in the
-			// catalog are on it: probably another medium
+			// The content does not fit well enough to be sure that this is the
+			// medium: ask before anything is overwritten
 			bool doubtful	= false;
-			int	 known		= 0;
-			int	 recognized = 0;
+			int	 known		= 0;		// files in the catalog, without unreadable folders
+			int	 recognized = 0;		// of these, on the medium with the same size and time
 		};
 		enum Decision {
 			Cancel,

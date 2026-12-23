@@ -24,6 +24,7 @@ struct EntryDetail {
 	int		pageHeight = 0;
 	QString title;
 	QString author;
+	bool	damaged	   = false;		// the encrypted part cannot be opened
 
 	static const char *tableDefinition();
 

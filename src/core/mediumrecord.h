@@ -45,12 +45,14 @@ struct MediumRecord {
 
 	// is "other" (from fromPath()) the volume this medium was read from?
 	Match match(const MediumRecord &other) const;
+	// the same by the numbers alone, Unsure if none can be compared
+	Match matchSerials(const MediumRecord &other) const;
 
 	// takes over what only other systems know about the same volume
 	void addSerials(const MediumRecord &other);
 
-	// Where the medium may be now, empty if it is not connected. One certain
-	// place, or else all that could be it.
+	// Where the medium may be now, empty if it is not connected. The certain
+	// places (a copied disk has the same number), or else all that could be it.
 	QList<Place> locate() const;
 
 	static System thisSystem();

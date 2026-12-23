@@ -153,11 +153,11 @@ const char *Cipher::tableDefinition()
 	return "CREATE TABLE Protection (id INTEGER PRIMARY KEY, catalog BLOB NOT NULL, salt BLOB NOT NULL, memory INTEGER NOT NULL, passes INTEGER NOT NULL, sealedkey BLOB NOT NULL)";
 }
 
-static bool saveKey(DataBase *db, const QByteArray &catalog, const QByteArray &key, const QString &password)
+static Cipher::Result saveKey(DataBase *db, const QByteArray &catalog, const QByteArray &key, const QString &password)
 {
 	const QByteArray salt	 = randomBytes(16);
 	QByteArray		 wrapper = keyFrom(password, salt, Memory, Passes);
-	if(wrapper.isEmpty()) return false;
+	if(wrapper.isEmpty()) return Cipher::NoMemory;
 
 	const QByteArray sealed = sealWith(wrapper, key, "key/" + catalog);
 	wipe(wrapper);
@@ -170,23 +170,24 @@ static bool saveKey(DataBase *db, const QByteArray &catalog, const QByteArray &k
 	query.addBindValue(Passes);
 	query.addBindValue(sealed);
 
-	return query.exec();
+	return query.exec() ? Cipher::Ready : Cipher::Broken;
 }
 
-bool Cipher::create(DataBase *db, const QString &password)
+Cipher::Result Cipher::create(DataBase *db, const QString &password)
 {
 	clear();
-	if(password.isEmpty()) return true;
+	if(password.isEmpty()) {
+		// said explicitly: a lost row must not pass for "not encrypted"
+		return db->newQuery().exec("INSERT INTO Protection (id, catalog, salt, memory, passes, sealedkey) VALUES (1, x'', x'', 0, 0, x'')") ? Ready : Broken;
+	}
 
 	mCatalog = randomBytes(16);
 	mKey	 = randomBytes(KeySize);
-	if(!saveKey(db, mCatalog, mKey, password)) {
-		clear();
-		return false;
-	}
-	remember(mCatalog, mKey);
+	const Result result = saveKey(db, mCatalog, mKey, password);
+	if(result == Ready) remember(mCatalog, mKey);
+	else				clear();
 
-	return true;
+	return result;
 }
 
 // Reads the key with the password; no password: with what is remembered
@@ -195,11 +196,12 @@ static Cipher::Result readKey(DataBase *db, const QString &password, QByteArray 
 	QSqlQuery query = db->newQuery();
 
 	if(!query.exec("SELECT catalog, salt, memory, passes, sealedkey FROM Protection WHERE id = 1")) return Cipher::Broken;
-	if(!query.next()) return Cipher::Ready;		// not encrypted
+	if(!query.next()) return Cipher::Broken;
 
 	catalog = query.value(0).toByteArray();
 	const QByteArray salt	= query.value(1).toByteArray(), sealed = query.value(4).toByteArray();
 	const int		 memory = query.value(2).toInt(), passes = query.value(3).toInt();
+	if(catalog.isEmpty() && sealed.isEmpty()) return Cipher::Ready;		// not encrypted
 	// a damaged catalog must not claim all memory
 	if((catalog.size() != 16) || (salt.size() != 16) || (memory < 1024) || (memory > 1024 * 1024) || (passes < 1) || (passes > 20)
 	   || (sealed.size() != NonceSize + MacSize + KeySize)) return Cipher::Broken;
@@ -211,7 +213,7 @@ static Cipher::Result readKey(DataBase *db, const QString &password, QByteArray 
 	}
 
 	QByteArray wrapper = keyFrom(password, salt, memory, passes);
-	if(wrapper.isEmpty()) return Cipher::Broken;
+	if(wrapper.isEmpty()) return Cipher::NoMemory;
 	const std::optional<QByteArray> opened = openWith(wrapper, sealed, "key/" + catalog);
 	wipe(wrapper);
 	if(!opened) return Cipher::PasswordWrong;
@@ -241,9 +243,9 @@ Cipher::Result Cipher::changePassword(DataBase *db, const QString &from, const Q
 	if(result == Ready) {
 		// the old one must not stay in unused parts of the file
 		QSqlQuery query = db->newQuery();
-		const bool saved = (key == mKey) && query.exec("PRAGMA secure_delete = ON") && saveKey(db, catalog, key, to);
+		const Result saved = ((key == mKey) && query.exec("PRAGMA secure_delete = ON")) ? saveKey(db, catalog, key, to) : Broken;
 		wipe(key);
-		return saved ? Ready : Broken;
+		return saved;
 	}
 	return result;
 }

@@ -43,6 +43,11 @@ class TestCatalog : public QObject
 		void refreshUnreachable();
 		void refreshWrongMedium();
 		void doubtfulMedium();
+		void copiedVolume();
+		void halfChanged();
+		void hiddenDoubt();
+		void unnamedElsewhere();
+		void failedCreate();
 		void otherSystem();
 		void encrypted();
 		void encryptedFilm();
@@ -104,6 +109,8 @@ class TestCatalog : public QObject
 			if(summary != nullptr) *summary = job.summary();
 			return result;
 		}
+		// some systems tell no number for a folder in memory or in a container
+		bool knownVolume() const { return !MediumRecord::fromPath(mSource.path()).serials[MediumRecord::thisSystem()].isEmpty(); }
 		// name, time and content of everything below the source folder
 		QStringList state()
 		{
@@ -402,7 +409,7 @@ void TestCatalog::refreshWrongMedium()
 	MediumRecord record;
 	QVERIFY(record.load(mDB, medium));
 	QCOMPARE(record.locate().size(), 1);
-	QCOMPARE(record.locate().constFirst().match, MediumRecord::Same);
+	QCOMPARE(record.locate().constFirst().match, knownVolume() ? MediumRecord::Same : MediumRecord::Unsure);
 	QCOMPARE(record.locate().constFirst().path, QDir(mSource.canonicalPath()).path());
 
 	// the same path, but another disc in the drive
@@ -437,7 +444,7 @@ void TestCatalog::doubtfulMedium()
 	QVERIFY(!summary.doubtful);
 	QCOMPARE(summary.recognized, 10);
 	QVERIFY(record.load(mDB, medium));
-	QCOMPARE(record.match(MediumRecord::fromPath(mSource.path())), MediumRecord::Same);
+	QCOMPARE(record.match(MediumRecord::fromPath(mSource.path())), knownVolume() ? MediumRecord::Same : MediumRecord::Unsure);
 
 	// another stick from the same camera: same names, other pictures
 	for(int i = 0; i < 10; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("IMG_%1.jpg").arg(i)), TestFiles::encoded(TestFiles::picture(700 + i, 500, i), "JPG")));
@@ -459,6 +466,123 @@ void TestCatalog::doubtfulMedium()
 	wrong.setAnyVolume(true);
 	QCOMPARE(run(wrong), Job::Cancelled);
 	QCOMPARE(names(), 10);
+}
+
+// Same number, e.g. sticks written from one image, but another content
+void TestCatalog::copiedVolume()
+{
+	for(int i = 0; i < 4; i++) addPhoto(QString("IMG_%1.jpg").arg(i), i);
+	const DataBase::Id medium = scanSource();
+	ScanJob::Summary   summary;
+	for(int i = 0; i < 4; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("IMG_%1.jpg").arg(i)), TestFiles::encoded(TestFiles::picture(700 + i, 500, i), "JPG")));
+	QCOMPARE(refreshAll(medium, ScanJob::Cancel, &summary), Job::Cancelled);
+	QVERIFY(summary.doubtful);
+	QCOMPARE(summary.recognized, 0);
+	QCOMPARE(summary.changed, 4);
+}
+
+// Number unknown: some files of the same size, but another time, are enough to ask
+void TestCatalog::halfChanged()
+{
+	for(int i = 0; i < 10; i++) addPhoto(QString("IMG_%1.jpg").arg(i), i);
+	const DataBase::Id medium = scanSource();
+	ScanJob::Summary   summary;
+	for(int i = 0; i < 5; i++) {
+		QFile file(mSource.filePath(QString("IMG_%1.jpg").arg(i)));
+		QVERIFY(file.open(QIODevice::ReadWrite));
+		QVERIFY(file.setFileTime(QDateTime::currentDateTime().addDays(-100), QFileDevice::FileModificationTime));
+	}
+
+	// right number: that happens
+	QCOMPARE(refreshAll(medium, ScanJob::Cancel, &summary), Job::Cancelled);
+	QCOMPARE(summary.doubtful, !knownVolume());
+
+	count("UPDATE Medium SET serialwindows = '', serialmacos = '', seriallinux = ''");
+	QCOMPARE(refreshAll(medium, ScanJob::Cancel, &summary), Job::Cancelled);
+	QVERIFY(summary.doubtful);
+	QCOMPARE(summary.recognized, 5);
+}
+
+// Nothing to compare, as the only folder with known files cannot be read
+void TestCatalog::hiddenDoubt()
+{
+#ifdef Q_OS_WIN
+	QSKIP("needs Unix permissions");
+#else
+	addPhoto("DCIM/a.jpg");
+	const DataBase::Id medium = scanSource();
+	addPhoto("foreign.jpg");
+	const QString folder = mSource.filePath("DCIM");
+	QVERIFY(QFile::setPermissions(folder, QFileDevice::Permissions()));
+	const bool		 listable = !QDir(folder).entryList(QDir::Files).isEmpty();
+	ScanJob::Summary summary;
+	const Job::Result result = listable ? Job::Cancelled : refreshAll(medium, ScanJob::Cancel, &summary);
+	QVERIFY(QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+	if(listable) QSKIP("running as root");
+	QCOMPARE(result, Job::Cancelled);
+	QVERIFY(summary.doubtful);
+#endif
+}
+
+// Another system tells another name and no number to compare: chosen by hand,
+// the content fits, and what that system knows is kept
+void TestCatalog::unnamedElsewhere()
+{
+	addPhoto("a.jpg");
+	const DataBase::Id medium = scanSource();
+	const int		   other  = (MediumRecord::thisSystem() == MediumRecord::Windows) ? MediumRecord::MacOS : MediumRecord::Windows;
+	MediumRecord	   record;
+	QVERIFY(record.load(mDB, medium));
+	record.serials[MediumRecord::thisSystem()].clear();
+	record.serials[other] = "FROM-THERE";
+	record.label		  = "a name from there";
+	record.size			  = 1;
+	QVERIFY(record.save(mDB));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Failed);
+
+	ScanJob chosen(mFile, mSource.path(), medium, nullptr);
+	chosen.setAnyVolume(true);
+	QCOMPARE(run(chosen), Job::Succeeded);
+	QVERIFY(record.load(mDB, medium));
+	QCOMPARE(record.serials[other], QString("FROM-THERE"));
+}
+
+// The old catalog survives if the new one cannot be made
+void TestCatalog::failedCreate()
+{
+#ifdef Q_OS_WIN
+	QSKIP("needs Unix permissions");
+#else
+	const QString folder = mDir->filePath("locked"), file = folder + "/a.thumbarium";
+	QVERIFY(QDir().mkpath(folder));
+	QVERIFY(TestFiles::write(file, "precious"));
+	QVERIFY(QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	const bool created = db.create();
+	QVERIFY(QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+	if(created) QSKIP("running as root");
+	QVERIFY(!db.errorText().isEmpty());
+	QFile old(file);
+	QVERIFY(old.open(QIODevice::ReadOnly));
+	QCOMPARE(old.readAll(), QByteArray("precious"));
+	old.close();
+
+	// replaced when it works, and nothing else is left behind
+	QVERIFY2(db.create("password"), qPrintable(db.errorText()));
+	QCOMPARE(db.file(), file);
+	QCOMPARE(QDir(folder).entryList(QDir::Files), QStringList("a.thumbarium"));
+
+	// encryption does not vanish with its row
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("DELETE FROM Protection"));
+	const QByteArray catalog = db.cipher().catalog();
+	db.close();
+	QVERIFY(!db.open());
+	QVERIFY(!db.needsPassword());
+	Cipher::forget(catalog);
+#endif
 }
 
 // The catalog travels between computers and learns the number each one tells
@@ -834,9 +958,10 @@ void TestCatalog::deleteRunningJob()
 void TestCatalog::serials()
 {
 	typedef MediumRecord M;
-	const auto match = [](M::System first, const char *a, M::System second, const char *b, const char *label = "") {
+	const auto match = [](M::System first, const char *a, M::System second, const char *b, const char *label = "a") {
 		M one, two;
 		one.serials[first]	= a;
+		one.label			= "a";
 		two.serials[second] = b;
 		two.label			= label;
 		return (one.match(two) == two.match(one)) ? one.match(two) : static_cast<M::Match>(-1);
@@ -851,6 +976,10 @@ void TestCatalog::serials()
 	QCOMPARE(match(M::Windows, "1234ABCD", M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4"), M::Unsure);
 	QCOMPARE(match(M::Windows, "1234ABCD", M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4", "x"), M::Different);
 	QCOMPARE(match(M::Linux, "", M::Linux, ""), M::Unsure);
+	// a volume without a name, and the date Linux takes from a CD
+	QCOMPARE(match(M::Windows, "1234ABCD", M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4", ""), M::Unsure);
+	QCOMPARE(match(M::Windows, "1234ABCD", M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4", "NO NAME"), M::Unsure);
+	QCOMPARE(match(M::Windows, "1234ABCD", M::Linux, "2019-05-04-12-33-10-00"), M::Unsure);
 }
 
 void TestCatalog::remove()

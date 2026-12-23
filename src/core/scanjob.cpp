@@ -259,6 +259,7 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 		qint64		 size;
 		qint64		 modified;
 		bool		 seen;
+		bool		 recognized;
 	};
 	struct KnownFolder {
 		DataBase::Id id = 0;
@@ -299,7 +300,7 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 				known << child;
 			}
 			while(files.next()) {
-				known[i].files.append({files.value(0).toLongLong(), files.value(1).toString(), files.value(2).toLongLong(), files.value(3).toLongLong(), false});
+				known[i].files.append({files.value(0).toLongLong(), files.value(1).toString(), files.value(2).toLongLong(), files.value(3).toLongLong(), false, false});
 				const int status = files.value(4).toInt();
 				if((status != EntryRecord::ES_OK) && (status != EntryRecord::ES_FAILED)) mSummary.unfinished++;
 			}
@@ -349,28 +350,43 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 			} else {
 				Known &entry = partner.files[filesOf.at(i).at(k)];
 				entry.seen = true;
+				const DiskFile &file = folder.files.at(k);
+				const bool		equal = same(entry, file);
+				if(!equal) mSummary.changed++;
 				// CdCat only tells rounded sizes
-				if(!mHasRecord || (entry.size == folder.files.at(k).size)) mSummary.recognized++;
-				if(!same(entry, folder.files.at(k))) mSummary.changed++;
+				entry.recognized = equal || (!mHasRecord && (qAbs(entry.size - file.size) <= qMax<qint64>(1024, file.size / 100)));
 			}
 		}
 	}
 
 	QList<DataBase::Id> missingFiles, missingFolders;
+	bool				hidden = false;		// known files in unreadable folders
 	for(KnownFolder &folder : known) {
 		if((folder.parent >= 0) && known.at(folder.parent).unreadable) folder.unreadable = true;
-		if(folder.unreadable) continue;
+		if(folder.unreadable) {
+			hidden = hidden || !folder.files.isEmpty();
+			continue;
+		}
 		if(!folder.seen) missingFolders << folder.id;
 		mSummary.known += static_cast<int>(folder.files.size());
 		for(const Known &entry : std::as_const(folder.files)) {
 			if(!entry.seen) missingFiles << entry.id;
+			if(entry.recognized) mSummary.recognized++;
 		}
 	}
 	mSummary.missing = static_cast<int>(missingFiles.size());
 
-	// A folder chosen by hand may be a wrong one on the right disk
-	const bool certain = mIsNew || (mHasRecord && !mAnyVolume && (mRecord.match(mVolume) == MediumRecord::Same));
-	mSummary.doubtful = !certain && (mSummary.recognized * 2LL < mSummary.known);
+	// Even the number is no proof: copied disks share it. But then it takes a lot
+	// to doubt it, files that are only missing are asked for anyway. Without it, or
+	// if the folder was chosen by hand, nearly everything has to fit.
+	const MediumRecord::Match serials = mHasRecord ? mRecord.matchSerials(mVolume) : MediumRecord::Unsure;
+	if(!mIsNew) {
+		if(mSummary.known == 0)									 mSummary.doubtful = hidden;
+		else if((serials == MediumRecord::Same) && !mAnyVolume) mSummary.doubtful = (mSummary.recognized == 0) || (mSummary.changed > mSummary.recognized);
+		if((serials != MediumRecord::Same) || mAnyVolume) {
+			mSummary.doubtful = mSummary.doubtful || (mSummary.recognized * 10LL < (static_cast<qint64>(mSummary.known) + mSummary.added) * 9);
+		}
+	}
 	if(mSummary.doubtful && !mConfirm) return fail(wrongText());
 
 	Decision decision = KeepMissing;
@@ -399,7 +415,8 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 	}
 
 	MediumRecord medium = mVolume;
-	if(mHasRecord && !mSummary.doubtful && (mRecord.match(mVolume) != MediumRecord::Different)) medium.addSerials(mRecord);
+	// what other systems call it, unless this is a new disk
+	if((serials == MediumRecord::Same) || (mHasRecord && (serials == MediumRecord::Unsure) && !mSummary.doubtful)) medium.addSerials(mRecord);
 	medium.folder  = mMedium;
 	medium.scanned = QDateTime::currentSecsSinceEpoch();
 	if(!medium.save(&db)) return broken();

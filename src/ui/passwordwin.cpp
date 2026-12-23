@@ -49,6 +49,7 @@ PasswordWin::PasswordWin(Mode mode, QWidget *parent) : QDialog(parent), mMode(mo
 
 	QString text = tr("Without the password the pictures are lost, nobody can recover them.");
 	if(mode == NewCatalog) text = tr("Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable. This can only be decided now, not later.") + "\n\n" + text;
+	else				   text = tr("Older copies of the catalog can still be opened with the old password.") + "\n\n" + text;
 	QLabel *note = new QLabel(text);
 	note->setWordWrap(true);
 	layout->addRow(note);

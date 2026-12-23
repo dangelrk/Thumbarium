@@ -138,6 +138,7 @@ void DetailPanel::showEntry(DataBase *db, const EntryModel::Item &item)
 		const QDateTime taken = QDateTime::fromString(detail.taken, Qt::ISODate);
 		if(taken.isValid()) addRow(tr("Taken:"), locale.toString(taken, QLocale::ShortFormat));
 		addRow(tr("Camera:"), detail.camera);
+		if(detail.damaged) addRow(tr("Encrypted details:"), tr("damaged"));
 		if(detail.latitude && detail.longitude) addRow(tr("Position:"), QString("%1, %2").arg(*detail.latitude, 0, 'f', 5).arg(*detail.longitude, 0, 'f', 5));
 	}
 

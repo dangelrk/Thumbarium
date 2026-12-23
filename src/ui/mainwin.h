@@ -99,6 +99,7 @@ class MainWin : public QMainWindow
 		QAction *mRecursive, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder;
 
 		void		 createActions();
+		bool		 mChooseFolder = false;		// the user wants another one than the job has
 		bool		 openCatalogFile(DataBase *db, const QString &title);
 		void		 createWidgets();
 		void		 updateIcons();
@@ -111,7 +112,7 @@ class MainWin : public QMainWindow
 		void		 restoreEntry(DataBase::Id entry, int scrolled);
 		void		 setThumbSize(int size);
 		bool		 chooseThumb(DataBase::Id entry, qint64 ms);
-		void		 refresh(bool retryFailed);
+		void		 refresh(bool retryFailed, bool chooseFolder = false);
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(const EntryModel::Item &item, bool folderOnly);

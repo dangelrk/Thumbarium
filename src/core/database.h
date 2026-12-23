@@ -69,6 +69,8 @@ class DataBase
 		QString	mError;
 
 		void	resetSettings();
+		bool	createTables(const QString &password);
+		bool	replaceBy(const QString &fileName);
 		bool	prepareConnection();
 		int		pragma(const QString &name);
 		Id		getFolderID(const QString &name, Id parent);

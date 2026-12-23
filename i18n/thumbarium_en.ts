@@ -66,6 +66,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>There is not enough memory.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>The catalog is damaged.</source>
             <translation type="unfinished" />
         </message>
@@ -142,6 +146,14 @@
         </message>
         <message>
             <source>Camera:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Encrypted details:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>damaged</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -451,10 +463,6 @@
             <translation type="unfinished" />
         </message>
         <message>
-            <source>Of its %1 files in the catalog only %2 are here. Nothing has been changed yet.</source>
-            <translation type="unfinished" />
-        </message>
-        <message>
             <source>Refresh all the same</source>
             <translation type="unfinished" />
         </message>
@@ -555,6 +563,14 @@
         </message>
         <message>
             <source>Choose folder ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Is this really the medium "%1"?</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Of its %1 files in the catalog, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -700,6 +716,10 @@
         </message>
         <message>
             <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable. This can only be decided now, not later.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Older copies of the catalog can still be opened with the old password.</source>
             <translation type="unfinished" />
         </message>
         <message>

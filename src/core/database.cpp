@@ -7,6 +7,7 @@
 
 #include <QUuid>
 #include <QFile>
+#include <QFileInfo>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QDir>
@@ -18,6 +19,9 @@
 #include "folderrecord.h"
 #include "thumbnailrecord.h"
 #include "settingsrecord.h"
+
+#include <filesystem>
+#include <system_error>
 
 // "Thmb" in the header of the SQLite file, tells catalogs from other databases
 static const int ApplicationId = 0x54686d62;
@@ -86,7 +90,10 @@ bool DataBase::open(const QString &password)
 		return false;
 	}
 
-	if(pragma("application_id") != ApplicationId) {
+	const int application = pragma("application_id");
+	if((application < 0) && !mError.isEmpty()) {
+		// in use, nobody knows what it is
+	} else if(application != ApplicationId) {
 		mError = tr("This is not a Thumbarium catalog.");
 	} else if(pragma("user_version") > SchemaVersion) {
 		mError = tr("The catalog was made by a newer version of Thumbarium.");
@@ -117,7 +124,7 @@ bool DataBase::create(const QString &password)
 
 	// An existing catalog is only replaced once the new one is complete
 	const QString target = mFileName;
-	mFileName = target + "." + QUuid::createUuid().toString(QUuid::Id128) + ".new";
+	mFileName = QFileInfo(target).absoluteDir().filePath(QUuid::createUuid().toString(QUuid::Id128).left(8) + ".new");		// short, the path may be long
 	const bool	  made = createTables(password);
 	const QString temporary = mFileName;
 	close();
@@ -130,22 +137,49 @@ bool DataBase::create(const QString &password)
 	return false;
 }
 
+// QFile::rename() would copy the whole file if it is in use
+static bool renameFile(const QString &from, const QString &to)
+{
+	const auto path = [](const QString &name) {
+#ifdef Q_OS_WIN
+		return std::filesystem::path(QDir::toNativeSeparators(name).toStdWString());
+#else
+		return std::filesystem::path(QFile::encodeName(name).toStdString());
+#endif
+	};
+	std::error_code error;
+
+	std::filesystem::rename(path(from), path(to), error);
+	return !error;
+}
+
 // Puts a finished file in the place of the catalog
 bool DataBase::replaceBy(const QString &fileName)
 {
-	const QString old	  = fileName + ".old";
-	const bool	  existed = QFile::exists(mFileName);
+	// After a crash there may be a journal: the old catalog needs it to recover, and
+	// it would destroy the new one
+	const QString journal	 = mFileName + "-journal";
+	const QString old		 = fileName + ".old", oldJournal = old + "-journal";
+	const bool	  existed	 = QFile::exists(mFileName);
+	const bool	  hasJournal = QFile::exists(journal);
 
-	if(existed && !QFile::rename(mFileName, old)) {
+	if((existed && !QFileInfo(mFileName).isWritable()) || (existed && !renameFile(mFileName, old))) {
 		mError = tr("The existing file cannot be replaced.");
 		return false;
 	}
-	if(!QFile::rename(fileName, mFileName)) {
-		if(existed) QFile::rename(old, mFileName);
+	if(hasJournal && !renameFile(journal, oldJournal)) {
+		if(existed) renameFile(old, mFileName);
+		mError = tr("The existing file cannot be replaced.");
+		return false;
+	}
+	if(!renameFile(fileName, mFileName)) {
+		if(hasJournal) renameFile(oldJournal, journal);
+		if(existed)	   renameFile(old, mFileName);
 		mError = tr("The catalog cannot be written.");
 		return false;
 	}
-	if(existed) QFile::remove(old);
+	if(existed)	   QFile::remove(old);
+	if(hasJournal) QFile::remove(oldJournal);
 
 	return true;
 }
@@ -209,7 +243,10 @@ int DataBase::pragma(const QString &name)
 {
 	QSqlQuery query(mHandle);
 
-	return (query.exec("PRAGMA " + name) && query.next()) ? query.value(0).toInt() : -1;
+	if(query.exec("PRAGMA " + name) && query.next()) return query.value(0).toInt();
+	const QString code = query.lastError().nativeErrorCode();
+	if((code == "5") || (code == "6")) mError = tr("The catalog is in use by another program.");		// SQLITE_BUSY, SQLITE_LOCKED
+	return -1;
 }
 
 void DataBase::close()

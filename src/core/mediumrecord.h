@@ -53,7 +53,8 @@ struct MediumRecord {
 
 	// Where the medium may be now, empty if it is not connected. The certain
 	// places (a copied disk has the same number), or else all that could be it.
-	QList<Place> locate() const;
+	// quick: trust the last place if the number is the same, without looking for copies.
+	QList<Place> locate(bool quick = false) const;
 
 	static System thisSystem();
 };

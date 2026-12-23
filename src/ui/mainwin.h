@@ -112,7 +112,7 @@ class MainWin : public QMainWindow
 		void		 restoreEntry(DataBase::Id entry, int scrolled);
 		void		 setThumbSize(int size);
 		bool		 chooseThumb(DataBase::Id entry, qint64 ms);
-		void		 refresh(bool retryFailed, bool chooseFolder = false);
+		void		 refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder = false);
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(const EntryModel::Item &item, bool folderOnly);

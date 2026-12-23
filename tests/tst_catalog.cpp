@@ -18,6 +18,10 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 class TestCatalog : public QObject
 {
 	Q_OBJECT
@@ -48,6 +52,8 @@ class TestCatalog : public QObject
 		void hiddenDoubt();
 		void unnamedElsewhere();
 		void failedCreate();
+		void replaceAfterCrash();
+		void replaceInUse();
 		void otherSystem();
 		void encrypted();
 		void encryptedFilm();
@@ -64,6 +70,7 @@ class TestCatalog : public QObject
 		void changedToUnreadable();
 		void deleteRunningJob();
 		void serials();
+		void substDrive();
 		void remove();
 		void removeCancelled();
 		void cdCat();
@@ -548,6 +555,74 @@ void TestCatalog::unnamedElsewhere()
 }
 
 // The old catalog survives if the new one cannot be made
+// A crash leaves a journal, which must not get into the new catalog
+void TestCatalog::replaceAfterCrash()
+{
+	const QString folder = mDir->filePath("crash"), file = folder + "/a.thumbarium", kept = mDir->filePath("kept");
+	QVERIFY(QDir().mkpath(folder));
+	{
+		DataBase db;
+		QVERIFY(db.init());
+		db.setFile(file);
+		QVERIFY(db.create());
+		QSqlQuery query = db.newQuery();
+		QVERIFY(query.exec("CREATE TABLE Filler (data BLOB)"));
+		QVERIFY(query.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300) INSERT INTO Filler SELECT randomblob(3000) FROM n"));
+		// written to the file, but not finished
+		QVERIFY(query.exec("PRAGMA cache_spill = ON") && query.exec("PRAGMA cache_size = 5"));
+		QVERIFY(db.beginTransaction());
+		QVERIFY(query.exec("CREATE TABLE More (data BLOB)"));		// changes the first page, too
+		QVERIFY(query.exec("UPDATE Filler SET data = randomblob(3000)"));
+		QVERIFY(QFile::copy(file, kept));
+		QVERIFY(QFile::copy(file + "-journal", kept + "-journal"));
+		query.finish();
+	}
+	QVERIFY(QFile::remove(file));
+	QVERIFY(QFile::copy(kept, file) && QFile::copy(kept + "-journal", file + "-journal"));
+
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY2(db.create("password"), qPrintable(db.errorText()));
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("PRAGMA integrity_check") && query.next());
+	QCOMPARE(query.value(0).toString(), QString("ok"));
+	QCOMPARE(QDir(folder).entryList(QDir::Files), QStringList("a.thumbarium"));
+}
+
+void TestCatalog::replaceInUse()
+{
+	const QString folder = mDir->filePath("use"), file = folder + "/a.thumbarium";
+	QVERIFY(QDir().mkpath(folder));
+	DataBase first, second;
+	QVERIFY(first.init() && second.init());
+	first.setFile(file);
+	second.setFile(file);
+	QVERIFY(first.create());
+#ifdef Q_OS_WIN
+	QVERIFY(!second.create());
+	QVERIFY(!second.errorText().isEmpty());
+	QVERIFY(first.newQuery().exec("SELECT * FROM Settings"));
+	QCOMPARE(QDir(folder).entryList(QDir::Files), QStringList("a.thumbarium"));
+#endif
+	first.close();
+
+	// protected against writing: stays
+	QVERIFY(QFile::setPermissions(file, QFileDevice::ReadOwner));
+	const bool created = second.create();
+	QFile::setPermissions(file, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+	if(created) QSKIP("running as root");
+	QCOMPARE(QDir(folder).entryList(QDir::Files), QStringList("a.thumbarium"));
+	QVERIFY(second.create());
+
+	// a path nearly as long as SQLite can open
+	QString name = mDir->filePath("x");
+	name += QString(235 - name.size() - 11, 'x') + ".thumbarium";
+	second.close();
+	second.setFile(name);
+	QVERIFY2(second.create(), qPrintable(second.errorText()));
+}
+
 void TestCatalog::failedCreate()
 {
 #ifdef Q_OS_WIN
@@ -980,6 +1055,29 @@ void TestCatalog::serials()
 	QCOMPARE(match(M::Windows, "1234ABCD", M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4", ""), M::Unsure);
 	QCOMPARE(match(M::Windows, "1234ABCD", M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4", "NO NAME"), M::Unsure);
 	QCOMPARE(match(M::Windows, "1234ABCD", M::Linux, "2019-05-04-12-33-10-00"), M::Unsure);
+}
+
+// Such a drive shows the number of the disk behind it, and must not be taken for it
+void TestCatalog::substDrive()
+{
+#ifdef Q_OS_WIN
+	QString drive;
+	for(char letter = 'Z'; (letter > 'M') && drive.isEmpty(); letter--) {
+		if(!(GetLogicalDrives() & (1u << (letter - 'A')))) drive = QString(QChar(letter)) + ":";
+	}
+	if(drive.isEmpty()) QSKIP("no free drive letter");
+	const std::wstring name = drive.toStdWString(), target = QDir::toNativeSeparators(mSource.path()).toStdWString();
+	QVERIFY(DefineDosDeviceW(0, name.c_str(), target.c_str()));
+	const MediumRecord record = MediumRecord::fromPath(drive + "/");
+	const QList<MediumRecord::Place> places = record.locate();
+	const bool removed = DefineDosDeviceW(DDD_REMOVE_DEFINITION | DDD_EXACT_MATCH_ON_REMOVE, name.c_str(), target.c_str());
+	QVERIFY(removed);
+	if(!knownVolume()) QSKIP("no serial number");
+	QCOMPARE(places.size(), 1);
+	QCOMPARE(places.constFirst().path, record.path);
+#else
+	QSKIP("only on Windows");
+#endif
 }
 
 void TestCatalog::remove()

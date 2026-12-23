@@ -81,6 +81,10 @@
             <source>The catalog cannot be written.</source>
             <translation type="unfinished" />
         </message>
+        <message>
+            <source>The catalog is in use by another program.</source>
+            <translation type="unfinished" />
+        </message>
     </context>
     <context>
         <name>DetailPanel</name>
@@ -456,6 +460,10 @@
         </message>
         <message>
             <source>Volume name: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>It is not certain that %1 belongs to the medium "%2". "Refresh medium" checks it.</source>
             <translation type="unfinished" />
         </message>
         <message>

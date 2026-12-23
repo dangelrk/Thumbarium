@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QDataStream>
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QThread>
 
@@ -15,8 +16,11 @@
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include <tlhelp32.h>
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <unistd.h>
 #endif
 
 extern "C" {
@@ -26,6 +30,7 @@ extern "C" {
 static const char	  HelperArgument[] = "--thumbarium-read-document";
 static const quint32  Magic			   = 0x54686450;
 static const size_t	  MemoryLimit	   = size_t(1) << 30;		// for MuPDF, on top of the file itself
+static const qint64	  PieceSize		   = 4 * 1024 * 1024;
 static const int	  HelperTimeout	   = 5 * 60 * 1000;		// if the program that waits for it is gone
 
 namespace
@@ -168,6 +173,49 @@ static QImage work(const QByteArray &data, int maxSide, Page &page)
 	return image;
 }
 
+namespace
+{
+	// A helper whose program has crashed would go on and block its file
+	class ParentWatch
+	{
+		public:
+			ParentWatch()
+			{
+#ifdef Q_OS_WIN
+				const HANDLE	snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+				PROCESSENTRY32W entry	 = {};
+				entry.dwSize = sizeof(entry);
+				if(snapshot == INVALID_HANDLE_VALUE) return;
+				for(BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+					if(entry.th32ProcessID != GetCurrentProcessId()) continue;
+					mParent = OpenProcess(SYNCHRONIZE, FALSE, entry.th32ParentProcessID);
+					mGone	= (mParent == nullptr);
+					break;
+				}
+				CloseHandle(snapshot);
+#else
+				mParent = getppid();
+#endif
+			}
+
+#ifdef Q_OS_WIN
+			~ParentWatch() { if(mParent != nullptr) CloseHandle(mParent); }
+			bool isGone() const { return mGone || ((mParent != nullptr) && (WaitForSingleObject(mParent, 0) == WAIT_OBJECT_0)); }
+#else
+			bool isGone() const { return getppid() != mParent; }
+#endif
+
+		private:
+#ifdef Q_OS_WIN
+			HANDLE mParent = nullptr;
+			bool   mGone   = false;
+#else
+			pid_t mParent;
+#endif
+			Q_DISABLE_COPY(ParentWatch)
+	};
+}
+
 bool DocumentReader::isHelper(int argc, char *argv[])
 {
 	return (argc == 2) && (std::strcmp(argv[1], HelperArgument) == 0);
@@ -181,18 +229,13 @@ int DocumentReader::help()
 	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);		// no window if it crashes
 #endif
 
-	// a pipe gives a file in many small pieces, fread() waits for all of them
-	QByteArray input, data;
-	qint32	   maxSide = 0;
-	char	   piece[65536];
-	for(size_t size; (size = std::fread(piece, 1, sizeof(piece), stdin)) > 0;) input.append(piece, static_cast<qsizetype>(size));
-	{
-		QDataStream stream(input);
-		stream.setVersion(QDataStream::Qt_6_0);
-		stream >> maxSide >> data;
-		if((stream.status() != QDataStream::Ok) || (maxSide < 1)) return 1;
-	}
-	input = QByteArray();
+	// the file may be large: directly to its place, without a second copy
+	qint32 maxSide = 0;
+	qint64 size	   = 0;
+	if((std::fread(&maxSide, sizeof(maxSide), 1, stdin) != 1) || (std::fread(&size, sizeof(size), 1, stdin) != 1)) return 1;
+	if((maxSide < 1) || (size < 1)) return 1;
+	QByteArray data(static_cast<qsizetype>(size), Qt::Uninitialized);
+	if(std::fread(data.data(), 1, static_cast<size_t>(size), stdin) != static_cast<size_t>(size)) return 1;
 
 	// nested PDF files need more stack than the main thread has on Windows
 	Page   page;
@@ -200,7 +243,12 @@ int DocumentReader::help()
 	const std::unique_ptr<QThread> thread(QThread::create([&] { image = work(data, maxSide, page); }));
 	thread->setStackSize(8 * 1024 * 1024);
 	thread->start();
-	if(!thread->wait(HelperTimeout)) std::_Exit(1);
+	const ParentWatch parent;
+	QElapsedTimer	  timer;
+	timer.start();
+	while(!thread->wait(250)) {
+		if(parent.isGone() || timer.hasExpired(HelperTimeout)) std::_Exit(1);
+	}
 
 	QByteArray	output;
 	QDataStream stream(&output, QIODevice::WriteOnly);
@@ -262,10 +310,19 @@ QImage DocumentReader::read(const QByteArray &data, MediaResult &result, const M
 		result.error = helper.errorString();
 		return QImage();
 	}
-	{
-		QDataStream stream(&helper);
-		stream.setVersion(QDataStream::Qt_6_0);
-		stream << qint32(settings.documentSize) << data;
+	// in portions, or all of it would be in memory once more
+	const qint32 maxSide = settings.documentSize;
+	const qint64 size	 = data.size();
+	helper.write(reinterpret_cast<const char *>(&maxSide), sizeof(maxSide));
+	helper.write(reinterpret_cast<const char *>(&size), sizeof(size));
+	for(qint64 done = 0; (done < size) && (helper.state() == QProcess::Running) && !stop();) {
+		if(helper.bytesToWrite() > PieceSize) {
+			helper.waitForBytesWritten(100);
+			continue;
+		}
+		const qint64 piece = helper.write(data.constData() + done, qMin(PieceSize, size - done));
+		if(piece < 0) break;
+		done += piece;
 	}
 	helper.closeWriteChannel();		// once everything is written
 

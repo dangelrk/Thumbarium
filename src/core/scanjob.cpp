@@ -12,11 +12,15 @@
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
+#include <QFileInfo>
 #include <QMutex>
 #include <QSet>
 #include <QSqlError>
 #include <QThreadPool>
 #include <QVariant>
+
+#include <chrono>
+#include <mutex>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -25,6 +29,7 @@
 #endif
 
 // a single file may not hold up the scan for longer
+static const qint64 LargeFile	= 100LL * 1024 * 1024;
 static const qint64 FileTimeout = 3 * 60 * 1000;
 
 // rough effort of a file compared to a photo, for the progress bar
@@ -696,6 +701,14 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 			{
 				QMutexLocker lock(&mutex);
 				current = tasks.at(i).path;
+			}
+
+			// these are in memory as a whole, several at once could be too much
+			static QMutex			 largeFile;
+			std::unique_lock<QMutex> turn(largeFile, std::defer_lock);
+			const FileType::Generic	 type = tasks.at(i).type;
+			if(((type == FileType::GT_DOCUMENT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE)) && (QFileInfo(tasks.at(i).path).size() > LargeFile)) {
+				while(!turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return;
 			}
 
 			QElapsedTimer timer;

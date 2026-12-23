@@ -81,6 +81,10 @@
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
+        <message>
+            <source>The catalog is in use by another program.</source>
+            <translation>Der Katalog wird gerade von einem anderen Programm benutzt.</translation>
+        </message>
     </context>
     <context>
         <name>DetailPanel</name>
@@ -457,6 +461,10 @@
         <message>
             <source>Volume name: %1</source>
             <translation>Name des Datenträgers: %1</translation>
+        </message>
+        <message>
+            <source>It is not certain that %1 belongs to the medium "%2". "Refresh medium" checks it.</source>
+            <translation>Es ist nicht sicher, dass %1 zum Medium „%2“ gehört. „Medium auffrischen“ prüft das.</translation>
         </message>
         <message>
             <source>This is probably not the medium "%1".</source>

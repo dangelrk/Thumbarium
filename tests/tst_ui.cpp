@@ -17,6 +17,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFileDialog>
 #include <QInputDialog>
 #include <QPushButton>
 #include <QAbstractButton>
@@ -70,6 +71,7 @@ class TestUi : public QObject
 		void quitWhileRunning();
 		void refreshQuestion();
 		void placeIsKept();
+		void otherSelection();
 		void previewFollowsFile();
 		void longNames();
 		void smallThumbs();
@@ -111,8 +113,8 @@ class TestUi : public QObject
 		static void show(MainWin &win)
 		{
 			win.setAttribute(Qt::WA_DontShowOnScreen);
+			win.resize(1280, 800);
 			win.show();
-			win.resize(QSize(1280, 800).expandedTo(win.minimumSizeHint()));		// without fonts the text is very wide
 		}
 };
 
@@ -907,6 +909,49 @@ void TestUi::refreshQuestion()
 	QVERIFY(QMetaObject::invokeMethod(win, "refreshMedium"));
 	QThread::msleep(500);
 	delete win;
+}
+
+// "Choose folder" is about the medium that was refreshed, not the one selected meanwhile
+void TestUi::otherSelection()
+{
+	const QString file = mDir.filePath("other.thumbarium");
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(file, true));
+	for(const QString &name : {QString("A"), QString("B")}) {
+		const QDir source(mDir.filePath("other" + name));
+		QVERIFY(source.mkpath("."));
+		for(int i = 0; i < 3; i++) QVERIFY(TestFiles::write(source.filePath(QString("%1.jpg").arg(i)), TestFiles::encoded(TestFiles::picture(400, 300, i), "JPG")));
+		bool done = false;
+		QVERIFY(win.startJob(new ScanJob(file, source.path(), name, FolderRecord::FR_FOLDER), [&done] { done = true; }));
+		QTRY_VERIFY(done);
+	}
+	for(int i = 0; i < 3; i++) QVERIFY(TestFiles::write(mDir.filePath(QString("otherA/%1.jpg").arg(i)), TestFiles::encoded(TestFiles::picture(900 + i, 300, i), "JPG")));
+	QTreeView *tree = win.findChild<QTreeView *>();
+	const auto pick = [&](int row) { tree->setCurrentIndex(tree->model()->index(row, 0, tree->model()->index(0, 0))); };
+	pick(0);
+
+	QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+	QString asked, chosen;
+	QTimer	user;
+	connect(&user, &QTimer::timeout, &win, [&] {
+		QWidget *top = QApplication::activeModalWidget();
+		if(QFileDialog *dialog = qobject_cast<QFileDialog *>(top)) {
+			chosen = dialog->windowTitle();
+			dialog->reject();
+		} else if(QMessageBox *box = qobject_cast<QMessageBox *>(top)) {
+			asked = box->text();
+			pick(1);
+			const QList<QAbstractButton *> buttons = box->buttons();
+			for(QAbstractButton *button : buttons) if(box->buttonRole(button) == QMessageBox::ActionRole) button->click();
+		}
+	});
+	user.start(50);
+	QVERIFY(QMetaObject::invokeMethod(&win, "refreshMedium"));
+	QTRY_VERIFY(!chosen.isEmpty());
+	QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+	QVERIFY2(asked.contains("A\"") || asked.contains(QString::fromUtf8("A\xe2\x80\x9c")), qPrintable(asked));
+	QVERIFY2(chosen.contains("A\"") || chosen.contains(QString::fromUtf8("A\xe2\x80\x9c")), qPrintable(chosen));
 }
 
 void TestUi::placeIsKept()

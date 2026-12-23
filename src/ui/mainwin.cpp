@@ -266,6 +266,7 @@ void MainWin::createWidgets()
 	mOrder->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 	mOrder->setToolTip(tr("Turn the order around"));
 	connect(mOrder, &QToolButton::clicked, mDescending, &QAction::toggle);
+	updateOrder();		// with its text at once, or the window grows later
 
 	mSize = new QSlider(Qt::Horizontal);
 	mSize->setRange(64, 320);
@@ -744,7 +745,7 @@ QString MainWin::originalPath(const EntryModel::Item &item, bool folderOnly)
 		return QString();
 	}
 	QApplication::setOverrideCursor(Qt::WaitCursor);
-	const QList<MediumRecord::Place> places = medium.locate();
+	const QList<MediumRecord::Place> places = medium.locate(true);
 	QApplication::restoreOverrideCursor();
 	if(places.isEmpty()) {
 		QString text = tr("Please connect the medium \"%1\".").arg(plain(folder.getName()));
@@ -753,12 +754,18 @@ QString MainWin::originalPath(const EntryModel::Item &item, bool folderOnly)
 		return QString();
 	}
 
-	QString full;
+	QString full, other;
 	for(const MediumRecord::Place &place : places) {
 		full = path.isEmpty() ? place.path : QDir(place.path).filePath(path.join('/'));
 		const QFileInfo info(full);
 		// another volume may have a file of this name, too
-		if(info.exists() && (((place.match == MediumRecord::Same) && (places.size() == 1)) || folderOnly || (info.size() == item.size))) return full;
+		const bool certain = (places.size() == 1) && ((place.match == MediumRecord::Same) || folderOnly);
+		if(info.exists() && (certain || (!folderOnly && (info.size() == item.size)))) return full;
+		if(info.exists()) other = full;
+	}
+	if(!other.isEmpty()) {
+		QMessageBox::information(this, tr("Open original"), tr("It is not certain that %1 belongs to the medium \"%2\". \"Refresh medium\" checks it.").arg(plain(QDir::toNativeSeparators(other)), plain(folder.getName())));
+		return QString();
 	}
 	QMessageBox::information(this, tr("Open original"), tr("%1 no longer exists. \"Refresh medium\" brings the catalog up to date.").arg(plain(QDir::toNativeSeparators(full))));
 	return QString();
@@ -917,22 +924,25 @@ ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Su
 
 void MainWin::refreshMedium()
 {
-	refresh(false);
+	QString			   name;
+	const DataBase::Id medium = currentMedium(&name);
+	refresh(medium, name, false);
 }
 
 void MainWin::retryFailed()
 {
-	refresh(true);
-}
-
-void MainWin::refresh(bool retryFailed, bool chooseFolder)
-{
 	QString			   name;
 	const DataBase::Id medium = currentMedium(&name);
-	MediumRecord	   record;
-	QString			   path;
-	bool			   anyVolume = false;
-	bool			   several	 = false;
+	refresh(medium, name, true);
+}
+
+// The medium is given: the selection may be another one by the time it asks again
+void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder)
+{
+	MediumRecord record;
+	QString		 path;
+	bool		 anyVolume = false;
+	bool		 several   = false;
 
 	if(medium == FolderRecord::TopLevel) return;
 
@@ -953,7 +963,7 @@ void MainWin::refresh(bool retryFailed, bool chooseFolder)
 		QPushButton *choose = box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole);
 		if(!chooseFolder) box.exec();
 		if(!chooseFolder && (box.clickedButton() == retry)) {
-			QTimer::singleShot(0, this, [this, retryFailed] { refresh(retryFailed); });
+			QTimer::singleShot(0, this, [this, medium, name, retryFailed] { refresh(medium, name, retryFailed); });
 			return;
 		}
 		if(!chooseFolder && (box.clickedButton() != choose)) return;
@@ -984,9 +994,9 @@ void MainWin::refresh(bool retryFailed, bool chooseFolder)
 	*cancelled = job;
 	job->setAnyVolume(anyVolume);
 	job->setRetryFailed(retryFailed);
-	startJob(job, [this, job, retryFailed] {
+	startJob(job, [this, job, medium, name, retryFailed] {
 		const auto &summary = job->summary();
-		if(mChooseFolder && !mCloseAfterJob) QTimer::singleShot(0, this, [this, retryFailed] { refresh(retryFailed, true); });
+		if(mChooseFolder && !mCloseAfterJob) QTimer::singleShot(0, this, [this, medium, name, retryFailed] { refresh(medium, name, retryFailed, true); });
 		if(job->result() == Job::Cancelled) statusBar()->showMessage(tr("Cancelled. \"Refresh medium\" continues where it stopped."), 10000);
 		else statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
 	});

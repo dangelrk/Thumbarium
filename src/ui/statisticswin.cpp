@@ -81,6 +81,7 @@ StatisticsWin::Data StatisticsWin::collect(DataBase *db, DataBase::Id medium)
 			case FileType::GT_RAWIMAGE: data.photos.add(item.size, 0);			  break;
 			case FileType::GT_VIDEO:	data.films.add(item.size, item.duration); break;
 			case FileType::GT_AUDIO:	data.music.add(item.size, item.duration); break;
+			case FileType::GT_DOCUMENT: data.documents.add(item.size, 0);		  break;
 			default:					data.other.add(item.size, 0);			  break;
 		}
 
@@ -167,6 +168,7 @@ StatisticsWin::StatisticsWin(DataBase *db, DataBase::Id medium, QWidget *parent)
 		row(tr("Photos:"), sum(data.photos));
 		row(tr("Films:"), sum(data.films));
 		row(tr("Music:"), sum(data.music));
+		row(tr("Documents:"), sum(data.documents));
 		row(tr("Other files:"), sum(data.other));
 		row(tr("Unreadable:"), locale.toString(data.unreadable));
 		row(tr("Not read yet:"), locale.toString(data.pending));

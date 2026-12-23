@@ -34,6 +34,27 @@ static QString breakable(const QString &text)
 	return result;
 }
 
+// "A4 (210 x 297 mm)"
+static QString pageFormat(int width, int height)
+{
+	struct Format {
+		const char *name;
+		int			width;
+		int			height;
+	};
+	static const Format formats[] = {{"A0", 841, 1189}, {"A1", 594, 841}, {"A2", 420, 594}, {"A3", 297, 420}, {"A4", 210, 297}, {"A5", 148, 210}, {"A6", 105, 148},
+									 {"B4", 250, 353}, {"B5", 176, 250}, {"Letter", 216, 279}, {"Legal", 216, 356}, {"Tabloid", 279, 432}};
+	const QString		size	  = QString("%1 x %2 mm").arg(width).arg(height);
+
+	if((width <= 0) || (height <= 0)) return QString();
+	for(const Format &format : formats) {
+		if((qAbs(qMin(width, height) - format.width) > 2) || (qAbs(qMax(width, height) - format.height) > 2)) continue;
+		return QString("%1 (%2)").arg((width > height) ? DetailPanel::tr("%1 landscape").arg(format.name) : QString(format.name), size);
+	}
+
+	return size;
+}
+
 DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 {
 	mView = new PreviewView;
@@ -108,6 +129,10 @@ void DetailPanel::showEntry(DataBase *db, const EntryModel::Item &item)
 		if(detail.width > 0) addRow(tr("Resolution:"), QString("%1 x %2").arg(detail.width).arg(detail.height));
 		if(detail.durationMs > 0) addRow(tr("Length:"), EntryDelegate::formatDuration(detail.durationMs));
 		addRow(tr("Format:"), (detail.frameRate > 0.0) ? tr("%1, %2 pictures/s").arg(Tags::codecName(detail.codec), locale.toString(detail.frameRate, 'g', 4)) : Tags::codecName(detail.codec));
+		if(detail.pages > 0) addRow(tr("Pages:"), locale.toString(detail.pages));
+		addRow(tr("Page size:"), pageFormat(detail.pageWidth, detail.pageHeight));
+		addRow(tr("Title:"), detail.title);
+		addRow(tr("Author:"), detail.author);
 		addRow(tr("Audio:"), detail.audio);
 		addRow(tr("Subtitles:"), detail.subtitles);
 		const QDateTime taken = QDateTime::fromString(detail.taken, Qt::ISODate);

@@ -10,7 +10,7 @@ shows them even when the disk is not connected. Qt 6, for Windows, macOS
 
 Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 
-- Fotos mit Thumbnails, Filme mit Vorschaubildern
+- Fotos mit Thumbnails, Filme mit Vorschaubildern, PDFs mit ihrer ersten Seite
 - alles in einer einzigen Katalogdatei (`*.thumbarium`, SQLite), die man
   kopieren und mitnehmen kann
 - komplett offline, kein Netzwerkzugriff

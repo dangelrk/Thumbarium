@@ -14,7 +14,8 @@ class FileType
 			GT_IMAGE	= 1,
 			GT_RAWIMAGE	= 2,
 			GT_VIDEO	= 3,
-			GT_AUDIO	= 4
+			GT_AUDIO	= 4,
+			GT_DOCUMENT	= 5
 		};
 
 		static Generic fromFileName(const QString &filename);

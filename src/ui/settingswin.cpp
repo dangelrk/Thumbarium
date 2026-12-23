@@ -32,6 +32,7 @@ SettingsWin::SettingsWin(SettingsRecord *settings, QWidget *parent) : QDialog(pa
 
 	mThumbSize	 = choices({128, 160, 192, 256, 320, 384, 512}, values.thumbSize, tr(" pixels"));
 	mPreviewSize = choices({480, 640, 800, 1024, 1280, 1600, 1920, 2560, 3840}, values.previewSize, tr(" pixels"));
+	mDocumentSize = choices({640, 800, 1024, 1280, 1600, 1920, 2560, 3840}, values.documentSize, tr(" pixels"));
 	mFrameSize	 = choices({240, 320, 480, 640, 800, 960, 1280, 1920}, values.frameSize, tr(" pixels"));
 	mFrames		 = choices({1, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100}, values.framesPerVideo, QString());
 	mQuality	 = choices({30, 40, 50, 60, 70, 80, 90, 100}, values.quality, " %");
@@ -46,6 +47,7 @@ SettingsWin::SettingsWin(SettingsRecord *settings, QWidget *parent) : QDialog(pa
 	QFormLayout *layout = new QFormLayout(this);
 	layout->addRow(tr("Thumbnails:"), mThumbSize);
 	layout->addRow(tr("Photo previews:"), mPreviewSize);
+	layout->addRow(tr("PDF previews (page 1):"), mDocumentSize);
 	layout->addRow(tr("Film pictures:"), mFrameSize);
 	layout->addRow(tr("Pictures per film:"), mFrames);
 	layout->addRow(tr("JPEG quality:"), mQuality);
@@ -59,6 +61,7 @@ void SettingsWin::accept()
 
 	values.thumbSize	  = mThumbSize->currentData().toInt();
 	values.previewSize	  = mPreviewSize->currentData().toInt();
+	values.documentSize	  = mDocumentSize->currentData().toInt();
 	values.frameSize	  = mFrameSize->currentData().toInt();
 	values.framesPerVideo = mFrames->currentData().toInt();
 	values.quality		  = mQuality->currentData().toInt();

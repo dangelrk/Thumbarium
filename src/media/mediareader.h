@@ -20,6 +20,7 @@
 struct MediaSettings {
 	int thumbSize	   = 256;	// longest side of the overview thumbnail
 	int previewSize	   = 800;	// longest side of the photo preview
+	int documentSize   = 1280;	// longest side of the first page of a PDF
 	int frameSize	   = 480;	// longest side of a film frame
 	int framesPerVideo = 10;
 	int quality		   = 50;	// JPEG
@@ -62,6 +63,13 @@ struct MediaResult {
 	QString				 camera;
 	std::optional<double> latitude;
 	std::optional<double> longitude;
+
+	// documents
+	int					 pages		= 0;
+	int					 pageWidth	= 0;	// first page, mm
+	int					 pageHeight = 0;
+	QString				 title;
+	QString				 author;
 };
 
 // returns true as soon as reading should stop (cancelled or timed out)

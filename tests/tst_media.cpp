@@ -20,6 +20,11 @@ class TestMedia : public QObject
 		void rawPhoto();
 		void film();
 		void filmCancelled();
+		void document();
+		void documentRotated();
+		void documentLocked();
+		void documentDamaged();
+		void documentStopped();
 		void broken_data();
 		void broken();
 		void typeScript();
@@ -47,6 +52,7 @@ void TestMedia::fileTypes()
 	QCOMPARE(FileType::fromFileName("a.JPG"), FileType::GT_IMAGE);
 	QCOMPARE(FileType::fromFileName("a.b.cr3"), FileType::GT_RAWIMAGE);
 	QCOMPARE(FileType::fromFileName("Star Trek 1080p x265.mkv"), FileType::GT_VIDEO);
+	QCOMPARE(FileType::fromFileName("Rechnung.PDF"), FileType::GT_DOCUMENT);
 	QCOMPARE(FileType::fromFileName("jpg"), FileType::GT_UNKNOWN);
 }
 
@@ -138,6 +144,71 @@ void TestMedia::filmCancelled()
 	int calls = 0;
 	const MediaResult result = MediaReader::read(path, FileType::GT_VIDEO, mSettings, [&calls] { return ++calls > 20; });
 	QVERIFY(result.previews.size() < mSettings.framesPerVideo);
+}
+
+void TestMedia::document()
+{
+	mSettings.documentSize = 1000;		// independent of the size for photos
+	const MediaResult result = read("a.pdf", TestFiles::pdf(3, 595, 842));
+	mSettings = MediaSettings();
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.pages, 3);
+	QCOMPARE(QSize(result.pageWidth, result.pageHeight), QSize(210, 297));
+	QCOMPARE(result.title, QString("Ein Titel"));
+	QCOMPARE(result.author, QString::fromUtf8("Erika M\xc3\xbcller"));
+	QCOMPARE(result.codec, QString("pdf"));
+	QCOMPARE(result.previews.size(), 2);
+	QCOMPARE(result.previews.at(0).kind, MediaPreview::Thumb);
+	QCOMPARE(result.previews.at(1).size, QSize(707, 1000));
+	const QImage page = QImage::fromData(result.previews.at(1).jpeg);
+	const QColor top = page.pixelColor(350, 200), bottom = page.pixelColor(350, 800);
+	QVERIFY((top.red() > 230) && (top.green() < 25) && (top.blue() < 25));
+	QVERIFY((bottom.red() > 230) && (bottom.green() > 230) && (bottom.blue() > 230));
+}
+
+void TestMedia::documentRotated()
+{
+	const MediaResult result = read("turned.pdf", TestFiles::pdf(1, 595, 842, "/Rotate 90"));
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(QSize(result.pageWidth, result.pageHeight), QSize(297, 210));
+	const QImage page = QImage::fromData(result.previews.at(1).jpeg);
+	QCOMPARE(page.width(), 1280);
+	QVERIFY(page.pixelColor(200, 400).green() > 230);		// the upper half is on the right now
+	QVERIFY(page.pixelColor(1000, 400).green() < 25);
+}
+
+void TestMedia::documentLocked()
+{
+	const QByteArray  key	 = "<" + QByteArray(64, 'a') + ">";
+	const MediaResult result = read("locked.pdf", TestFiles::pdf(1, 595, 842, QByteArray(), "/ID [<00> <00>] /Encrypt << /Filter /Standard /V 1 /R 2 /P -4 /O " + key + " /U " + key + " >>"));
+
+	QVERIFY(!result.ok);
+	QVERIFY(result.previews.isEmpty());
+	QVERIFY2(result.error.contains("password"), qPrintable(result.error));
+}
+
+void TestMedia::documentDamaged()
+{
+	const QByteArray good = TestFiles::pdf(3, 595, 842);
+
+	QVERIFY(!read("none.pdf", "no PDF at all").ok);
+	QVERIFY(!read("none.pdf", TestFiles::pdf(0, 595, 842)).ok);
+	QVERIFY(!read("none.pdf", good.left(100)).ok);
+	QVERIFY(!read("none.pdf", QByteArray(100000, '[')).error.isEmpty());
+	// the table at the end is lost, the pages can still be found
+	const MediaResult result = read("cut.pdf", good.left(good.indexOf("xref")));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.pages, 3);
+}
+
+void TestMedia::documentStopped()
+{
+	const QString path = mDir.filePath("stop.pdf");
+	QVERIFY(TestFiles::write(path, TestFiles::pdf(1, 595, 842)));
+	int calls = 0;
+	QVERIFY(!MediaReader::read(path, FileType::GT_DOCUMENT, mSettings, [&calls] { return ++calls > 1; }).ok);
 }
 
 void TestMedia::broken_data()

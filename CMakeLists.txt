@@ -46,11 +46,15 @@ foreach(lib libraw/lib/libraw.a exiv2/lib/libexiv2.a)
         message(FATAL_ERROR "deps/${lib} not found, please run scripts/build-photolibs.sh first")
     endif()
 endforeach()
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/deps/mupdf/lib/libmupdf.a)
+    message(FATAL_ERROR "deps/mupdf not found, please run scripts/build-mupdf.sh first")
+endif()
 find_package(Threads REQUIRED)
-target_include_directories(thumbarium_lib SYSTEM PRIVATE deps/libraw/include deps/exiv2/include)
+target_include_directories(thumbarium_lib SYSTEM PRIVATE deps/libraw/include deps/exiv2/include deps/mupdf/include)
 target_compile_definitions(thumbarium_lib PRIVATE LIBRAW_NODLL)
 target_link_libraries(thumbarium_lib PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/deps/libraw/lib/libraw.a ${CMAKE_CURRENT_SOURCE_DIR}/deps/exiv2/lib/libexiv2.a)
+    ${CMAKE_CURRENT_SOURCE_DIR}/deps/libraw/lib/libraw.a ${CMAKE_CURRENT_SOURCE_DIR}/deps/exiv2/lib/libexiv2.a
+    ${CMAKE_CURRENT_SOURCE_DIR}/deps/mupdf/lib/libmupdf.a ${CMAKE_CURRENT_SOURCE_DIR}/deps/mupdf/lib/libmupdf-third.a)
 target_include_directories(thumbarium_lib SYSTEM PRIVATE ${FFMPEG_DIR}/include)
 target_link_libraries(thumbarium_lib PRIVATE
     ${FFMPEG_DIR}/lib/libavformat.a ${FFMPEG_DIR}/lib/libavcodec.a
@@ -63,6 +67,8 @@ elseif(APPLE)
     target_link_libraries(thumbarium_lib PRIVATE "-framework CoreFoundation" iconv)
 else()
     target_link_libraries(thumbarium_lib PRIVATE m)
+    # MuPDF brings its own FreeType, which must not replace the one Qt uses
+    target_link_options(thumbarium_lib INTERFACE LINKER:--exclude-libs,ALL)
 endif()
 target_compile_definitions(thumbarium_lib PUBLIC THUMBARIUM_VERSION="${PROJECT_VERSION}")
 target_compile_options(thumbarium_lib PRIVATE -Wall -Wextra)

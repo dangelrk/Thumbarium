@@ -32,7 +32,7 @@ class StatisticsWin : public QDialog
 		};
 		struct Data {
 			bool	   ok = false;
-			Sum		   all, photos, films, music, other;
+			Sum		   all, photos, films, music, documents, other;
 			qint64	   media = 0, folders = 0, unreadable = 0, pending = 0;
 			qint64	   previews = 0, previewBytes = 0;
 			QList<Row> perMedium, perType, perCodec, perResolution;

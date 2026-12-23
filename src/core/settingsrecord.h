@@ -31,12 +31,14 @@ class SettingsRecord : public RecordBase
 		inline int  getQuality() const { return mQuality; }
 		inline int  getFrameSize() const { return mFrameSize; }
 		inline int  getFramesPerVideo() const { return mFramesPerVideo; }
+		inline int  getDocumentSize() const { return mDocumentSize; }
 
 		inline void setThumbSize(int value) { mThumbSize = value; mChanged = true; }
 		inline void setPreviewSize(int value) { mPreviewSize = value; mChanged = true; }
 		inline void setQuality(int value) { mQuality = value; mChanged = true; }
 		inline void setFrameSize(int value) { mFrameSize = value; mChanged = true; }
 		inline void setFramesPerVideo(int value) { mFramesPerVideo = value; mChanged = true; }
+		inline void setDocumentSize(int value) { mDocumentSize = value; mChanged = true; }
 
 		inline void setNewId(DataBase::Id newId) override { Q_UNUSED(newId) }
 		inline void clear() override {}
@@ -47,6 +49,7 @@ class SettingsRecord : public RecordBase
 		int  mQuality;
 		int  mFrameSize;
 		int	 mFramesPerVideo;
+		int	 mDocumentSize;
 
 		static const QString mTableDefinition;
 

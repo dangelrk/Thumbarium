@@ -182,6 +182,9 @@ bool EntryModel::matches(const Item &item) const
 		case Music:
 			if(item.type != FileType::GT_AUDIO) return false;
 			break;
+		case Documents:
+			if(item.type != FileType::GT_DOCUMENT) return false;
+			break;
 		case Unreadable:
 			if(item.status != EntryRecord::ES_FAILED) return false;
 			break;

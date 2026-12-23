@@ -18,6 +18,7 @@ or later (see `LICENSE`). This file lists what comes from someone else.
 | dav1d 1.5.5 (VideoLAN and dav1d authors), unmodified, built by `scripts/build-ffmpeg.sh` | BSD-2-Clause |
 | LibRaw 0.22.3 (LibRaw LLC, based on dcraw by Dave Coffin), unmodified, built by `scripts/build-photolibs.sh` | LGPL-2.1 or CDDL-1.0, used here under LGPL-2.1 |
 | Exiv2 0.28.9, unmodified, built by `scripts/build-photolibs.sh` | GPL-2.0-or-later |
+| MuPDF 1.28.7 (Artifex Software), unmodified, built by `scripts/build-mupdf.sh` for PDF only | AGPL-3.0 |
 | zlib | zlib |
 
 Parts of these libraries come from others:
@@ -27,6 +28,9 @@ Parts of these libraries come from others:
 - LibRaw: DCB demosaicing and FBDD noise reduction, © Jacek Gozdz (BSD-3-Clause);
   X3F support, © Roland Karlsson (BSD-3-Clause); parts of the Adobe DNG SDK,
   © Adobe Systems (MIT). See `COPYRIGHT` in its source archive.
+- MuPDF: FreeType (FreeType License), jbig2dec (AGPL-3.0), Little CMS (MIT),
+  libjpeg of the Independent JPEG Group, OpenJPEG (BSD-2-Clause), Brotli (MIT),
+  fonts by URW++ (SIL OFL 1.1) and Droid Sans Fallback (Apache-2.0).
 
 ## With ready-made packages
 
@@ -44,7 +48,8 @@ with this file.
 The complete source of the ready-made Windows and macOS packages can be downloaded free of
 charge from the addresses below, all of it unmodified. The packages as a whole
 are distributed under the GPL, version 3; the LGPL libraries in them may be used
-under it as well.
+under it as well. MuPDF in them stays under the AGPL, version 3, which section 13
+of the GPL allows to combine.
 
 Der vollständige Quellcode der fertigen Pakete für Windows und macOS ist unter diesen Adressen
 kostenlos zu bekommen, alles unverändert:
@@ -60,11 +65,12 @@ kostenlos zu bekommen, alles unverändert:
 | dav1d 1.5.5 | <https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz> |
 | LibRaw 0.22.3 | <https://www.libraw.org/data/LibRaw-0.22.3.tar.gz> |
 | Exiv2 0.28.9 | <https://github.com/Exiv2/exiv2/archive/refs/tags/v0.28.9.tar.gz> |
+| MuPDF 1.28.7 | <https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz> |
 
 `docs/BUILD.md` in the Thumbarium source explains how to build everything. The
-scripts there download FFmpeg, dav1d, LibRaw and Exiv2 by themselves and check
+scripts there download FFmpeg, dav1d, LibRaw, Exiv2 and MuPDF by themselves and check
 their SHA-256; Qt comes from the Qt installer or from the archives above.
 
 So baut man selbst: siehe `docs/BUILD.md`. Die Skripte dort laden FFmpeg, dav1d,
-LibRaw und Exiv2 selbst herunter und prüfen die Prüfsummen; Qt kommt aus dem
+LibRaw, Exiv2 und MuPDF selbst herunter und prüfen die Prüfsummen; Qt kommt aus dem
 Qt-Installer oder aus den Archiven oben.

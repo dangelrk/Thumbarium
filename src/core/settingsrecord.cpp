@@ -6,7 +6,7 @@
 #include <QVariant>
 #include <QSqlQuery>
 
-const QString SettingsRecord::mTableDefinition = "CREATE TABLE Settings (id INTEGER PRIMARY KEY, thumbsize INTEGER, previewsize INTEGER, quality INTEGER, framesize INTEGER, framespervideo INTEGER)";
+const QString SettingsRecord::mTableDefinition = "CREATE TABLE Settings (id INTEGER PRIMARY KEY, thumbsize INTEGER, previewsize INTEGER, quality INTEGER, framesize INTEGER, framespervideo INTEGER, documentsize INTEGER)";
 
 void SettingsRecord::prepareFields(QSqlQuery &query) const
 {
@@ -15,17 +15,18 @@ void SettingsRecord::prepareFields(QSqlQuery &query) const
 	query.bindValue(":QUALITY", mQuality);
 	query.bindValue(":FRAMESIZE", mFrameSize);
 	query.bindValue(":FRAMESPERVIDEO", mFramesPerVideo);
+	query.bindValue(":DOCUMENTSIZE", mDocumentSize);
 }
 
 void SettingsRecord::prepareInsertQuery(QSqlQuery &query) const
 {
-	query.prepare("INSERT INTO Settings (id, thumbsize, previewsize, quality, framesize, framespervideo) VALUES (1, :THUMBSIZE, :PREVIEWSIZE, :QUALITY, :FRAMESIZE, :FRAMESPERVIDEO)");
+	query.prepare("INSERT INTO Settings (id, thumbsize, previewsize, quality, framesize, framespervideo, documentsize) VALUES (1, :THUMBSIZE, :PREVIEWSIZE, :QUALITY, :FRAMESIZE, :FRAMESPERVIDEO, :DOCUMENTSIZE)");
 	prepareFields(query);
 }
 
 void SettingsRecord::prepareUpdateQuery(QSqlQuery &query) const
 {
-	query.prepare("UPDATE Settings SET thumbsize = :THUMBSIZE, previewsize = :PREVIEWSIZE, quality = :QUALITY, framesize = :FRAMESIZE, framespervideo = :FRAMESPERVIDEO WHERE id = 1");
+	query.prepare("UPDATE Settings SET thumbsize = :THUMBSIZE, previewsize = :PREVIEWSIZE, quality = :QUALITY, framesize = :FRAMESIZE, framespervideo = :FRAMESPERVIDEO, documentsize = :DOCUMENTSIZE WHERE id = 1");
 	prepareFields(query);
 }
 
@@ -36,7 +37,7 @@ void SettingsRecord::prepareRemoveQuery(QSqlQuery &query) const
 
 void SettingsRecord::prepareFullSelectQuery(QSqlQuery &query)
 {
-	query.prepare("SELECT thumbsize, previewsize, quality, framesize, framespervideo FROM Settings WHERE id = 1");
+	query.prepare("SELECT thumbsize, previewsize, quality, framesize, framespervideo, documentsize FROM Settings WHERE id = 1");
 }
 
 void SettingsRecord::prepareSelectQuery(QSqlQuery &query) const
@@ -46,7 +47,7 @@ void SettingsRecord::prepareSelectQuery(QSqlQuery &query) const
 
 void SettingsRecord::prepareSelectQuery(QSqlQuery &query, const DataBase::Id id) const
 {
-	query.prepare("SELECT thumbsize, previewsize, quality, framesize, framespervideo FROM Settings WHERE id = :ID");
+	query.prepare("SELECT thumbsize, previewsize, quality, framesize, framespervideo, documentsize FROM Settings WHERE id = :ID");
 	query.bindValue(":ID", id);
 }
 
@@ -57,6 +58,7 @@ void SettingsRecord::setFromQuery(QSqlQuery &query)
 	mQuality = query.value(2).toInt();
 	mFrameSize      = query.value(3).toInt();
 	mFramesPerVideo	  = query.value(4).toInt();
+	mDocumentSize	  = query.value(5).toInt();
 
 	setIsNew(false);
 	setIsChanged(false);
@@ -71,6 +73,7 @@ MediaSettings SettingsRecord::values() const
 	values.frameSize	  = mFrameSize;
 	values.framesPerVideo = mFramesPerVideo;
 	values.quality		  = mQuality;
+	values.documentSize	  = mDocumentSize;
 
 	return values;
 }
@@ -82,5 +85,6 @@ void SettingsRecord::setValues(const MediaSettings &values)
 	mFrameSize		= values.frameSize;
 	mFramesPerVideo = values.framesPerVideo;
 	mQuality		= values.quality;
+	mDocumentSize	= values.documentSize;
 	setIsChanged(true);
 }

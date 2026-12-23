@@ -32,7 +32,8 @@ static double effort(FileType::Generic type)
 {
 	switch(type) {
 		case FileType::GT_VIDEO:	return 12.0;
-		case FileType::GT_RAWIMAGE: return 2.0;
+		case FileType::GT_RAWIMAGE:
+		case FileType::GT_DOCUMENT: return 2.0;
 		case FileType::GT_IMAGE:	return 1.0;
 		default:					return 0.2;
 	}

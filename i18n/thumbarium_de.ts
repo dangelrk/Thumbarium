@@ -69,6 +69,10 @@
     <context>
         <name>DetailPanel</name>
         <message>
+            <source>%1 landscape</source>
+            <translation>%1 quer</translation>
+        </message>
+        <message>
             <source>Open original</source>
             <translation>Original öffnen</translation>
         </message>
@@ -95,6 +99,22 @@
         <message>
             <source>%1, %2 pictures/s</source>
             <translation>%1, %2 Bilder/s</translation>
+        </message>
+        <message>
+            <source>Pages:</source>
+            <translation>Seiten:</translation>
+        </message>
+        <message>
+            <source>Page size:</source>
+            <translation>Seitenformat:</translation>
+        </message>
+        <message>
+            <source>Title:</source>
+            <translation>Titel:</translation>
+        </message>
+        <message>
+            <source>Author:</source>
+            <translation>Autor:</translation>
         </message>
         <message>
             <source>Audio:</source>
@@ -276,6 +296,10 @@
             <translation>Nicht lesbare Dateien</translation>
         </message>
         <message>
+            <source>Documents</source>
+            <translation>Dokumente</translation>
+        </message>
+        <message>
             <source>Date:</source>
             <translation>Datum:</translation>
         </message>
@@ -397,6 +421,10 @@
         <message>
             <source>Volume name: %1</source>
             <translation>Name des Datenträgers: %1</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <translation>&lt;p&gt;Offline-Katalog für Fotos und Filme.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Hervorgegangen aus dem Collector des Projekts EMPIS (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
         </message>
         <message>
             <source>Open original</source>
@@ -526,10 +554,6 @@
             <translation>Über Thumbarium</translation>
         </message>
         <message>
-            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
-            <translation>&lt;p&gt;Offline-Katalog für Fotos und Filme.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Hervorgegangen aus dem Collector des Projekts EMPIS (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
-        </message>
-        <message>
             <source>About Qt</source>
             <translation>Über Qt</translation>
         </message>
@@ -559,6 +583,10 @@
         <message>
             <source>No picture could be decoded</source>
             <translation>Es konnte kein Bild gelesen werden</translation>
+        </message>
+        <message>
+            <source>The PDF is protected with a password</source>
+            <translation>Das PDF ist mit einem Passwort geschützt</translation>
         </message>
     </context>
     <context>
@@ -859,6 +887,10 @@
             <translation>Foto-Vorschauen:</translation>
         </message>
         <message>
+            <source>PDF previews (page 1):</source>
+            <translation>PDF-Vorschauen (Seite 1):</translation>
+        </message>
+        <message>
             <source>Film pictures:</source>
             <translation>Filmbilder:</translation>
         </message>
@@ -932,6 +964,10 @@
         <message>
             <source>Music:</source>
             <translation>Musik:</translation>
+        </message>
+        <message>
+            <source>Documents:</source>
+            <translation>Dokumente:</translation>
         </message>
         <message>
             <source>Other files:</source>

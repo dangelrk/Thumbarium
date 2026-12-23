@@ -237,7 +237,7 @@ void MainWin::createWidgets()
 	mType->setObjectName("type");
 	mType->setMaxVisibleItems(30);
 	mType->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Unreadable files")});
+	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Documents"), tr("Unreadable files")});
 	connect(mType, &QComboBox::currentIndexChanged, this, &MainWin::filterChanged);
 
 	mUseDate = new QCheckBox(tr("Date:"));
@@ -991,7 +991,7 @@ void MainWin::about()
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
 					 "<p>Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).</p>"
 					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
-					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL) and icons by Lucide (ISC).</p>").arg(qVersion()));
+					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) and icons by Lucide (ISC).</p>").arg(qVersion()));
 	box.addButton(QMessageBox::Close);
 	QPushButton *qt = box.addButton(tr("About Qt"), QMessageBox::HelpRole);
 	box.exec();

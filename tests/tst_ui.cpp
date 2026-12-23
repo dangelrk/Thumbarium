@@ -15,6 +15,7 @@
 
 #include <QComboBox>
 #include <QAbstractButton>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QScrollBar>
@@ -53,6 +54,7 @@ class TestUi : public QObject
 		void statisticsOfMedium();
 		void editMedium();
 		void fileTypeFilter();
+		void documents();
 		void sortOrder();
 		void settingsChoices();
 		void dialogs();
@@ -581,6 +583,45 @@ void TestUi::fileTypeFilter()
 	QCOMPARE(type->currentIndex(), 0);
 }
 
+void TestUi::documents()
+{
+	const QString file = mDir.filePath("documents.thumbarium");
+	QDir		  source(mDir.filePath("Papiere"));
+	QVERIFY(source.mkpath("."));
+	QVERIFY(TestFiles::write(source.filePath("Rechnung.pdf"), TestFiles::pdf(12, 595, 842)));
+	QVERIFY(TestFiles::write(source.filePath("Bild.jpg"), TestFiles::encoded(TestFiles::picture(400, 300), "JPG")));
+
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(file, true));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, source.path(), "Papiere", FolderRecord::FR_FOLDER), [&done] { done = true; }));
+	QTRY_VERIFY(done);
+	QTreeView *tree = win.findChild<QTreeView *>();
+	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
+	QCOMPARE(win.entries()->rowCount(), 2);
+
+	QComboBox *type = win.findChild<QComboBox *>("type");
+	QVERIFY(type->findData("PDF") > 0);
+	type->setCurrentIndex(EntryModel::Documents);
+	QCOMPARE(win.entries()->rowCount(), 1);
+	QCOMPARE(win.entries()->item(0).name, QString("Rechnung.pdf"));
+	QVERIFY(!win.entries()->index(0).data(Qt::DecorationRole).value<QPixmap>().isNull());
+	win.findChild<QListView *>("files")->setCurrentIndex(win.entries()->index(0));
+	QTest::qWait(100);
+	shot(&win, "19-document");
+	QString text;
+	const QList<QLabel *> labels = win.findChild<DetailPanel *>()->findChildren<QLabel *>();
+	for(const QLabel *label : labels) text += label->text();
+	for(const char *expected : {"12", "A4", "210 x 297 mm", "Ein Titel"}) QVERIFY2(text.contains(expected), expected);
+
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.open());
+	QCOMPARE(StatisticsWin::collect(&db).documents.files, 1);
+}
+
 void TestUi::sortOrder()
 {
 	MainWin win;
@@ -615,12 +656,13 @@ void TestUi::settingsChoices()
 	values.framesPerVideo = 13;
 	db.getSettings()->setValues(values);
 	SettingsWin window(db.getSettings());
-	QCOMPARE(window.findChildren<QComboBox *>().size(), 5);
+	QCOMPARE(window.findChildren<QComboBox *>().size(), 6);
 	window.accept();
 	QCOMPARE(db.getSettings()->values().quality, 77);
 	QCOMPARE(db.getSettings()->values().framesPerVideo, 13);
 	QCOMPARE(db.getSettings()->values().thumbSize, values.thumbSize);
 	QCOMPARE(db.getSettings()->values().previewSize, values.previewSize);
+	QCOMPARE(db.getSettings()->values().documentSize, 1280);
 	QCOMPARE(db.getSettings()->values().frameSize, values.frameSize);
 }
 

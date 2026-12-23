@@ -1,7 +1,7 @@
 # Thumbarium selbst bauen
 
 *How to build Thumbarium yourself: install the tools listed below, get the
-source, run two scripts that download and build the libraries, then CMake. The
+source, run three scripts that download and build the libraries, then CMake. The
 guide covers Windows and macOS; Linux will follow. The text is in German.*
 
 Wer Thumbarium nur benutzen möchte, braucht das alles nicht, dafür gibt es
@@ -27,7 +27,7 @@ Im Qt-Installer auswählen: unter Qt 6.12.0 „MinGW 15.1.0 64-bit“ und das
 Zusatzmodul „Qt Image Formats“, unter „Build Tools“ „MinGW 15.1.0 64-bit“, CMake
 und Ninja.
 
-Diese Bibliotheken muss niemand von Hand holen. Zwei Skripte laden sie einmalig
+Diese Bibliotheken muss niemand von Hand holen. Drei Skripte laden sie einmalig
 herunter, prüfen die Prüfsumme und bauen sie nach `deps/`. Danach braucht der
 Bau kein Internet mehr.
 
@@ -37,6 +37,7 @@ Bau kein Internet mehr.
 | dav1d | 1.5.5 | AV1, AVIF | [videolan.org](https://www.videolan.org/projects/dav1d.html) | `build-ffmpeg.sh` |
 | LibRaw | 0.22.3 | RAW-Fotos | [libraw.org](https://www.libraw.org/download) | `build-photolibs.sh` |
 | Exiv2 | 0.28.9 | Aufnahmedaten (EXIF) | [exiv2.org](https://exiv2.org/download.html) | `build-photolibs.sh` |
+| MuPDF | 1.28.7 | erste Seite von PDFs | [mupdf.com](https://mupdf.com/releases) | `build-mupdf.sh` |
 
 Zum Bauen holt `build-ffmpeg.sh` außerdem [Meson](https://mesonbuild.com) 1.13.1
 und unter Windows [NASM](https://www.nasm.us) 2.16.03. Die direkten Adressen der
@@ -60,6 +61,7 @@ In der Git-Bash. Die erste Zeile gilt für Qt in `C:\Qt`, sonst anpassen:
 export PATH=/c/Qt/Tools/mingw1510_64/bin:/c/Qt/6.12.0/mingw_64/bin:/c/Qt/Tools/CMake_64/bin:/c/Qt/Tools/Ninja:$PATH
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
+sh scripts/build-mupdf.sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
@@ -101,6 +103,7 @@ Tools“ CMake und Ninja. Die Zeilen gelten für Qt in `~/Qt`:
 export PATH=~/Qt/6.12.0/macos/bin:~/Qt/Tools/CMake/CMake.app/Contents/bin:~/Qt/Tools/Ninja:$PATH
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
+sh scripts/build-mupdf.sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/Qt/6.12.0/macos
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
@@ -130,6 +133,7 @@ sudo apt install build-essential python3 cmake ninja-build nasm curl xz-utils zl
   qt6-base-dev libqt6svg6-dev libqt6sql6-sqlite qt6-image-formats-plugins qt6-tools-dev qt6-l10n-tools
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
+sh scripts/build-mupdf.sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure

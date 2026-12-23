@@ -6,7 +6,7 @@
 #include "database.h"
 #include "mediareader.h"
 
-// Technical data of a photo or film, one row per entry
+// Technical data of a photo, film or document, one row per entry
 struct EntryDetail {
 	int		width	   = 0;
 	int		height	   = 0;
@@ -19,6 +19,11 @@ struct EntryDetail {
 	QString camera;
 	std::optional<double> latitude;
 	std::optional<double> longitude;
+	int		pages	   = 0;
+	int		pageWidth  = 0;		// mm
+	int		pageHeight = 0;
+	QString title;
+	QString author;
 
 	static const char *tableDefinition();
 

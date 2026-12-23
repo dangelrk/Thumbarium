@@ -67,6 +67,28 @@ namespace TestFiles
 		return chunk("RIFF", "AVI " + lists + chunk("LIST", movie) + chunk("idx1", index));
 	}
 
+	// PDF whose pages have a red upper half; "extra" goes into each page, "trailer" into the trailer
+	inline QByteArray pdf(int pages, int width, int height, const QByteArray &extra = QByteArray(), const QByteArray &trailer = QByteArray())
+	{
+		const QByteArray content = "1 0 0 rg 0 " + QByteArray::number(height / 2) + " " + QByteArray::number(width) + " " + QByteArray::number(height - height / 2) + " re f";
+		QByteArrayList	 objects = {"<< /Type /Catalog /Pages 2 0 R >>", QByteArray(), "<< /Title (Ein Titel) /Author (Erika M\\374ller) >>",
+									"<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream"};
+		QByteArray		 kids;
+		for(int i = 0; i < pages; i++) {
+			kids += QByteArray::number(objects.size() + 1) + " 0 R ";
+			objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + QByteArray::number(width) + " " + QByteArray::number(height) + "] /Contents 4 0 R " + extra + " >>";
+		}
+		objects[1] = "<< /Type /Pages /Count " + QByteArray::number(pages) + " /Kids [" + kids + "] >>";
+
+		QByteArray data = "%PDF-1.4\n", table = "0000000000 65535 f \n";
+		for(qsizetype i = 0; i < objects.size(); i++) {
+			table += QByteArray::number(data.size()).rightJustified(10, '0') + " 00000 n \n";
+			data += QByteArray::number(i + 1) + " 0 obj\n" + objects.at(i) + "\nendobj\n";
+		}
+		const QByteArray count = QByteArray::number(objects.size() + 1), start = QByteArray::number(data.size());
+		return data + "xref\n0 " + count + "\n" + table + "trailer\n<< /Size " + count + " /Root 1 0 R /Info 3 0 R " + trailer + " >>\nstartxref\n" + start + "\n%%EOF\n";
+	}
+
 	// TIFF structure as used by EXIF and DNG, little endian
 	struct Tag {
 		quint16	   id;

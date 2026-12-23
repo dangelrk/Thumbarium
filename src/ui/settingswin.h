@@ -23,6 +23,7 @@ class SettingsWin : public QDialog
 		SettingsRecord *mSettings;
 		QComboBox	   *mThumbSize;
 		QComboBox	   *mPreviewSize;
+		QComboBox	   *mDocumentSize;
 		QComboBox	   *mFrameSize;
 		QComboBox	   *mFrames;
 		QComboBox	   *mQuality;

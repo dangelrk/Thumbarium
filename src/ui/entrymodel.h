@@ -45,6 +45,7 @@ class EntryModel : public QAbstractListModel
 			Photos,
 			Films,
 			Music,
+			Documents,
 			Unreadable
 		};
 		struct Filter {

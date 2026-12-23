@@ -3,6 +3,7 @@
 
 #include "mediareader.h"
 
+#include "documentreader.h"
 #include "photometadata.h"
 #include "rawreader.h"
 #include "videoreader.h"
@@ -90,8 +91,8 @@ MediaPreview MediaReader::makePreview(const QImage &image, MediaPreview::Kind ki
 	return preview;
 }
 
-// Stores both sizes of a photo
-static void addPreviews(QImage image, MediaResult &result, const MediaSettings &settings)
+// Stores both sizes of a photo or page
+static void addPreviews(QImage image, MediaResult &result, const MediaSettings &settings, int largeSize)
 {
 	if(image.isNull()) return;
 
@@ -99,7 +100,7 @@ static void addPreviews(QImage image, MediaResult &result, const MediaSettings &
 		image.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
 	}
 
-	const MediaPreview large = MediaReader::makePreview(image, MediaPreview::Large, settings.previewSize, settings.quality);
+	const MediaPreview large = MediaReader::makePreview(image, MediaPreview::Large, largeSize, settings.quality);
 	result.previews << MediaReader::makePreview(image, MediaPreview::Thumb, settings.thumbSize, settings.quality) << large;
 	result.error.clear();
 	result.ok = !large.jpeg.isEmpty();
@@ -137,7 +138,7 @@ static void readImage(QIODevice *device, MediaResult &result, const MediaSetting
 		result.height = image.height();
 	}
 
-	addPreviews(image, result, settings);
+	addPreviews(image, result, settings, settings.previewSize);
 }
 
 MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop)
@@ -199,9 +200,13 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 			if(data.isEmpty()) {
 				result.error = QCoreApplication::translate("MediaReader", "The file is too large");
 			} else {
-				addPreviews(RawReader::read(data, result, settings, stop), result, settings);
+				addPreviews(RawReader::read(data, result, settings, stop), result, settings, settings.previewSize);
 				PhotoMetadata::read(data, result);
 			}
+			break;
+		case FileType::GT_DOCUMENT:
+			if(data.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The file is too large");
+			else			   addPreviews(DocumentReader::read(data, result, settings, stop), result, settings, settings.documentSize);
 			break;
 		case FileType::GT_AUDIO:
 		case FileType::GT_UNKNOWN:

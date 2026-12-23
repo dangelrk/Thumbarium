@@ -69,6 +69,10 @@
     <context>
         <name>DetailPanel</name>
         <message>
+            <source>%1 landscape</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>Open original</source>
             <translation type="unfinished" />
         </message>
@@ -94,6 +98,22 @@
         </message>
         <message>
             <source>%1, %2 pictures/s</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Pages:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Page size:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Title:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Author:</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -276,6 +296,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>Documents</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>Date:</source>
             <translation type="unfinished" />
         </message>
@@ -396,6 +420,10 @@
         </message>
         <message>
             <source>Volume name: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -526,10 +554,6 @@
             <translation type="unfinished" />
         </message>
         <message>
-            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
-            <translation type="unfinished" />
-        </message>
-        <message>
             <source>About Qt</source>
             <translation type="unfinished" />
         </message>
@@ -558,6 +582,10 @@
         </message>
         <message>
             <source>No picture could be decoded</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The PDF is protected with a password</source>
             <translation type="unfinished" />
         </message>
     </context>
@@ -859,6 +887,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>PDF previews (page 1):</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>Film pictures:</source>
             <translation type="unfinished" />
         </message>
@@ -931,6 +963,10 @@
         </message>
         <message>
             <source>Music:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Documents:</source>
             <translation type="unfinished" />
         </message>
         <message>

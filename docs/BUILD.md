@@ -77,8 +77,8 @@ sh install/windows/make_setup.sh
 Danach liegen in `build/release/` der Installer `Thumbarium-Setup-<version>.exe`
 und `Thumbarium-<version>-portable.zip`. Das ZIP braucht keine Installation und
 behält auch die Einstellungen im eigenen Ordner (`portable.ini`). Die Version
-steht in `CMakeLists.txt`. Beide Pakete sind nicht signiert, Windows warnt
-deshalb beim ersten Start.
+steht in `CMakeLists.txt`, den Zeitpunkt des Kompilierens zeigt der Über-Dialog.
+Beide Pakete sind nicht signiert, Windows warnt deshalb beim ersten Start.
 
 Für macOS und Linux gibt es noch keine Pakete.
 

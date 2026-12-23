@@ -12,12 +12,15 @@
 #include <QLocale>
 #include <QTranslator>
 
+extern const char BuildTime[];		// made by scripts/buildtime.cmake
+
 int main(int argc, char *argv[])
 {
 	QApplication app(argc, argv);
 
 	QApplication::setApplicationName("Thumbarium");
 	QApplication::setApplicationVersion(THUMBARIUM_VERSION);
+	app.setProperty("buildTime", QString::fromLatin1(BuildTime));		// for the About dialog
 
 	// large scans are fine, but a damaged header must not claim all memory
 	QImageReader::setAllocationLimit(4096);

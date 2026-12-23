@@ -136,6 +136,10 @@
     <context>
         <name>MainWin</name>
         <message>
+            <source>Compiled on %1</source>
+            <translation>Kompiliert am %1</translation>
+        </message>
+        <message>
             <source>&amp;New catalog ...</source>
             <translation>&amp;Neuer Katalog ...</translation>
         </message>

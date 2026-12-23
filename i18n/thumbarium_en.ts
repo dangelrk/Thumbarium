@@ -136,6 +136,10 @@
     <context>
         <name>MainWin</name>
         <message>
+            <source>Compiled on %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>&amp;New catalog ...</source>
             <translation type="unfinished" />
         </message>

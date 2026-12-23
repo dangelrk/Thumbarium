@@ -63,6 +63,13 @@ target_compile_options(thumbarium_lib PRIVATE -Wall -Wextra)
 
 add_executable(thumbarium WIN32 MACOSX_BUNDLE src/ui/main.cpp icons/icons.qrc)
 target_link_libraries(thumbarium PRIVATE thumbarium_lib)
+# time of compiling for the About dialog, renewed whenever the program changes
+add_custom_command(OUTPUT buildtime.cpp
+    COMMAND ${CMAKE_COMMAND} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/buildtime.cpp -P ${CMAKE_CURRENT_SOURCE_DIR}/scripts/buildtime.cmake
+    DEPENDS thumbarium_lib $<TARGET_FILE:thumbarium_lib> CMakeLists.txt src/ui/main.cpp icons/icons.qrc
+        i18n/thumbarium_de.ts i18n/thumbarium_en.ts scripts/buildtime.cmake
+    VERBATIM)
+target_sources(thumbarium PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/buildtime.cpp)
 if(WIN32)
     # icon and version of the .exe
     configure_file(install/windows/thumbarium.rc.in ${CMAKE_CURRENT_BINARY_DIR}/thumbarium.rc @ONLY)

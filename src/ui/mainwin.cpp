@@ -17,6 +17,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDateEdit>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
@@ -827,12 +828,14 @@ void MainWin::editSettings()
 
 void MainWin::about()
 {
-	QMessageBox box(this);
+	QMessageBox		box(this);
+	const QDateTime built = QDateTime::fromString(qApp->property("buildTime").toString(), Qt::ISODate).toLocalTime();
 
 	box.setWindowTitle(tr("About Thumbarium"));
-	box.setIconPixmap(Icons::pixmap("gallery-thumbnails", 64, palette().color(QPalette::WindowText), devicePixelRatioF()));
+	box.setIconPixmap(Icons::pixmap("thumbarium", 64, palette().color(QPalette::WindowText), devicePixelRatioF()));
 	box.setTextFormat(Qt::RichText);
 	box.setText(QString("<h3>Thumbarium %1</h3>").arg(THUMBARIUM_VERSION)
+				+ (built.isValid() ? "<p>" + tr("Compiled on %1").arg(QLocale().toString(built, QLocale::ShortFormat)) + "</p>" : QString())
 				+ tr("<p>Offline catalogue for photos and films.</p>"
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
 					 "<p>Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).</p>"

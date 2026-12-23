@@ -16,6 +16,8 @@
 #include <QScrollBar>
 #include <QSlider>
 #include <QMessageBox>
+#include <QTimeZone>
+#include <QTimer>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTranslator>
@@ -34,6 +36,7 @@ class TestUi : public QObject
 		void manyFiles();
 		void cancelAndClose();
 		void dialogs();
+		void aboutBox();
 		void closeQuestionOutlivesJob();
 		void quitWhileRunning();
 		void refreshQuestion();
@@ -266,6 +269,24 @@ void TestUi::cancelAndClose()
 	QSqlQuery query = db.newQuery();
 	QVERIFY(query.exec("PRAGMA integrity_check") && query.next());
 	QCOMPARE(query.value(0).toString(), QString("ok"));
+}
+
+void TestUi::aboutBox()
+{
+	MainWin win;
+	show(win);
+	qApp->setProperty("buildTime", "2026-12-23T10:20:30Z");
+	QString text;
+	QTimer::singleShot(300, &win, [&] {
+		QMessageBox *box = win.findChild<QMessageBox *>();
+		if(box == nullptr) return;
+		text = box->text();
+		shot(box, "9-about");
+		box->close();
+	});
+	QVERIFY(QMetaObject::invokeMethod(&win, "about"));
+	QVERIFY(text.contains(THUMBARIUM_VERSION));
+	QVERIFY(text.contains(QLocale().toString(QDateTime(QDate(2026, 12, 23), QTime(10, 20, 30), QTimeZone::UTC).toLocalTime(), QLocale::ShortFormat)));
 }
 
 void TestUi::dialogs()

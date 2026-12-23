@@ -112,5 +112,5 @@ class MainWin : public QMainWindow
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(const EntryModel::Item &item, bool folderOnly);
-		ScanJob::Decision confirmRefresh(const ScanJob::Summary &summary);
+		ScanJob::Decision confirmRefresh(const QString &name, const ScanJob::Summary &summary);
 };

@@ -162,10 +162,8 @@ Job::Result ScanJob::work()
 		mType = folder.getType();
 
 		// never compare with the wrong CD, everything would look missing
-		MediumRecord medium;
-		if(!mAnyVolume && medium.load(&db, mMedium) && !medium.isSameVolume(MediumRecord::fromPath(mPath))) {
-			return fail(tr("This is not the medium \"%1\".").arg(mName));
-		}
+		mHasRecord = mRecord.load(&db, mMedium);
+		if(!mAnyVolume && mHasRecord && (mRecord.match(MediumRecord::fromPath(mPath)) == MediumRecord::Different)) return fail(wrongText());
 	}
 
 	mVolume	 = MediumRecord::fromPath(mPath);
@@ -234,7 +232,17 @@ Job::Result ScanJob::listFolders()
 
 bool ScanJob::isMediumThere() const
 {
-	return QDir(mPath).exists() && mVolume.isSameVolume(MediumRecord::fromPath(mPath));
+	if(!QDir(mPath).exists()) return false;
+
+	// a CD may have no serial number, then all the rest must be equal
+	const MediumRecord now = MediumRecord::fromPath(mPath);
+	const auto		   match = mVolume.match(now);
+	return (match == MediumRecord::Same) || ((match == MediumRecord::Unsure) && (mVolume.label == now.label) && (mVolume.size == now.size));
+}
+
+QString ScanJob::wrongText() const
+{
+	return tr("This is not the medium \"%1\".").arg(mName);
 }
 
 QString ScanJob::lostText() const
@@ -341,6 +349,8 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 			} else {
 				Known &entry = partner.files[filesOf.at(i).at(k)];
 				entry.seen = true;
+				// CdCat only tells rounded sizes
+				if(!mHasRecord || (entry.size == folder.files.at(k).size)) mSummary.recognized++;
 				if(!same(entry, folder.files.at(k))) mSummary.changed++;
 			}
 		}
@@ -351,11 +361,17 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 		if((folder.parent >= 0) && known.at(folder.parent).unreadable) folder.unreadable = true;
 		if(folder.unreadable) continue;
 		if(!folder.seen) missingFolders << folder.id;
+		mSummary.known += static_cast<int>(folder.files.size());
 		for(const Known &entry : std::as_const(folder.files)) {
 			if(!entry.seen) missingFiles << entry.id;
 		}
 	}
 	mSummary.missing = static_cast<int>(missingFiles.size());
+
+	// A folder chosen by hand may be a wrong one on the right disk
+	const bool certain = mIsNew || (mHasRecord && !mAnyVolume && (mRecord.match(mVolume) == MediumRecord::Same));
+	mSummary.doubtful = !certain && (mSummary.recognized * 2LL < mSummary.known);
+	if(mSummary.doubtful && !mConfirm) return fail(wrongText());
 
 	Decision decision = KeepMissing;
 	if(!mIsNew && mConfirm) decision = mConfirm(mSummary);
@@ -382,7 +398,8 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 		folderOf[0] = 0;
 	}
 
-	MediumRecord medium = MediumRecord::fromPath(mPath);
+	MediumRecord medium = mVolume;
+	if(mHasRecord && !mSummary.doubtful && (mRecord.match(mVolume) != MediumRecord::Different)) medium.addSerials(mRecord);
 	medium.folder  = mMedium;
 	medium.scanned = QDateTime::currentSecsSinceEpoch();
 	if(!medium.save(&db)) return broken();

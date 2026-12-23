@@ -7,10 +7,28 @@
 
 // Where a medium (a top level folder of the catalog) was read from
 struct MediumRecord {
+	// Every system tells another serial number for the same volume, but the
+	// catalog is used on all of them: it keeps one for each
+	enum System {
+		Windows,
+		MacOS,
+		Linux,
+		SystemCount
+	};
+	enum Match {
+		Different,
+		Unsure,			// name and size fit, only the content can tell
+		Same
+	};
+	struct Place {
+		QString path;
+		Match	match = Different;
+	};
+
 	DataBase::Id folder = 0;
 	QString		 path;			// last known place, only a hint
 	QString		 label;			// volume name
-	QString		 serial;		// volume serial number or UUID
+	QString		 serials[SystemCount];		// volume serial number or UUID
 	QString		 fileSystem;
 	qint64		 size = 0;		// of the whole volume
 	QString		 subPath;		// scanned folder, relative to the volume
@@ -26,8 +44,14 @@ struct MediumRecord {
 	bool isOptical() const;
 
 	// is "other" (from fromPath()) the volume this medium was read from?
-	bool isSameVolume(const MediumRecord &other) const;
+	Match match(const MediumRecord &other) const;
 
-	// where the medium is now, empty if it is not connected
-	QString locate() const;
+	// takes over what only other systems know about the same volume
+	void addSerials(const MediumRecord &other);
+
+	// Where the medium may be now, empty if it is not connected. One certain
+	// place, or else all that could be it.
+	QList<Place> locate() const;
+
+	static System thisSystem();
 };

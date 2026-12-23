@@ -28,6 +28,11 @@ class ScanJob final : public Job
 			int missing	   = 0;
 			int unfinished = 0;			// left over from a cancelled run
 			QStringList unreadable;		// folders that could not be listed
+			// The volume is not certain, and less than half of the files in the
+			// catalog are on it: probably another medium
+			bool doubtful	= false;
+			int	 known		= 0;
+			int	 recognized = 0;
 		};
 		enum Decision {
 			Cancel,
@@ -43,7 +48,8 @@ class ScanJob final : public Job
 		ScanJob(const QString &catalog, const QString &path, DataBase::Id medium, const ConfirmFunction &confirm, QObject *parent = nullptr);
 		~ScanJob() override;
 
-		// accept another volume than last time, e.g. after copying to a new disk
+		// Accept another volume than last time, e.g. after copying to a new disk.
+		// Its content is compared, see Summary::doubtful.
 		void setAnyVolume(bool any) { mAnyVolume = any; }
 
 		// read damaged files again, too, e.g. after cleaning a CD
@@ -91,6 +97,8 @@ class ScanJob final : public Job
 		Summary			   mSummary;
 		JobProgress		   mState;
 		QList<DiskFolder>  mDisk;
+		MediumRecord	   mRecord;			// what the catalog knows of it
+		bool			   mHasRecord = false;
 		MediumRecord	   mVolume;			// where the files are being read from
 		MediaSettings	   mSettings;
 		bool			   mOptical = false;
@@ -100,6 +108,7 @@ class ScanJob final : public Job
 		Result readFiles(DataBase &db);
 
 		bool	isMediumThere() const;
+		QString wrongText() const;
 		QString lostText() const;
 		bool   collectTasks(DataBase &db, QList<Task> &tasks, QList<Task> &suspects);
 		bool   setStatus(DataBase &db, const QList<Task> &tasks, int status);

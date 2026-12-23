@@ -423,6 +423,30 @@
             <translation>Name des Datenträgers: %1</translation>
         </message>
         <message>
+            <source>This is probably not the medium "%1".</source>
+            <translation>Das ist wahrscheinlich nicht das Medium „%1“.</translation>
+        </message>
+        <message>
+            <source>Of its %1 files in the catalog only %2 are here. Nothing has been changed yet.</source>
+            <translation>Von seinen %1 Dateien im Katalog sind hier nur %2. Es wurde noch nichts geändert.</translation>
+        </message>
+        <message>
+            <source>Refresh all the same</source>
+            <translation>Trotzdem auffrischen</translation>
+        </message>
+        <message>
+            <source>Several connected drives could be the medium "%1".</source>
+            <translation>Mehrere angeschlossene Laufwerke könnten das Medium „%1“ sein.</translation>
+        </message>
+        <message>
+            <source>Please choose its folder, or disconnect the others and try again.</source>
+            <translation>Bitte wähle seinen Ordner, oder trenne die anderen und versuche es noch einmal.</translation>
+        </message>
+        <message>
+            <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
+            <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen oder erkennt dieser Rechner das Medium nicht, wähle seinen Ordner.</translation>
+        </message>
+        <message>
             <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation>&lt;p&gt;Offline-Katalog für Fotos und Filme.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Hervorgegangen aus dem Collector des Projekts EMPIS (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
         </message>
@@ -504,10 +528,6 @@
         <message>
             <source>The medium "%1" is not connected.</source>
             <translation>Das Medium „%1“ ist nicht angeschlossen.</translation>
-        </message>
-        <message>
-            <source>Please connect it and try again. If the files have moved to another place, choose the new folder.</source>
-            <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen, wähle den neuen Ordner.</translation>
         </message>
         <message>
             <source>Try again</source>

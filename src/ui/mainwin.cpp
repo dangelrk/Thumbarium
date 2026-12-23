@@ -700,28 +700,30 @@ QString MainWin::originalPath(const EntryModel::Item &item, bool folderOnly)
 	}
 
 	MediumRecord medium;
-	QString		 root;
 	if(!medium.load(mDB, id)) {
 		// e.g. imported from CdCat
 		QMessageBox::information(this, tr("Open original"), tr("The catalog does not know yet where \"%1\" is. Please use \"Refresh medium\" once and choose its folder.").arg(plain(folder.getName())));
 		return QString();
 	}
 	QApplication::setOverrideCursor(Qt::WaitCursor);
-	root = medium.locate();
+	const QList<MediumRecord::Place> places = medium.locate();
 	QApplication::restoreOverrideCursor();
-	if(root.isEmpty()) {
+	if(places.isEmpty()) {
 		QString text = tr("Please connect the medium \"%1\".").arg(plain(folder.getName()));
 		if(!medium.label.isEmpty()) text += "\n\n" + tr("Volume name: %1").arg(plain(medium.label));
 		QMessageBox::information(this, tr("Open original"), text);
 		return QString();
 	}
 
-	const QString full = path.isEmpty() ? root : QDir(root).filePath(path.join('/'));
-	if(!QFileInfo::exists(full)) {
-		QMessageBox::information(this, tr("Open original"), tr("%1 no longer exists. \"Refresh medium\" brings the catalog up to date.").arg(plain(QDir::toNativeSeparators(full))));
-		return QString();
+	QString full;
+	for(const MediumRecord::Place &place : places) {
+		full = path.isEmpty() ? place.path : QDir(place.path).filePath(path.join('/'));
+		const QFileInfo info(full);
+		// another volume may have a file of this name, too
+		if(info.exists() && ((place.match == MediumRecord::Same) || folderOnly || (info.size() == item.size))) return full;
 	}
-	return full;
+	QMessageBox::information(this, tr("Open original"), tr("%1 no longer exists. \"Refresh medium\" brings the catalog up to date.").arg(plain(QDir::toNativeSeparators(full))));
+	return QString();
 }
 
 void MainWin::openOriginal()
@@ -839,9 +841,19 @@ void MainWin::addMedium()
 }
 
 // Runs in the main thread while the job waits for the answer
-ScanJob::Decision MainWin::confirmRefresh(const ScanJob::Summary &summary)
+ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Summary &summary)
 {
 	if(mCloseAfterJob) return ScanJob::Cancel;
+
+	if(summary.doubtful) {
+		const QLocale locale;
+		QMessageBox	  box(QMessageBox::Warning, tr("Refresh medium"), tr("This is probably not the medium \"%1\".").arg(plain(name)), QMessageBox::Cancel, this);
+		box.setInformativeText(tr("Of its %1 files in the catalog only %2 are here. Nothing has been changed yet.").arg(locale.toString(summary.known), locale.toString(summary.recognized)));
+		QPushButton *proceed = box.addButton(tr("Refresh all the same"), QMessageBox::DestructiveRole);
+		box.setDefaultButton(QMessageBox::Cancel);
+		box.exec();
+		if((box.clickedButton() != proceed) || mCloseAfterJob) return ScanJob::Cancel;
+	}
 
 	QStringList lines = {tr("New files: %1").arg(summary.added), tr("Changed files: %1").arg(summary.changed), tr("Missing files: %1").arg(summary.missing)};
 	if(summary.unfinished > 0) lines << tr("Not read yet: %1").arg(summary.unfinished);
@@ -879,18 +891,22 @@ void MainWin::refresh(bool retryFailed)
 	MediumRecord	   record;
 	QString			   path;
 	bool			   anyVolume = false;
+	bool			   several	 = false;
 
 	if(medium == FolderRecord::TopLevel) return;
 
 	if(record.load(mDB, medium)) {
 		QApplication::setOverrideCursor(Qt::WaitCursor);
-		path = record.locate();
+		const QList<MediumRecord::Place> places = record.locate();
 		QApplication::restoreOverrideCursor();
+		several = (places.size() > 1);
+		if(places.size() == 1) path = places.constFirst().path;
 	}
 
 	if(path.isEmpty()) {
-		QMessageBox box(QMessageBox::Question, tr("Refresh medium"), tr("The medium \"%1\" is not connected.").arg(plain(name)), QMessageBox::Cancel, this);
-		box.setInformativeText(tr("Please connect it and try again. If the files have moved to another place, choose the new folder."));
+		QMessageBox box(QMessageBox::Question, tr("Refresh medium"), (several ? tr("Several connected drives could be the medium \"%1\".") : tr("The medium \"%1\" is not connected.")).arg(plain(name)), QMessageBox::Cancel, this);
+		box.setInformativeText(several ? tr("Please choose its folder, or disconnect the others and try again.")
+									   : tr("Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder."));
 		QPushButton *retry	= box.addButton(tr("Try again"), QMessageBox::AcceptRole);
 		QPushButton *choose = box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole);
 		box.exec();
@@ -906,15 +922,15 @@ void MainWin::refresh(bool retryFailed)
 	}
 
 	const auto cancelled = std::make_shared<const Job *>(nullptr);		// the job below
-	const ScanJob::ConfirmFunction confirm = [this, cancelled](const ScanJob::Summary &summary) {
+	const ScanJob::ConfirmFunction confirm = [this, cancelled, name](const ScanJob::Summary &summary) {
 		// Not a blocking connection: if the window goes away, nobody answers
 		struct Answer {
 			QSemaphore		  ready;
 			ScanJob::Decision decision = ScanJob::Cancel;
 		};
 		const auto answer = std::make_shared<Answer>();
-		QMetaObject::invokeMethod(this, [this, summary, answer] {
-			answer->decision = confirmRefresh(summary);
+		QMetaObject::invokeMethod(this, [this, summary, answer, name] {
+			answer->decision = confirmRefresh(name, summary);
 			answer->ready.release();
 		}, Qt::QueuedConnection);
 		while(!answer->ready.tryAcquire(1, 100)) {

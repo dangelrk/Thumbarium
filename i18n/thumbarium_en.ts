@@ -423,6 +423,30 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>This is probably not the medium "%1".</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Of its %1 files in the catalog only %2 are here. Nothing has been changed yet.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Refresh all the same</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Several connected drives could be the medium "%1".</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Please choose its folder, or disconnect the others and try again.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished" />
         </message>
@@ -503,10 +527,6 @@
         </message>
         <message>
             <source>The medium "%1" is not connected.</source>
-            <translation type="unfinished" />
-        </message>
-        <message>
-            <source>Please connect it and try again. If the files have moved to another place, choose the new folder.</source>
             <translation type="unfinished" />
         </message>
         <message>

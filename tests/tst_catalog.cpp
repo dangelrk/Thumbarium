@@ -41,6 +41,8 @@ class TestCatalog : public QObject
 		void refreshCancelled();
 		void refreshUnreachable();
 		void refreshWrongMedium();
+		void doubtfulMedium();
+		void otherSystem();
 		void mediumLost();
 		void lockedFileIsReadLater();
 		void cancelledFilm();
@@ -385,7 +387,7 @@ void TestCatalog::refreshUnreachable()
 
 	MediumRecord record;
 	QVERIFY(record.load(mDB, medium));
-	QCOMPARE(record.locate(), QString());
+	QVERIFY(record.locate().isEmpty());
 }
 
 void TestCatalog::refreshWrongMedium()
@@ -395,10 +397,12 @@ void TestCatalog::refreshWrongMedium()
 
 	MediumRecord record;
 	QVERIFY(record.load(mDB, medium));
-	QCOMPARE(record.locate(), QDir(mSource.canonicalPath()).path());
+	QCOMPARE(record.locate().size(), 1);
+	QCOMPARE(record.locate().constFirst().match, MediumRecord::Same);
+	QCOMPARE(record.locate().constFirst().path, QDir(mSource.canonicalPath()).path());
 
 	// the same path, but another disc in the drive
-	count("UPDATE Medium SET serial = replace(replace(serial, '0', 'X'), substr(serial, 1, 1), 'Y'), label = 'other', size = 1");
+	count("UPDATE Medium SET serialwindows = 'X', serialmacos = 'X', seriallinux = 'X', label = 'other', size = 1");
 	QVERIFY(QFile::remove(mSource.filePath("a.jpg")));
 	const ScanJob::ConfirmFunction removeAll = [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; };
 	ScanJob refused(mFile, mSource.path(), medium, removeAll);
@@ -409,6 +413,79 @@ void TestCatalog::refreshWrongMedium()
 	allowed.setAnyVolume(true);
 	QCOMPARE(run(allowed), Job::Succeeded);
 	QCOMPARE(count("SELECT count(*) FROM Entry"), 0);
+}
+
+// Same name and size, but no serial number to compare: the content decides
+void TestCatalog::doubtfulMedium()
+{
+	for(int i = 0; i < 10; i++) addPhoto(QString("IMG_%1.jpg").arg(i), i);
+	const DataBase::Id medium = scanSource();
+	const auto		   forget = [&] { count("UPDATE Medium SET serialwindows = '', serialmacos = '', seriallinux = ''"); };
+	const auto		   names  = [&] { return count("SELECT count(*) FROM Entry"); };
+	ScanJob::Summary   summary;
+
+	// the right one: nothing to ask, and the number is known from now on
+	forget();
+	MediumRecord record;
+	QVERIFY(record.load(mDB, medium));
+	QCOMPARE(record.match(MediumRecord::fromPath(mSource.path())), MediumRecord::Unsure);
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QVERIFY(!summary.doubtful);
+	QCOMPARE(summary.recognized, 10);
+	QVERIFY(record.load(mDB, medium));
+	QCOMPARE(record.match(MediumRecord::fromPath(mSource.path())), MediumRecord::Same);
+
+	// another stick from the same camera: same names, other pictures
+	for(int i = 0; i < 10; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("IMG_%1.jpg").arg(i)), TestFiles::encoded(TestFiles::picture(700 + i, 500, i), "JPG")));
+	addPhoto("more.jpg");
+	forget();
+	QCOMPARE(refreshAll(medium, ScanJob::Cancel, &summary), Job::Cancelled);
+	QVERIFY(summary.doubtful);
+	QCOMPARE(summary.known, 10);
+	QCOMPARE(summary.recognized, 0);
+	QCOMPARE(names(), 10);
+	// nobody there to ask
+	ScanJob silent(mFile, mSource.path(), medium, nullptr);
+	QCOMPARE(run(silent), Job::Failed);
+	QCOMPARE(names(), 10);
+
+	// chosen by hand: compared as well, even on the right volume
+	QVERIFY(QDir(mDir->path()).mkpath("wrong"));
+	ScanJob wrong(mFile, mDir->filePath("wrong"), medium, [](const ScanJob::Summary &found) { return found.doubtful ? ScanJob::Cancel : ScanJob::RemoveMissing; });
+	wrong.setAnyVolume(true);
+	QCOMPARE(run(wrong), Job::Cancelled);
+	QCOMPARE(names(), 10);
+}
+
+// The catalog travels between computers and learns the number each one tells
+void TestCatalog::otherSystem()
+{
+	addPhoto("a.jpg");
+	const DataBase::Id medium = scanSource();
+	const int		   other  = (MediumRecord::thisSystem() == MediumRecord::Windows) ? MediumRecord::MacOS : MediumRecord::Windows;
+
+	MediumRecord record;
+	QVERIFY(record.load(mDB, medium));
+	const QString own = record.serials[MediumRecord::thisSystem()];
+	if(own.isEmpty()) QSKIP("this volume has no serial number");
+	record.serials[MediumRecord::thisSystem()].clear();
+	record.serials[other] = "FROM-THERE";
+	QVERIFY(record.save(mDB));
+
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QVERIFY(record.load(mDB, medium));
+	QCOMPARE(record.serials[MediumRecord::thisSystem()], own);
+	QCOMPARE(record.serials[other], QString("FROM-THERE"));
+
+	// moved to a new disk: the old numbers are worth nothing
+	record.serials[MediumRecord::thisSystem()] = "OLD";
+	QVERIFY(record.save(mDB));
+	ScanJob moved(mFile, mSource.path(), medium, nullptr);
+	moved.setAnyVolume(true);
+	QCOMPARE(run(moved), Job::Succeeded);
+	QVERIFY(record.load(mDB, medium));
+	QCOMPARE(record.serials[MediumRecord::thisSystem()], own);
+	QVERIFY(record.serials[other].isEmpty());
 }
 
 void TestCatalog::mediumLost()
@@ -625,18 +702,24 @@ void TestCatalog::deleteRunningJob()
 
 void TestCatalog::serials()
 {
-	const auto same = [](const char *first, const char *second) {
-		MediumRecord a, b;
-		a.serial = first;
-		b.serial = second;
-		b.size	 = a.size + 1;		// only the serial may decide
-		return a.isSameVolume(b) && b.isSameVolume(a);
+	typedef MediumRecord M;
+	const auto match = [](M::System first, const char *a, M::System second, const char *b, const char *label = "") {
+		M one, two;
+		one.serials[first]	= a;
+		two.serials[second] = b;
+		two.label			= label;
+		return (one.match(two) == two.match(one)) ? one.match(two) : static_cast<M::Match>(-1);
 	};
-	QVERIFY(same("1234ABCD", "1234-ABCD"));
-	QVERIFY(same("1234ABCD", "998877661234abcd"));
-	QVERIFY(same("0fc63daf-8483-4772-8e79-3d69d8477de4", "0FC63DAF-8483-4772-8E79-3D69D8477DE4"));
-	QVERIFY(!same("1234ABCD", "1234ABCE"));
-	QVERIFY(!same("1234ABCD", "998877661234ABCE"));
+	QCOMPARE(match(M::Windows, "1234ABCD", M::Linux, "1234-ABCD", "x"), M::Same);
+	QCOMPARE(match(M::Windows, "1234ABCD", M::Linux, "998877661234abcd", "x"), M::Same);
+	QCOMPARE(match(M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4", M::MacOS, "0FC63DAF-8483-4772-8E79-3D69D8477DE4", "x"), M::Same);
+	QCOMPARE(match(M::Windows, "1234ABCD", M::Linux, "1234-ABCE"), M::Different);
+	QCOMPARE(match(M::Windows, "1234ABCD", M::Linux, "998877661234ABCE"), M::Different);
+	QCOMPARE(match(M::Windows, "1234ABCD", M::Windows, "1234ABCE"), M::Different);
+	// different systems, nothing to compare but name and size
+	QCOMPARE(match(M::Windows, "1234ABCD", M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4"), M::Unsure);
+	QCOMPARE(match(M::Windows, "1234ABCD", M::MacOS, "0fc63daf-8483-4772-8e79-3d69d8477de4", "x"), M::Different);
+	QCOMPARE(match(M::Linux, "", M::Linux, ""), M::Unsure);
 }
 
 void TestCatalog::remove()

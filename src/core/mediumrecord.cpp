@@ -8,6 +8,8 @@
 #include <QStorageInfo>
 #include <QVariant>
 
+#include <utility>
+
 #if defined(Q_OS_WIN)
 #include <qt_windows.h>
 #elif defined(Q_OS_MACOS)
@@ -59,7 +61,7 @@ static QString volumeSerial(const QStorageInfo &volume)
 
 const char *MediumRecord::tableDefinition()
 {
-	return "CREATE TABLE Medium (folder INTEGER PRIMARY KEY REFERENCES Folder (id) ON DELETE CASCADE, path TEXT, label TEXT, serial TEXT, "
+	return "CREATE TABLE Medium (folder INTEGER PRIMARY KEY REFERENCES Folder (id) ON DELETE CASCADE, path TEXT, label TEXT, serialwindows TEXT, serialmacos TEXT, seriallinux TEXT, "
 		   "filesystem TEXT, size INTEGER, subpath TEXT, scanned INTEGER)";
 }
 
@@ -67,18 +69,18 @@ bool MediumRecord::load(DataBase *db, DataBase::Id folderId)
 {
 	QSqlQuery query = db->newQuery();
 
-	query.prepare("SELECT folder, path, label, serial, filesystem, size, subpath, scanned FROM Medium WHERE folder = ?");
+	query.prepare("SELECT folder, path, label, filesystem, size, subpath, scanned, serialwindows, serialmacos, seriallinux FROM Medium WHERE folder = ?");
 	query.addBindValue(folderId);
 	if(!query.exec() || !query.next()) return false;
 
 	folder	   = query.value(0).toLongLong();
 	path	   = query.value(1).toString();
 	label	   = query.value(2).toString();
-	serial	   = query.value(3).toString();
-	fileSystem = query.value(4).toString();
-	size	   = query.value(5).toLongLong();
-	subPath	   = query.value(6).toString();
-	scanned	   = query.value(7).toLongLong();
+	fileSystem = query.value(3).toString();
+	size	   = query.value(4).toLongLong();
+	subPath	   = query.value(5).toString();
+	scanned	   = query.value(6).toLongLong();
+	for(int i = 0; i < SystemCount; i++) serials[i] = query.value(7 + i).toString();
 
 	return true;
 }
@@ -87,15 +89,15 @@ bool MediumRecord::save(DataBase *db) const
 {
 	QSqlQuery query = db->newQuery();
 
-	query.prepare("INSERT OR REPLACE INTO Medium (folder, path, label, serial, filesystem, size, subpath, scanned) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+	query.prepare("INSERT OR REPLACE INTO Medium (folder, path, label, filesystem, size, subpath, scanned, serialwindows, serialmacos, seriallinux) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 	query.addBindValue(folder);
 	query.addBindValue(path);
 	query.addBindValue(label);
-	query.addBindValue(serial);
 	query.addBindValue(fileSystem);
 	query.addBindValue(size);
 	query.addBindValue(subPath);
 	query.addBindValue(scanned);
+	for(const QString &serial : serials) query.addBindValue(serial);
 
 	return query.exec();
 }
@@ -107,7 +109,7 @@ MediumRecord MediumRecord::fromPath(const QString &directory)
 
 	medium.path		  = QDir(directory).absolutePath();
 	medium.label	  = volume.name();
-	medium.serial	  = volumeSerial(volume);
+	medium.serials[thisSystem()] = volumeSerial(volume);
 	medium.fileSystem = QString::fromLatin1(volume.fileSystemType());
 	medium.size		  = volume.bytesTotal();
 	medium.subPath	  = QDir(volume.rootPath()).relativeFilePath(QDir(directory).canonicalPath());
@@ -122,37 +124,81 @@ bool MediumRecord::isOptical() const
 	return (type == "cdfs") || (type == "udf") || (type == "iso9660") || (type == "cd9660") || (type == "cddafs");
 }
 
-bool MediumRecord::isSameVolume(const MediumRecord &other) const
+MediumRecord::System MediumRecord::thisSystem()
 {
-	// Linux writes "ABCD-1234" where Windows has "ABCD1234"
-	const auto plain = [](QString text) { return text.remove('-').toUpper(); };
-	const QString mine = plain(serial), others = plain(other.serial);
-
-	if(!mine.isEmpty() && !others.isEmpty()) {
-		if(mine.size() == others.size()) return mine == others;
-
-		// NTFS has 16 digits, of which Windows tells the last 8
-		const QString &longer = (mine.size() > others.size()) ? mine : others;
-		const QString &shorter = (mine.size() > others.size()) ? others : mine;
-		if((longer.size() == 16) && (shorter.size() == 8) && longer.endsWith(shorter)) return true;
-	}
-
-	// different systems count differently, then only the rest can decide
-	return (label == other.label) && (size == other.size);
+#if defined(Q_OS_WIN)
+	return Windows;
+#elif defined(Q_OS_MACOS)
+	return MacOS;
+#else
+	return Linux;
+#endif
 }
 
-QString MediumRecord::locate() const
+// Windows and Linux read the same number from FAT and NTFS, but write it differently
+static MediumRecord::Match compareWindowsLinux(QString windows, QString linux)
 {
-	// the usual case first: still at the same place
-	if(!path.isEmpty() && QDir(path).exists() && isSameVolume(fromPath(path))) return path;
+	windows = windows.remove('-').toUpper();
+	linux	= linux.remove('-').toUpper();
+	if(windows.size() != 8) return MediumRecord::Unsure;
 
-	const QList<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
-	for(const QStorageInfo &volume : volumes) {
-		if(!volume.isValid() || !volume.isReady()) continue;
+	// NTFS has 16 digits, of which Windows tells the last 8
+	if((linux.size() == 8) || (linux.size() == 16)) return linux.endsWith(windows) ? MediumRecord::Same : MediumRecord::Different;
+	return MediumRecord::Unsure;
+}
 
-		const QString candidate = QDir::cleanPath(QDir(volume.rootPath()).filePath(subPath));
-		if(QDir(candidate).exists() && isSameVolume(fromPath(candidate))) return candidate;
+MediumRecord::Match MediumRecord::match(const MediumRecord &other) const
+{
+	// the same system decides, if it knows both
+	bool known = false;
+	for(int i = 0; i < SystemCount; i++) {
+		if(serials[i].isEmpty() || other.serials[i].isEmpty()) continue;
+		if(serials[i].compare(other.serials[i], Qt::CaseInsensitive) != 0) return Different;
+		known = true;
+	}
+	if(known) return Same;
+
+	for(const auto &pair : {std::make_pair(serials[Windows], other.serials[Linux]), std::make_pair(other.serials[Windows], serials[Linux])}) {
+		if(pair.first.isEmpty() || pair.second.isEmpty()) continue;
+		const Match result = compareWindowsLinux(pair.first, pair.second);
+		if(result != Unsure) return result;
 	}
 
-	return QString();
+	// Systems do not count the size in quite the same way
+	const bool sameLabel = (label.trimmed().compare(other.label.trimmed(), Qt::CaseInsensitive) == 0);
+	const bool sameSize	 = (qAbs(size - other.size) <= qMax(size, other.size) / 50);
+	return (sameLabel && sameSize) ? Unsure : Different;
+}
+
+void MediumRecord::addSerials(const MediumRecord &other)
+{
+	for(int i = 0; i < SystemCount; i++) {
+		if(serials[i].isEmpty()) serials[i] = other.serials[i];
+	}
+}
+
+QList<MediumRecord::Place> MediumRecord::locate() const
+{
+	QList<Place> places;
+	QStringList	 seen;
+
+	// the usual case first: still at the same place
+	QStringList candidates;
+	if(!path.isEmpty()) candidates << path;
+	const QList<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
+	for(const QStorageInfo &volume : volumes) {
+		if(volume.isValid() && volume.isReady()) candidates << QDir::cleanPath(QDir(volume.rootPath()).filePath(subPath));
+	}
+
+	for(const QString &candidate : std::as_const(candidates)) {
+		const QString real = QDir(candidate).canonicalPath();
+		if(real.isEmpty() || seen.contains(real)) continue;
+		seen << real;
+
+		const Match result = match(fromPath(candidate));
+		if(result == Same)	 return {{candidate, Same}};
+		if(result == Unsure) places << Place{candidate, Unsure};
+	}
+
+	return places;
 }

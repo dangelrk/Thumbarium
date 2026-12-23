@@ -4,6 +4,7 @@
 #include "mediareader.h"
 #include "testfiles.h"
 
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -24,6 +25,9 @@ class TestMedia : public QObject
 		void documentRotated();
 		void documentLocked();
 		void documentDamaged();
+		void documentText_data();
+		void documentText();
+		void documentLarge();
 		void documentStopped();
 		void broken_data();
 		void broken();
@@ -203,12 +207,55 @@ void TestMedia::documentDamaged()
 	QCOMPARE(result.pages, 3);
 }
 
+// Text with one of the fonts that are not in the file
+void TestMedia::documentText_data()
+{
+	QTest::addColumn<QByteArray>("font");
+
+	QTest::newRow("Helvetica") << QByteArray("/Subtype /Type1 /BaseFont /Helvetica");
+	QTest::newRow("Times")	   << QByteArray("/Subtype /Type1 /BaseFont /Times-Roman");
+	QTest::newRow("Arial")	   << QByteArray("/Subtype /TrueType /BaseFont /Arial");
+	QTest::newRow("Symbol")	   << QByteArray("/Subtype /Type1 /BaseFont /Symbol");
+}
+
+void TestMedia::documentText()
+{
+	QFETCH(QByteArray, font);
+	const MediaResult result = read("text.pdf", TestFiles::pdf(1, 595, 842, "/Resources << /Font << /F1 << /Type /Font " + font + " >> >> >>", QByteArray(), "BT /F1 150 Tf 60 400 Td (Hallo) Tj ET"));
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	const QImage page = QImage::fromData(result.previews.at(1).jpeg);
+	int dark = 0;
+	for(int y = 0; y < page.height(); y++) {
+		for(int x = 0; x < page.width(); x++) dark += (qGray(page.pixel(x, y)) < 80);
+	}
+	QVERIFY2((dark > 5000) && (dark < page.width() * page.height() / 3), qPrintable(QString::number(dark)));
+}
+
+// More than fits into a pipe at once
+void TestMedia::documentLarge()
+{
+	const MediaResult result = read("large.pdf", TestFiles::pdf(1, 595, 842) + QByteArray(5000000, '%') + "\n" + "startxref\n0\n%%EOF\n");
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.previews.size(), 2);
+}
+
+// A pattern of far too many tiles keeps MuPDF busy for a very long time
 void TestMedia::documentStopped()
 {
+	const QByteArray extra = "/Resources << /Pattern << /P 6 0 R >> >>";
 	const QString path = mDir.filePath("stop.pdf");
-	QVERIFY(TestFiles::write(path, TestFiles::pdf(1, 595, 842)));
-	int calls = 0;
-	QVERIFY(!MediaReader::read(path, FileType::GT_DOCUMENT, mSettings, [&calls] { return ++calls > 1; }).ok);
+	QByteArray	  data	= TestFiles::pdf(1, 595, 842, extra, QByteArray(), "/Pattern cs /P scn 0 0 595 842 re f");
+	data.insert(data.indexOf("xref"), "6 0 obj\n<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 200 200] /XStep 0.05 /YStep 0.05 /Resources << >> /Length 25 >>\nstream\n1 0 0 rg 0 0 200 200 re f\nendstream\nendobj\n");
+	QVERIFY(TestFiles::write(path, data));		// the table is wrong now, but gets repaired
+
+	QElapsedTimer timer;
+	timer.start();
+	const MediaResult result = MediaReader::read(path, FileType::GT_DOCUMENT, mSettings, [&timer] { return timer.elapsed() > 1500; });
+	QVERIFY(!result.ok);
+	QVERIFY(timer.elapsed() >= 1500);		// really busy until then
+	QVERIFY2(timer.elapsed() < 6000, qPrintable(QString::number(timer.elapsed())));
 }
 
 void TestMedia::broken_data()
@@ -299,5 +346,5 @@ void TestMedia::stopped()
 	QVERIFY(asked < 10);
 }
 
-QTEST_MAIN(TestMedia)
+THUMBARIUM_TEST_MAIN(TestMedia)
 #include "tst_media.moc"

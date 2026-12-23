@@ -1051,5 +1051,5 @@ void TestCatalog::cdCatOddities()
 	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);
 }
 
-QTEST_MAIN(TestCatalog)
+THUMBARIUM_TEST_MAIN(TestCatalog)
 #include "tst_catalog.moc"

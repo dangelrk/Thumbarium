@@ -41,12 +41,25 @@ rm -rf "$src"		# its Makefile does not notice other options
 tar xf "../src/mupdf-$VERSION-source.tar.gz"
 cd "$src"
 
+# Qt has a FreeType as well and may export it. Mixing both crashes, so the one in
+# here gets names of its own. FT_MulFix is a macro at times and cannot have one, but
+# it only multiplies two numbers.
+cat thirdparty/freetype/include/freetype/*.h thirdparty/freetype/include/freetype/internal/*.h | tr '\r\n' '  ' |
+	grep -oE 'FT_(EXPORT|BASE)\([^)]*\) *[A-Za-z_0-9]+' | sed 's/.*[ )]//' | sort -u | grep -vx FT_MulFix |
+	sed 's/.*/#define & thumbarium_&/' > ft-names.h
+[ "$(wc -l < ft-names.h)" -gt 200 ] || { echo "names of FreeType not found" >&2; exit 1; }
+
 # Fonts: the 14 every PDF may expect and one for Chinese, Japanese and Korean;
 # without "tofu" fonts for all scripts of the world would come along
 $make -j"$jobs" libs build=release OUT=build/thumbarium \
 	html=no xps=no svg=no extract=no mujs=no tofu=yes tofu_cjk_ext=yes \
 	HAVE_X11=no HAVE_GLUT=no HAVE_CURL=no HAVE_LIBCRYPTO=no USE_SYSTEM_ZLIB=yes \
-	XCFLAGS="-fPIC -w -DFZ_ENABLE_CBZ=0 -DFZ_ENABLE_IMG=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_HYPHEN=0"
+	XCFLAGS="-include ft-names.h -fPIC -w -DFZ_ENABLE_CBZ=0 -DFZ_ENABLE_IMG=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_HYPHEN=0"
+
+if nm build/thumbarium/libmupdf.a build/thumbarium/libmupdf-third.a 2>/dev/null | grep -E ' [TDSBRU] _?FT_' | grep -v 'FT_MulFix$'; then
+	echo "these names of FreeType are still the ones Qt uses" >&2
+	exit 1
+fi
 
 rm -rf "$deps/mupdf"
 mkdir -p "$deps/mupdf/lib"

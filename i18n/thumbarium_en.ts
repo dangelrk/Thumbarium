@@ -653,6 +653,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>The PDF is damaged or too complex</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>The PDF is protected with a password</source>
             <translation type="unfinished" />
         </message>

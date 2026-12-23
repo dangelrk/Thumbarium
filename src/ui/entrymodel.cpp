@@ -54,7 +54,7 @@ EntryModel::FileTypes EntryModel::fileTypes(DataBase *db)
 
 		if(query.value(0).toInt() != FileType::GT_UNKNOWN) {
 			media << name;
-		} else if(!ending.isEmpty() && (ending.size() <= 5) && std::all_of(ending.cbegin(), ending.cend(), [](QChar c) { return c.isLetterOrNumber(); })) {
+		} else if(!ending.isEmpty() && (ending.size() <= 10) && std::all_of(ending.cbegin(), ending.cend(), [](QChar c) { return c.isLetterOrNumber(); })) {
 			other << name;		// longer ones are rather a part of the name
 		}
 	}

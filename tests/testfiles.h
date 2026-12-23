@@ -3,6 +3,11 @@
 
 #pragma once
 
+#include "documentreader.h"
+
+#include <QApplication>
+#include <QTest>
+
 #include <QBuffer>
 #include <QFile>
 #include <QImage>
@@ -67,10 +72,11 @@ namespace TestFiles
 		return chunk("RIFF", "AVI " + lists + chunk("LIST", movie) + chunk("idx1", index));
 	}
 
-	// PDF whose pages have a red upper half; "extra" goes into each page, "trailer" into the trailer
-	inline QByteArray pdf(int pages, int width, int height, const QByteArray &extra = QByteArray(), const QByteArray &trailer = QByteArray())
+	// PDF whose pages have a red upper half; "extra" goes into each page, "trailer" into the trailer,
+	// "drawing" replaces the red half
+	inline QByteArray pdf(int pages, int width, int height, const QByteArray &extra = QByteArray(), const QByteArray &trailer = QByteArray(), const QByteArray &drawing = QByteArray())
 	{
-		const QByteArray content = "1 0 0 rg 0 " + QByteArray::number(height / 2) + " " + QByteArray::number(width) + " " + QByteArray::number(height - height / 2) + " re f";
+		const QByteArray content = !drawing.isEmpty() ? drawing : "1 0 0 rg 0 " + QByteArray::number(height / 2) + " " + QByteArray::number(width) + " " + QByteArray::number(height - height / 2) + " re f";
 		QByteArrayList	 objects = {"<< /Type /Catalog /Pages 2 0 R >>", QByteArray(), "<< /Title (Ein Titel) /Author (Erika M\\374ller) >>",
 									"<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream"};
 		QByteArray		 kids;
@@ -158,3 +164,14 @@ namespace TestFiles
 		return file.leftJustified(pixelsAt, '\0') + pixels;
 	}
 }
+
+// The tests are the program that reads PDF files, too
+#define THUMBARIUM_TEST_MAIN(TestObject) \
+	int main(int argc, char *argv[]) \
+	{ \
+		if(DocumentReader::isHelper(argc, argv)) return DocumentReader::help(); \
+		QApplication app(argc, argv); \
+		TestObject test; \
+		QTEST_SET_MAIN_SOURCE_PATH \
+		return QTest::qExec(&test, argc, argv); \
+	}

@@ -67,7 +67,7 @@ elseif(APPLE)
     target_link_libraries(thumbarium_lib PRIVATE "-framework CoreFoundation" iconv)
 else()
     target_link_libraries(thumbarium_lib PRIVATE m)
-    # MuPDF brings its own FreeType, which must not replace the one Qt uses
+    # nothing in these libraries may replace what Qt uses
     target_link_options(thumbarium_lib INTERFACE LINKER:--exclude-libs,ALL)
 endif()
 target_compile_definitions(thumbarium_lib PUBLIC THUMBARIUM_VERSION="${PROJECT_VERSION}")

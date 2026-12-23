@@ -653,6 +653,10 @@
             <translation>Es konnte kein Bild gelesen werden</translation>
         </message>
         <message>
+            <source>The PDF is damaged or too complex</source>
+            <translation>Die PDF-Datei ist beschädigt oder zu aufwendig</translation>
+        </message>
+        <message>
             <source>The PDF is protected with a password</source>
             <translation>Das PDF ist mit einem Passwort geschützt</translation>
         </message>

@@ -583,8 +583,8 @@ void MainWin::loadEntries(bool stay, bool fresh)
 	const DataBase::Id selected = (stay && current.isValid()) ? mEntries->item(current.row()).id : 0;
 	const int		   scrolled = mList->verticalScrollBar()->value();
 
-	// a search always looks below the chosen folder, too, and so does the choice of a file type
-	const bool recursive = mRecursive->isChecked() || !filter.text.trimmed().isEmpty() || !filter.fileType.isEmpty() || (filter.type == EntryModel::Unreadable);
+	// a search always looks below the chosen folder, too, and so does every filter
+	const bool recursive = mRecursive->isChecked() || !filter.text.trimmed().isEmpty() || !filter.fileType.isEmpty() || (mType->currentIndex() > 0);
 	if(!mEntries->load(currentFolder(), recursive, filter, fresh)) statusBar()->showMessage(tr("The catalog cannot be read."), 10000);
 
 	if(!stay) mList->scrollToTop();

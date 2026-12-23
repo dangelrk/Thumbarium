@@ -65,9 +65,11 @@ void SettingsWin::accept()
 	values.frameSize	  = mFrameSize->currentData().toInt();
 	values.framesPerVideo = mFrames->currentData().toInt();
 	values.quality		  = mQuality->currentData().toInt();
+	const MediaSettings before = mSettings->values();
 	mSettings->setValues(values);
 
 	if(!mSettings->save()) {
+		mSettings->setValues(before);
 		QMessageBox::critical(this, windowTitle(), tr("The settings could not be saved."));
 		return;
 	}

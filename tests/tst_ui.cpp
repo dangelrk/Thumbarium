@@ -966,5 +966,5 @@ void TestUi::removeIsFast()
 	QCOMPARE(query.value(0).toString(), QString("ok"));
 }
 
-QTEST_MAIN(TestUi)
+THUMBARIUM_TEST_MAIN(TestUi)
 #include "tst_ui.moc"

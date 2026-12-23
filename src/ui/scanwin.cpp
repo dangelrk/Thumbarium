@@ -125,7 +125,7 @@ void ScanWin::accept()
 		return;
 	}
 	if(mDB->folderExists(name(), FolderRecord::TopLevel)) {
-		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name or use \"Refresh\".").arg(name()));
+		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name or use \"Refresh\".").arg(name().toHtmlEscaped()));
 		return;
 	}
 	QDialog::accept();

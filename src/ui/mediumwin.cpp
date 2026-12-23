@@ -42,7 +42,7 @@ void MediumWin::accept()
 
 	if(name.isEmpty()) return;
 	if((name != mFolder.getName()) && mDB->folderExists(name, FolderRecord::TopLevel)) {
-		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name.").arg(name));
+		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name.").arg(name.toHtmlEscaped()));
 		return;
 	}
 

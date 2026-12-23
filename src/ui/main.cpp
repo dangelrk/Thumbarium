@@ -2,6 +2,7 @@
 // Copyright (C) 2015-2026 Ronny Krueger
 
 #include "appsettings.h"
+#include "documentreader.h"
 #include "icons.h"
 #include "mainwin.h"
 
@@ -16,6 +17,9 @@ extern const char BuildTime[];		// made by scripts/buildtime.cmake
 
 int main(int argc, char *argv[])
 {
+	// started by itself to read a PDF, see DocumentReader
+	if(DocumentReader::isHelper(argc, argv)) return DocumentReader::help();
+
 	QApplication app(argc, argv);
 
 	QApplication::setApplicationName("Thumbarium");

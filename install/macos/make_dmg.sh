@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ronny Krueger
 # Baut das macOS-Paket (Apple Silicon) nach build/release/:
-#   Thumbarium-<version>-macos-arm64.dmg
+#   Thumbarium-<version>-macOS.dmg
+# Aufbau wie die Mac-Pakete von AmiCloud (AmiCloudCore/tools/make_mac_package.sh).
 # Nach dem ersten Bau (docs/BUILD.md), mit Qt aus dem Qt-Installer, CMake und
 # Ninja im PATH.
 #   QT_LICENSE     Lizenztexte von Qt (Vorgabe: ~/Qt/Licenses/LICENSE)
@@ -99,8 +100,24 @@ for f in "$C"/Frameworks/*.framework; do codesign --force --sign "$SIGN_IDENTITY
 codesign --force --sign "$SIGN_IDENTITY" "$APP"
 codesign --verify --deep --strict "$APP"
 
-ln -s /Applications "$S/image/Applications"
-DMG=build/release/Thumbarium-$VERSION-macos-arm64.dmg
+MINOS=$(plutil -extract LSMinimumSystemVersion raw "$C/Info.plist")
+M=$(otool -l "$C/MacOS/thumbarium" | awk '/minos/{print $2; exit}')
+[ "$M" = "$MINOS" ] || fail "Programm verlangt macOS $M, Info.plist nennt $MINOS"
+{
+    echo "Thumbarium $VERSION fuer macOS (Apple Silicon, ab macOS ${MINOS%.0})"
+    echo
+    echo "Thumbarium: nach Programme ziehen."
+    echo
+    echo "Das Programm ist nicht bei Apple signiert. Beim ersten Start unter"
+    echo "Systemeinstellungen > Datenschutz & Sicherheit freigeben."
+    echo
+    echo "In Entwicklung, Benutzung auf eigene Gefahr. Lizenz: GPL-3.0-or-later,"
+    echo "alle Lizenztexte liegen im Ordner Lizenzen."
+    echo "Quellen: https://github.com/dangelrk/Thumbarium"
+} > "$S/image/LIESMICH.txt"
+
+ln -s /Applications "$S/image/Programme"
+DMG=build/release/Thumbarium-$VERSION-macOS.dmg
 rm -f "$DMG"
 hdiutil create -quiet -volname "Thumbarium $VERSION" -srcfolder "$S/image" -fs HFS+ -format UDZO "$DMG"
 hdiutil verify -quiet "$DMG"

@@ -7,7 +7,13 @@ if(CMAKE_CURRENT_SOURCE_DIR MATCHES " ")
 endif()
 # Apple Silicon only; must be known before project(), ignored elsewhere
 set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "")
-set(CMAKE_OSX_DEPLOYMENT_TARGET 14.4 CACHE STRING "what Qt 6.12 needs, same as in scripts/")
+# The oldest macOS is the one of the building computer, the same as in scripts/;
+# set MACOSX_DEPLOYMENT_TARGET for another one
+if(CMAKE_HOST_APPLE AND NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
+    execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE macos OUTPUT_STRIP_TRAILING_WHITESPACE)
+    string(REGEX REPLACE "\\..*" ".0" macos "${macos}")
+    set(CMAKE_OSX_DEPLOYMENT_TARGET ${macos} CACHE STRING "oldest macOS")
+endif()
 project(Thumbarium VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)

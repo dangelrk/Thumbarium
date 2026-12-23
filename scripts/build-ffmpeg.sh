@@ -44,6 +44,9 @@ fetch "https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz" "$tar" $SHA256
 src=$deps/build/ffmpeg-$VERSION
 (cd "$deps/build" && unpack "$tar" "ffmpeg-$VERSION")
 
+if [ "$(uname -s)" = Darwin ]; then	# the macOS of this computer, unless set
+	export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-$(sw_vers -productVersion | cut -d. -f1).0}"
+fi
 make=make
 extra=
 case $(uname -s) in
@@ -59,7 +62,7 @@ MINGW*|MSYS*)
 	fi
 	jobs=$NUMBER_OF_PROCESSORS ;;
 Darwin)
-	extra="--extra-cflags=-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET:-14.4}"
+	extra="--extra-cflags=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
 	jobs=$(sysctl -n hw.ncpu) ;;
 *)
 	jobs=$(nproc) ;;
@@ -75,7 +78,6 @@ cd "$deps/build"
 unpack "../src/meson-$MESON_VERSION.tar.gz" "meson-$MESON_VERSION"
 unpack "../src/dav1d-$DAV1D_VERSION.tar.xz" "dav1d-$DAV1D_VERSION"
 rm -rf dav1d-build
-if [ "$(uname -s)" = Darwin ]; then export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.4}"; fi
 "$python" "$deps/build/meson-$MESON_VERSION/meson.py" setup dav1d-build "dav1d-$DAV1D_VERSION" --prefix="$deps/dav1d" --libdir=lib \
 	--buildtype=release --default-library=static -Denable_tools=false -Denable_tests=false
 ninja -C dav1d-build install

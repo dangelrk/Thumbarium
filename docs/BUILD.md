@@ -88,7 +88,9 @@ von ihnen wird die eingebettete Vorschau gezeigt.
 ## Unter macOS bauen (Apple Silicon)
 
 Getestet mit macOS 26, Xcode Command Line Tools 26 und Python 3.15. Das fertige
-Programm braucht macOS 14.4 oder neuer, das gibt Qt 6.12 vor.
+Programm braucht mindestens das macOS, auf dem es gebaut wurde, hier also 26. Für
+ein älteres vor allen Schritten `export MACOSX_DEPLOYMENT_TARGET=14.4` setzen; weiter
+zurück geht es mit Qt 6.12 nicht.
 
 Gebraucht werden die Command Line Tools (`xcode-select --install`), Python ab
 3.10 und aus dem [Qt Online Installer](https://www.qt.io/download-qt-installer-oss)
@@ -105,7 +107,7 @@ ctest --test-dir build -j8 --output-on-failure
 open build/thumbarium.app
 ```
 
-Das Paket zum Weitergeben, `build/release/Thumbarium-<version>-macos-arm64.dmg`,
+Das Paket zum Weitergeben, `build/release/Thumbarium-<version>-macOS.dmg`,
 baut:
 
 ```sh

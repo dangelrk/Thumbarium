@@ -273,6 +273,9 @@ void MainWin::createWidgets()
 	mSize->setToolTip(tr("Size of the thumbnails"));
 	connect(mSize, &QSlider::valueChanged, this, &MainWin::setThumbSize);
 
+	// shorter if there is no room, the file types of a catalog must not make the window grow
+	mType->setMinimumWidth(mType->fontMetrics().horizontalAdvance(tr("Documents")) + 48);
+
 	QHBoxLayout *filter = new QHBoxLayout;
 	filter->addWidget(mSearch, 1);
 	filter->addWidget(mType);
@@ -299,7 +302,7 @@ void MainWin::createWidgets()
 	mSplitter->addWidget(mTree);
 	mSplitter->addWidget(center);
 	mSplitter->addWidget(mDetail);
-	mSplitter->setSizes({240, 700, 340});
+	mSplitter->setSizes({200, 780, 300});
 	mSplitter->setStretchFactor(1, 1);
 	mSplitter->setCollapsible(1, false);
 	setCentralWidget(mSplitter);

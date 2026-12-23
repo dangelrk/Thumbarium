@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QImage>
 #include <QPixmap>
 #include <QWidget>
 
@@ -13,6 +14,7 @@
 class QAction;
 class QLabel;
 class QListWidget;
+class QTimer;
 
 // A picture that fits its widget, or zoomed with the mouse wheel
 class PictureLabel : public QWidget
@@ -53,6 +55,12 @@ class PictureLabel : public QWidget
 
 	private:
 		QPixmap mPicture;
+		QImage	mImage;						// the same, to scale it
+		QPixmap mSharp;						// what is visible of it, scaled
+		QRectF	mSharpFor;					// target() it was made for
+		QSize	mSharpSize;					// and size of the widget
+		QPointF mSharpAt;
+		QTimer *mSharpen;
 		QString mText;
 		bool	mEnlarge  = true;
 		bool	mZoomable = false;
@@ -62,6 +70,7 @@ class PictureLabel : public QWidget
 
 		void moveCenter(const QPointF &center);
 		void updateCursor();
+		void sharpen();
 };
 
 // Shows the stored previews of a file: the photo, or the pictures of a film

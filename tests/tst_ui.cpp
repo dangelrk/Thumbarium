@@ -6,6 +6,7 @@
 #include "mainwin.h"
 #include "mediumwin.h"
 #include "passwordwin.h"
+#include "resample.h"
 #include "previewwin.h"
 #include "progresswin.h"
 #include "scanwin.h"
@@ -51,6 +52,7 @@ class TestUi : public QObject
 		void manyFiles();
 		void cancelAndClose();
 		void pictureZoom();
+		void pictureQuality();
 		void chosenThumb();
 		void tags();
 		void treeScrolls();
@@ -109,8 +111,8 @@ class TestUi : public QObject
 		static void show(MainWin &win)
 		{
 			win.setAttribute(Qt::WA_DontShowOnScreen);
-			win.resize(1280, 800);
 			win.show();
+			win.resize(QSize(1280, 800).expandedTo(win.minimumSizeHint()));		// without fonts the text is very wide
 		}
 };
 
@@ -341,6 +343,58 @@ void TestUi::pictureZoom()
 	QCOMPARE(label.target().size() * label.devicePixelRatioF(), QSizeF(100, 50));
 	label.fit();
 	QCOMPARE(label.target(), QRectF(0, 100, 400, 200));
+}
+
+void TestUi::pictureQuality()
+{
+	QImage noise(301, 201, QImage::Format_RGB32);
+	quint32 seed = 1;
+	for(int y = 0; y < noise.height(); y++) {
+		for(int x = 0; x < noise.width(); x++) noise.setPixel(x, y, qRgb((seed = seed * 1664525 + 1013904223) >> 24, seed >> 16 & 255, seed >> 8 & 255));
+	}
+	// real size: exactly the same pixels, also on the screen
+	QCOMPARE(resample(noise, QRectF(noise.rect()), noise.size()), noise);
+	PictureLabel label;
+	label.resize(400, 400);
+	label.setPicture(QPixmap::fromImage(noise));
+	label.setZoom(1.0);
+	const QImage screen = label.grab().toImage().convertToFormat(QImage::Format_RGB32);
+	if(label.devicePixelRatioF() == 1.0) QCOMPARE(screen.copy(QRect(QPoint(qRound(label.target().x()), qRound(label.target().y())), noise.size())), noise);
+
+	// one colour stays one colour, up to the edges
+	QImage flat(50, 40, QImage::Format_RGB32);
+	flat.fill(QColor(200, 100, 50));
+	for(const QSize &size : {QSize(333, 217), QSize(7, 5), QSize(1, 1)}) {
+		const QImage result = resample(flat, QRectF(flat.rect()), size);
+		QCOMPARE(result.size(), size);
+		for(int y = 0; y < size.height(); y++) for(int x = 0; x < size.width(); x++) QCOMPARE(result.pixel(x, y), flat.pixel(0, 0));
+	}
+
+	// fine stripes become grey instead of new stripes
+	QImage stripes(900, 60, QImage::Format_RGB32);
+	for(int y = 0; y < stripes.height(); y++) for(int x = 0; x < stripes.width(); x++) stripes.setPixel(x, y, (x % 2) ? 0xffffffff : 0xff000000);
+	const QImage grey = resample(stripes, QRectF(stripes.rect()), QSize(271, 18));
+	for(int x = 5; x < grey.width() - 5; x++) QVERIFY2(qAbs(qRed(grey.pixel(x, 9)) - 127) < 12, qPrintable(QString::number(qRed(grey.pixel(x, 9)))));
+
+	// a part is what the whole has there
+	const QImage whole = resample(noise, QRectF(noise.rect()), QSize(602, 402));
+	QCOMPARE(resample(noise, QRectF(50, 50, 100, 80), QSize(200, 160)), whole.copy(100, 100, 200, 160));
+
+	const QImage photo = noise.scaled(800, 600);
+	QElapsedTimer timer;
+	timer.start();
+	resample(photo, QRectF(photo.rect()), QSize(1150, 862));
+	const qint64 fast = timer.restart();
+	resample(photo, QRectF(photo.rect()), QSize(2560, 1440));
+	qInfo() << "1 million pixels in" << fast << "ms, 2560 x 1440 in" << timer.elapsed() << "ms";
+
+	// large ones are drawn at once and well a moment later
+	label.resize(1800, 1200);
+	label.setPicture(QPixmap::fromImage(photo));
+	label.fit();
+	const QImage quick = label.grab().toImage();
+	QTest::qWait(400);
+	QVERIFY(label.grab().toImage() != quick);
 }
 
 void TestUi::chosenThumb()
@@ -905,6 +959,7 @@ void TestUi::longNames()
 {
 	MainWin win;
 	show(win);
+	const int empty = win.minimumSizeHint().width();
 	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
 	win.entries()->setFolder(FolderRecord::TopLevel, true);
 	const int width = win.width(), minimum = win.minimumSizeHint().width();
@@ -918,6 +973,7 @@ void TestUi::longNames()
 	win.findChild<DetailPanel *>()->showEntry(&db, item);
 	QTest::qWait(100);
 	shot(&win, "8-long");
+	QCOMPARE(minimum, empty);		// the file types of the catalog do not need more room
 	QCOMPARE(win.width(), width);
 	QCOMPARE(win.minimumSizeHint().width(), minimum);
 }

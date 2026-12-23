@@ -5,6 +5,7 @@
 
 #include "entrydelegate.h"
 #include "icons.h"
+#include "resample.h"
 #include "thumbnailrecord.h"
 
 #include <QAction>
@@ -14,23 +15,38 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QtMath>
 
 #include <cmath>
 
 static const double SmallestZoom = 0.05;
 static const double LargestZoom	 = 16.0;
 
+// up to this many pixels scaling well is fast enough to do it at once
+static const qint64 FastPixels = 1000 * 1000;
+
 PictureLabel::PictureLabel(QWidget *parent) : QWidget(parent), mCenter(0.5, 0.5)
 {
 	setMinimumSize(120, 90);
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+	mSharpen = new QTimer(this);
+	mSharpen->setSingleShot(true);
+	mSharpen->setInterval(80);
+	connect(mSharpen, &QTimer::timeout, this, [this] {
+		sharpen();
+		update();
+	});
 }
 
 void PictureLabel::setPicture(const QPixmap &picture, const QString &text)
 {
 	mPicture = picture;
+	mImage	 = picture.toImage();
+	mSharp	 = QPixmap();
 	mText	 = text;
 	updateCursor();
 	update();
@@ -118,8 +134,41 @@ void PictureLabel::paintEvent(QPaintEvent *)
 		return;
 	}
 
+	const auto isSharp = [this] { return !mSharp.isNull() && (mSharpFor == target()) && (mSharpSize == size()) && (mSharp.devicePixelRatio() == devicePixelRatioF()); };
+	const QSizeF space = target().intersected(QRectF(rect())).size() * devicePixelRatioF();
+	if(!isSharp() && (space.width() * space.height() <= FastPixels)) sharpen();
+	if(isSharp()) {
+		painter.drawPixmap(mSharpAt, mSharp);
+		return;
+	}
+
+	// large: quickly for now, well as soon as it rests
+	mSharpen->start();
 	painter.setRenderHint(QPainter::SmoothPixmapTransform);
 	painter.drawPixmap(target(), mPicture, QRectF(mPicture.rect()));
+}
+
+// Scales the visible part to the pixels of the screen
+void PictureLabel::sharpen()
+{
+	mSharp = QPixmap();
+	if(mPicture.isNull()) return;
+
+	const double ratio = devicePixelRatioF();
+	const QRectF shown = target();
+	// starts at a whole pixel, or 100 % would be blurred
+	const QPointF corner(std::round(shown.x() * ratio), std::round(shown.y() * ratio));
+	const QSizeF  full(shown.width() * ratio, shown.height() * ratio);
+	const QRect	  whole(corner.toPoint(), QSize(qMax(1, qRound(full.width())), qMax(1, qRound(full.height()))));
+	const QRect	  visible = whole.intersected(QRect(QPoint(0, 0), QSize(qCeil(width() * ratio), qCeil(height() * ratio))));
+	if(visible.isEmpty()) return;
+
+	const double x = mImage.width() / double(whole.width()), y = mImage.height() / double(whole.height());
+	mSharp = QPixmap::fromImage(resample(mImage, QRectF((visible.x() - whole.x()) * x, (visible.y() - whole.y()) * y, visible.width() * x, visible.height() * y), visible.size()));
+	mSharp.setDevicePixelRatio(ratio);
+	mSharpAt   = QPointF(visible.topLeft()) / ratio;
+	mSharpFor  = shown;
+	mSharpSize = size();
 }
 
 void PictureLabel::resizeEvent(QResizeEvent *event)

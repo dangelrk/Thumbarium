@@ -50,11 +50,12 @@ cat thirdparty/freetype/include/freetype/*.h thirdparty/freetype/include/freetyp
 [ "$(wc -l < ft-names.h)" -gt 200 ] || { echo "names of FreeType not found" >&2; exit 1; }
 
 # Fonts: the 14 every PDF may expect and one for Chinese, Japanese and Korean;
-# without "tofu" fonts for all scripts of the world would come along
+# without "tofu" fonts for all scripts of the world would come along.
+# SSE is only for straightening scans, and GCC does not compile it without -msse4.1
 $make -j"$jobs" libs build=release OUT=build/thumbarium \
 	html=no xps=no svg=no extract=no mujs=no tofu=yes tofu_cjk_ext=yes \
 	HAVE_X11=no HAVE_GLUT=no HAVE_CURL=no HAVE_LIBCRYPTO=no USE_SYSTEM_ZLIB=yes \
-	XCFLAGS="-include ft-names.h -fPIC -w -DFZ_ENABLE_CBZ=0 -DFZ_ENABLE_IMG=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_HYPHEN=0"
+	XCFLAGS="-include ft-names.h -fPIC -w -DARCH_HAS_SSE=0 -DFZ_ENABLE_CBZ=0 -DFZ_ENABLE_IMG=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_HYPHEN=0"
 
 if nm build/thumbarium/libmupdf.a build/thumbarium/libmupdf-third.a 2>/dev/null | grep -E ' [TDSBRU] _?FT_' | grep -v 'FT_MulFix$'; then
 	echo "these names of FreeType are still the ones Qt uses" >&2

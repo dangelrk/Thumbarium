@@ -31,6 +31,7 @@
         <file alias="package.svg">lucide/package.svg</file>
         <file alias="pencil.svg">lucide/pencil.svg</file>
         <file alias="refresh-cw.svg">lucide/refresh-cw.svg</file>
+        <file alias="regex.svg">lucide/regex.svg</file>
         <file alias="search.svg">lucide/search.svg</file>
         <file alias="settings.svg">lucide/settings.svg</file>
         <file alias="shrink.svg">lucide/shrink.svg</file>

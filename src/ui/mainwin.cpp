@@ -80,7 +80,6 @@ MainWin::MainWin(QWidget *parent) : QMainWindow(parent)
 	mSplitter->restoreState(settings.value("splitter").toByteArray());
 	mSize->setValue(settings.value("thumbSize", 160).toInt());
 	setThumbSize(mSize->value());		// the slider only tells about changes
-	mRecursive->setChecked(settings.value("recursive", false).toBool());
 	mSort->setCurrentIndex(settings.value("sort", 0).toInt());
 	mDescending->setChecked(settings.value("descending", false).toBool());
 	mShowTags->setChecked(settings.value("showTags", true).toBool());
@@ -215,6 +214,7 @@ void MainWin::createWidgets()
 	connect(mList, &QListView::activated, this, &MainWin::showPreview);
 
 	mHint = new QLabel(mList);
+	mHint->setObjectName("hint");
 	mHint->setAlignment(Qt::AlignCenter);
 	mHint->setWordWrap(true);
 	mHint->setEnabled(false);
@@ -228,11 +228,16 @@ void MainWin::createWidgets()
 	mSearch->setObjectName("search");
 	mSearch->setPlaceholderText(tr("Search in file names"));
 	mSearch->setClearButtonEnabled(true);
+	mRegex = mSearch->addAction(QIcon(), QLineEdit::TrailingPosition);
+	mRegex->setObjectName("regex");
+	mRegex->setCheckable(true);
+	mRegex->setToolTip(tr("Search with a regular expression, e.g. ^IMG_\\d+\\.jpg$"));
 	QTimer *delay = new QTimer(this);
 	delay->setSingleShot(true);
 	delay->setInterval(250);
 	connect(mSearch, &QLineEdit::textChanged, delay, qOverload<>(&QTimer::start));
 	connect(delay, &QTimer::timeout, this, &MainWin::filterChanged);
+	connect(mRegex, &QAction::toggled, this, [this] { updateIcons(); filterChanged(); });
 	QAction *find = new QAction(this);
 	find->setShortcut(QKeySequence::Find);
 	connect(find, &QAction::triggered, this, [this] { mSearch->setFocus(); mSearch->selectAll(); });
@@ -337,6 +342,7 @@ void MainWin::updateIcons()
 	mPassword->setIcon(Icons::get("lock"));
 	mQuit->setIcon(Icons::get("log-out"));
 	mAbout->setIcon(Icons::get("info"));
+	mRegex->setIcon(Icons::pixmap("regex", 16, palette().color(mRegex->isChecked() ? QPalette::Highlight : QPalette::PlaceholderText), devicePixelRatioF()));
 	mRecursive->setIcon(Icons::get("folder-tree"));
 	mPreview->setIcon(Icons::get("image"));
 	mOpenOriginal->setIcon(Icons::get("external-link"));
@@ -576,6 +582,7 @@ void MainWin::loadEntries(bool stay, bool fresh)
 	EntryModel::Filter filter;
 
 	filter.text = mSearch->text();
+	filter.regex = mRegex->isChecked();
 	filter.fileType = mType->currentData().toString();
 	if(filter.fileType.isEmpty()) filter.type = static_cast<EntryModel::TypeFilter>(mType->currentIndex());
 	if(mUseDate->isChecked()) {
@@ -636,6 +643,7 @@ void MainWin::updateCount()
 		hint = tr("Create a new catalog or open an existing one.");
 	} else if(shown == 0) {
 		if((mFolders->rowCount() == 0) || (mFolders->item(0)->rowCount() == 0)) hint = tr("The catalog is still empty. \"Add medium\" reads a CD, a disk or a folder.");
+		else if(!mEntries->filterError().isEmpty()) hint = tr("This is not a valid regular expression: %1").arg(mEntries->filterError());
 		else if(total > 0)					   hint = tr("Nothing found.");
 		else if(!mRecursive->isChecked() && mTree->model()->hasChildren(mTree->currentIndex())) hint = tr("There are only subfolders here. \"Include subfolders\" shows their files as well.");
 		else								   hint = tr("There are no files here.");
@@ -857,7 +865,6 @@ void MainWin::closeEvent(QCloseEvent *event)
 	settings.setValue("geometry", saveGeometry());
 	settings.setValue("splitter", mSplitter->saveState());
 	settings.setValue("thumbSize", mSize->value());
-	settings.setValue("recursive", mRecursive->isChecked());
 	settings.setValue("sort", mSort->currentIndex());
 	settings.setValue("descending", mDescending->isChecked());
 	settings.setValue("showTags", mShowTags->isChecked());
@@ -1067,11 +1074,11 @@ void MainWin::about()
 	box.setWindowTitle(tr("About Thumbarium"));
 	box.setIconPixmap(Icons::pixmap("thumbarium", 64, palette().color(QPalette::WindowText), devicePixelRatioF()));
 	box.setTextFormat(Qt::RichText);
-	box.setText(QString("<h3>Thumbarium %1</h3>").arg(THUMBARIUM_VERSION)
+	box.setText(QString("<h3>Thumbarium %1 %2</h3>").arg(THUMBARIUM_VERSION, THUMBARIUM_STAGE)
 				+ (built.isValid() ? "<p>" + tr("Compiled on %1").arg(QLocale().toString(built, QLocale::ShortFormat)) + "</p>" : QString())
-				+ tr("<p>Offline catalogue for photos and films.</p>"
+				+ "<p><b>" + tr("Alpha version: for trying out, not for the only copy of anything.") + "</b></p>"
+				+ tr("<p>Offline media catalogue.</p>"
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
-					 "<p>Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).</p>"
 					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
 					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).</p>").arg(qVersion()));
 	box.addButton(QMessageBox::Close);

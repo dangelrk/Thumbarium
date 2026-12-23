@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ronny Krueger
-# Thumbarium - offline catalogue for photos and films. See docs/BUILD.md.
+# Thumbarium - offline media catalogue. See docs/BUILD.md.
 cmake_minimum_required(VERSION 3.21)
 if(CMAKE_CURRENT_SOURCE_DIR MATCHES " ")
     message(FATAL_ERROR "Please use a folder without spaces, Qt's translation tools cannot handle them")
@@ -14,7 +14,7 @@ if(CMAKE_HOST_APPLE AND NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
     string(REGEX REPLACE "\\..*" ".0" macos "${macos}")
     set(CMAKE_OSX_DEPLOYMENT_TARGET ${macos} CACHE STRING "oldest macOS")
 endif()
-project(Thumbarium VERSION 0.1.0 LANGUAGES C CXX)
+project(Thumbarium VERSION 0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,7 +70,7 @@ else()
     # nothing in these libraries may replace what Qt uses
     target_link_options(thumbarium_lib INTERFACE LINKER:--exclude-libs,ALL)
 endif()
-target_compile_definitions(thumbarium_lib PUBLIC THUMBARIUM_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(thumbarium_lib PUBLIC THUMBARIUM_VERSION="${PROJECT_VERSION}" THUMBARIUM_STAGE="Alpha")
 target_compile_options(thumbarium_lib PRIVATE -Wall -Wextra)
 
 add_executable(thumbarium WIN32 MACOSX_BUNDLE src/ui/main.cpp icons/icons.qrc)
@@ -84,6 +84,9 @@ add_custom_command(OUTPUT buildtime.cpp
 target_sources(thumbarium PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/buildtime.cpp)
 if(WIN32)
     # icon and version of the .exe
+    if(NOT PROJECT_VERSION_PATCH)
+        set(PROJECT_VERSION_PATCH 0)
+    endif()
     configure_file(install/windows/thumbarium.rc.in ${CMAKE_CURRENT_BINARY_DIR}/thumbarium.rc @ONLY)
     target_sources(thumbarium PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/thumbarium.rc)
 endif()

@@ -64,6 +64,7 @@ class TestUi : public QObject
 		void documents();
 		void password();
 		void sortOrder();
+		void regexSearch();
 		void settingsChoices();
 		void dialogs();
 		void aboutBox();
@@ -352,7 +353,10 @@ void TestUi::pictureQuality()
 	QImage noise(301, 201, QImage::Format_RGB32);
 	quint32 seed = 1;
 	for(int y = 0; y < noise.height(); y++) {
-		for(int x = 0; x < noise.width(); x++) noise.setPixel(x, y, qRgb((seed = seed * 1664525 + 1013904223) >> 24, seed >> 16 & 255, seed >> 8 & 255));
+		for(int x = 0; x < noise.width(); x++) {
+			seed = seed * 1664525 + 1013904223;
+			noise.setPixel(x, y, qRgb(seed >> 24, seed >> 16 & 255, seed >> 8 & 255));
+		}
 	}
 	// real size: exactly the same pixels, also on the screen
 	QCOMPARE(resample(noise, QRectF(noise.rect()), noise.size()), noise);
@@ -732,6 +736,42 @@ void TestUi::password()
 	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
 	QVERIFY(!win.useCatalog(file, false));			// forgotten with closing, and cancelled now
 	QVERIFY(win.windowTitle().startsWith("place"));
+}
+
+void TestUi::regexSearch()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QTreeView *tree = win.findChild<QTreeView *>();
+	tree->setCurrentIndex(tree->model()->index(0, 0));
+	QLineEdit *search = win.findChild<QLineEdit *>("search");
+	QAction	  *regex  = win.findChild<QAction *>("regex");
+	QLabel	  *hint	  = win.findChild<QLabel *>("hint");
+
+	// "Bild 1.jpg" to "Bild 500.jpg"
+	const QString pattern = "^bild [1-3]\\d\\.JPG$";
+	search->setText(pattern);
+	QTRY_COMPARE(win.entries()->rowCount(), 0);		// as plain text
+	regex->setChecked(true);
+	QTRY_COMPARE(win.entries()->rowCount(), 30);
+	shot(&win, "21-regex");
+	search->setText("bild (1|2)\\.");
+	QTRY_COMPARE(win.entries()->rowCount(), 2);
+
+	search->setText("bild (1");		// not finished yet
+	QTRY_COMPARE(win.entries()->rowCount(), 0);
+	QVERIFY(!win.entries()->filterError().isEmpty());
+	QVERIFY(!hint->isHidden());
+	QVERIFY2(hint->text().contains(win.entries()->filterError()), qPrintable(hint->text()));
+	search->setText(" ");
+	QTRY_VERIFY(win.entries()->filterError().isEmpty());
+
+	// plain text again: a dot is only a dot
+	regex->setChecked(false);
+	search->setText("Bild.1");
+	QTest::qWait(400);
+	QCOMPARE(win.entries()->rowCount(), 0);
 }
 
 void TestUi::sortOrder()

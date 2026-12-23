@@ -304,6 +304,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>Search with a regular expression, e.g. ^IMG_\d+\.jpg$</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>All files</source>
             <translation type="unfinished" />
         </message>
@@ -427,6 +431,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>This is not a valid regular expression: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>Nothing found.</source>
             <translation type="unfinished" />
         </message>
@@ -484,6 +492,14 @@
         </message>
         <message>
             <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Alpha version: for trying out, not for the only copy of anything.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -623,10 +639,6 @@
         </message>
         <message>
             <source>About Thumbarium</source>
-            <translation type="unfinished" />
-        </message>
-        <message>
-            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished" />
         </message>
         <message>

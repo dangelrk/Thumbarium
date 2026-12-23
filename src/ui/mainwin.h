@@ -87,6 +87,7 @@ class MainWin : public QMainWindow
 		QLabel				 *mHint;
 		QLabel				 *mCount;
 		QLineEdit			 *mSearch;
+		QAction				 *mRegex;		// button in the search field
 		QComboBox			 *mType;
 		QComboBox			 *mSort;
 		QToolButton			 *mOrder;

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QRegularExpression>
 #include <QAbstractListModel>
 #include <QCache>
 #include <QDate>
@@ -50,6 +51,7 @@ class EntryModel : public QAbstractListModel
 		};
 		struct Filter {
 			QString	   text;
+			bool	   regex = false;		// "text" is a regular expression
 			TypeFilter type = AllFiles;
 			QString	   fileType;	// like "JPG", empty: all
 			QDate	   from;		// invalid: no limit
@@ -72,9 +74,12 @@ class EntryModel : public QAbstractListModel
 		void setDataBase(DataBase *db);
 		void setFolder(DataBase::Id folder, bool recursive);
 		void setFilter(const Filter &filter);
+		// what is wrong with the regular expression, empty if nothing is
+		QString filterError() const;
 		// asks the catalog only for another folder or if "fresh"
 		bool load(DataBase::Id folder, bool recursive, const Filter &filter, bool fresh);
 		void setSorting(SortKey key, Qt::SortOrder order);
+		void takeFilter(const Filter &filter);
 		bool reload();		// false if the catalog cannot be read
 
 		const Item &item(int row) const { return mAll.at(mVisible.at(row)); }
@@ -90,6 +95,7 @@ class EntryModel : public QAbstractListModel
 		DataBase::Id  mFolder	= 0;
 		bool		  mRecursive = false;
 		Filter		  mFilter;
+		QRegularExpression mPattern;
 		SortKey		  mSortKey	 = SortName;
 		Qt::SortOrder mSortOrder = Qt::AscendingOrder;
 		QList<Item>	  mAll;

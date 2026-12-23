@@ -84,10 +84,22 @@ void EntryModel::setFolder(DataBase::Id folder, bool recursive)
 	reload();
 }
 
-void EntryModel::setFilter(const Filter &filter)
+void EntryModel::takeFilter(const Filter &filter)
 {
 	mFilter		 = filter;
-	mFilter.text = filter.text.trimmed().normalized(QString::NormalizationForm_C);
+	// blanks count in a regular expression, but alone they are no search
+	mFilter.text = ((filter.regex && !filter.text.trimmed().isEmpty()) ? filter.text : filter.text.trimmed()).normalized(QString::NormalizationForm_C);
+	mPattern	 = filter.regex ? QRegularExpression(mFilter.text, QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption) : QRegularExpression();
+}
+
+QString EntryModel::filterError() const
+{
+	return mPattern.isValid() ? QString() : mPattern.errorString();
+}
+
+void EntryModel::setFilter(const Filter &filter)
+{
+	takeFilter(filter);
 	apply();
 }
 
@@ -95,8 +107,7 @@ bool EntryModel::load(DataBase::Id folder, bool recursive, const Filter &filter,
 {
 	const bool same = !fresh && (folder == mFolder) && (recursive == mRecursive);
 
-	mFilter		 = filter;
-	mFilter.text = filter.text.trimmed().normalized(QString::NormalizationForm_C);
+	takeFilter(filter);
 	mFolder		 = folder;
 	mRecursive	 = recursive;
 	if(!same) return reload();
@@ -198,7 +209,9 @@ bool EntryModel::matches(const Item &item) const
 		if((item.time == 0) || (mFilter.from.isValid() && (date < mFilter.from)) || (mFilter.to.isValid() && (date > mFilter.to))) return false;
 	}
 
-	return mFilter.text.isEmpty() || item.name.normalized(QString::NormalizationForm_C).contains(mFilter.text, Qt::CaseInsensitive);
+	if(mFilter.text.isEmpty()) return true;
+	const QString name = item.name.normalized(QString::NormalizationForm_C);
+	return mFilter.regex ? mPattern.match(name).hasMatch() : name.contains(mFilter.text, Qt::CaseInsensitive);
 }
 
 void EntryModel::apply()
@@ -206,7 +219,7 @@ void EntryModel::apply()
 	beginResetModel();
 
 	mVisible.clear();
-	for(int i = 0; i < mAll.size(); i++) {
+	for(int i = 0; mPattern.isValid() && (i < mAll.size()); i++) {
 		if(matches(mAll.at(i))) mVisible.append(i);
 	}
 

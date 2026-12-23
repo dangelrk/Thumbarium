@@ -17,7 +17,7 @@
 // portions and stored portion by portion. Cancelling keeps what is done; the
 // next refresh continues with whatever is still pending. The originals are
 // only read.
-class ScanJob : public Job
+class ScanJob final : public Job
 {
 	Q_OBJECT
 
@@ -41,9 +41,13 @@ class ScanJob : public Job
 		ScanJob(const QString &catalog, const QString &path, const QString &name, FolderRecord::Type type, QObject *parent = nullptr);
 		// refresh of the medium with this top level folder
 		ScanJob(const QString &catalog, const QString &path, DataBase::Id medium, const ConfirmFunction &confirm, QObject *parent = nullptr);
+		~ScanJob() override;
 
 		// accept another volume than last time, e.g. after copying to a new disk
 		void setAnyVolume(bool any) { mAnyVolume = any; }
+
+		// read damaged files again, too, e.g. after cleaning a CD
+		void setRetryFailed(bool retry) { mRetryFailed = retry; }
 
 		QString title() const override;
 
@@ -62,7 +66,10 @@ class ScanJob : public Job
 			qint64	modified = 0;
 		};
 		struct DiskFolder {
+			QString			name;
 			QString			path;		// relative to the medium, "" is the medium itself
+			int				parent	   = -1;	// in mDisk
+			bool			unreadable = false;
 			QList<DiskFile> files;
 		};
 		struct Task {
@@ -78,12 +85,13 @@ class ScanJob : public Job
 		DataBase::Id	   mMedium = 0;
 		bool			   mIsNew  = true;
 		bool			   mAnyVolume = false;
+		bool			   mRetryFailed = false;
 		ConfirmFunction	   mConfirm;
 
 		Summary			   mSummary;
 		JobProgress		   mState;
 		QList<DiskFolder>  mDisk;
-		QStringList		   mUnreadable;		// relative paths
+		MediumRecord	   mVolume;			// where the files are being read from
 		MediaSettings	   mSettings;
 		bool			   mOptical = false;
 
@@ -91,7 +99,8 @@ class ScanJob : public Job
 		Result updateCatalog(DataBase &db);
 		Result readFiles(DataBase &db);
 
-		bool   isUnreadable(const QString &path) const;
+		bool	isMediumThere() const;
+		QString lostText() const;
 		bool   collectTasks(DataBase &db, QList<Task> &tasks, QList<Task> &suspects);
 		bool   setStatus(DataBase &db, const QList<Task> &tasks, int status);
 		bool   store(DataBase &db, const Task &task, const MediaResult &result);

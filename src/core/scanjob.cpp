@@ -18,7 +18,11 @@
 #include <QThreadPool>
 #include <QVariant>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
 #include <filesystem>
+#endif
 
 // a single file may not hold up the scan for longer
 static const qint64 FileTimeout = 3 * 60 * 1000;
@@ -45,10 +49,65 @@ static bool isSystemName(const QString &name)
 	return name.startsWith("._") || name.startsWith(".Trash-") || names.contains(name.toLower());
 }
 
-// macOS and Windows may spell the same umlaut with different code points
-static QString key(const QString &name)
+// Finds the partner of each name from the disk in the catalog, -1 if there is
+// none. The exact name wins; then the same name with other code points (macOS
+// and Windows may spell an umlaut differently), then with other capitals.
+static QList<int> match(const QStringList &disk, const QStringList &known)
 {
-	return name.normalized(QString::NormalizationForm_C);
+	QList<int>	result(disk.size(), -1);
+	QList<bool> taken(known.size(), false);
+
+	for(int round = 0; round < 3; round++) {
+		const auto key = [round](const QString &name) {
+			if(round == 0) return name;
+			const QString normal = name.normalized(QString::NormalizationForm_C);
+			return (round == 1) ? normal : normal.toCaseFolded();
+		};
+
+		QMultiHash<QString, int> open;
+		for(int i = static_cast<int>(known.size()) - 1; i >= 0; i--) {
+			if(!taken.at(i)) open.insert(key(known.at(i)), i);
+		}
+		if(open.isEmpty()) break;
+		for(int i = 0; i < disk.size(); i++) {
+			if(result.at(i) >= 0) continue;
+			const auto it = open.find(key(disk.at(i)));
+			if(it == open.end()) continue;
+			result[i]	= *it;
+			taken[*it] = true;
+			open.erase(it);
+		}
+	}
+
+	return result;
+}
+
+// Lists a folder to its end, because Qt does not tell an empty folder from an
+// unreadable one, nor whether the drive gave up in the middle
+static bool isListable(const QString &folder)
+{
+#ifdef Q_OS_WIN
+	QString pattern = QDir::toNativeSeparators(QDir(folder).absoluteFilePath("*"));
+	// longer paths than 260 characters need this prefix
+	if(pattern.startsWith("\\\\")) pattern = "\\\\?\\UNC\\" + pattern.mid(2);
+	else							   pattern.prepend("\\\\?\\");
+
+	WIN32_FIND_DATAW data;
+	const HANDLE	 handle = FindFirstFileW(reinterpret_cast<const wchar_t *>(pattern.utf16()), &data);
+	// the root of an empty volume has not even "."
+	if(handle == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
+	while(FindNextFileW(handle, &data)) {}
+	const bool complete = (GetLastError() == ERROR_NO_MORE_FILES);
+	FindClose(handle);
+
+	return complete;
+#else
+	std::error_code						error;
+	std::filesystem::directory_iterator it(QFileInfo(folder).filesystemFilePath(), error);
+	while(!error && (it != std::filesystem::directory_iterator())) it.increment(error);
+
+	return !error;
+#endif
 }
 
 static QString joined(const QString &folder, const QString &name)
@@ -64,6 +123,11 @@ ScanJob::ScanJob(const QString &catalog, const QString &path, const QString &nam
 ScanJob::ScanJob(const QString &catalog, const QString &path, DataBase::Id medium, const ConfirmFunction &confirm, QObject *parent)
 	: Job(parent), mCatalog(catalog), mPath(path), mMedium(medium), mIsNew(false), mConfirm(confirm)
 {
+}
+
+ScanJob::~ScanJob()
+{
+	stop();
 }
 
 QString ScanJob::title() const
@@ -103,7 +167,8 @@ Job::Result ScanJob::work()
 		}
 	}
 
-	mOptical = MediumRecord::fromPath(mPath).isOptical();
+	mVolume	 = MediumRecord::fromPath(mPath);
+	mOptical = mVolume.isOptical();
 
 	Result res = listFolders();
 	if(res == Succeeded) res = updateCatalog(db);
@@ -115,19 +180,19 @@ Job::Result ScanJob::work()
 // Step 1: the names of all folders and files
 Job::Result ScanJob::listFolders()
 {
-	QStringList todo = {""};
-	const QDir	root(mPath);
+	QList<DiskFolder> todo = {DiskFolder()};
+	const QDir		  root(mPath);
 
 	mState.step = tr("Listing folders");
 	report(mState, true);
 
 	while(!todo.isEmpty()) {
-		DiskFolder	  folder;
-		folder.path = todo.takeLast();
-		const QString full	= folder.path.isEmpty() ? mPath : root.filePath(folder.path);
-		QStringList	  children;
+		DiskFolder		  folder = todo.takeLast();
+		const QString	  full	 = folder.path.isEmpty() ? mPath : root.filePath(folder.path);
+		const int		  index	 = static_cast<int>(mDisk.size());
+		QList<DiskFolder> children;
 
-		QDirIterator it(full, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+		QDirIterator it(full, QDir::Files | QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot);
 		while(it.hasNext()) {
 			it.next();
 			if(isCancelled()) return Cancelled;
@@ -138,7 +203,12 @@ Job::Result ScanJob::listFolders()
 
 			if(info.isDir()) {
 				// links could lead out of the medium or in circles
-				if(!info.isSymLink() && !info.isJunction()) children << joined(folder.path, name);
+				if(info.isSymLink() || info.isJunction()) continue;
+				DiskFolder child;
+				child.name	 = name;
+				child.path	 = joined(folder.path, name);
+				child.parent = index;
+				children << child;
 			} else {
 				folder.files.append({name, info.size(), info.lastModified().toSecsSinceEpoch()});
 				mState.count++;
@@ -147,29 +217,28 @@ Job::Result ScanJob::listFolders()
 			}
 		}
 
-		// Qt does not tell an empty folder from an unreadable one
-		std::error_code error;
-		std::filesystem::directory_iterator check(QFileInfo(full).filesystemFilePath(), error);
-		if(error) {
+		if(!isListable(full)) {
 			if(folder.path.isEmpty()) return fail(tr("The folder %1 cannot be read.").arg(QDir::toNativeSeparators(mPath)));
-			mUnreadable << folder.path;
+			folder.unreadable = true;
+			mSummary.unreadable << folder.path;
 		}
 
 		mDisk.append(folder);
 		todo << children;
 	}
 
-	mSummary.unreadable = mUnreadable;
-
-	return Succeeded;
+	// a drive that vanished may look like one empty folder after the other
+	return isMediumThere() ? Succeeded : fail(lostText());
 }
 
-bool ScanJob::isUnreadable(const QString &path) const
+bool ScanJob::isMediumThere() const
 {
-	for(const QString &folder : mUnreadable) {
-		if((path == folder) || path.startsWith(folder + '/')) return true;
-	}
-	return false;
+	return QDir(mPath).exists() && mVolume.isSameVolume(MediumRecord::fromPath(mPath));
+}
+
+QString ScanJob::lostText() const
+{
+	return tr("The medium \"%1\" can no longer be reached. What has been read is kept, \"Refresh medium\" continues from there.").arg(mName);
 }
 
 // Step 2: compare with the catalog and enter the differences, all or nothing
@@ -177,78 +246,111 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 {
 	struct Known {
 		DataBase::Id id;
+		QString		 name;
 		qint64		 size;
 		qint64		 modified;
 		bool		 seen;
 	};
 	struct KnownFolder {
-		DataBase::Id		  id = 0;
-		QString				  path;
-		bool				  seen = false;
-		QHash<QString, Known> files;
+		DataBase::Id id = 0;
+		QString		 name;
+		int			 parent		= -1;
+		bool		 seen		= false;
+		bool		 unreadable = false;	// it or a folder above: nobody knows what is in there
+		QList<int>	 children;
+		QList<Known> files;
 	};
 
-	QHash<QString, KnownFolder> known;		// by normalised relative path
+	QList<KnownFolder> known;				// parents come before children, like in mDisk
+	QList<int>		   folderOf(mDisk.size(), -1);		// partners in "known"
+	QList<QList<int>>  filesOf(mDisk.size());
 
 	mState		= JobProgress();
 	mState.step = tr("Comparing with the catalog");
 	report(mState, true);
 
-	// a transaction from the first read on, nobody may change it meanwhile
 	if(!mIsNew) {
-		QList<QPair<DataBase::Id, QString>> todo = {{mMedium, ""}};
 		QSqlQuery folders = db.newQuery(), files = db.newQuery();
 		folders.prepare("SELECT id, name FROM Folder WHERE parent = ?");
 		files.prepare("SELECT id, filename, filesize, mtime, status FROM Entry WHERE folder = ?");
 
-		while(!todo.isEmpty()) {
-			const auto	current = todo.takeLast();
-			KnownFolder folder;
-			folder.id	= current.first;
-			folder.path = current.second;
-
-			folders.bindValue(0, folder.id);
-			files.bindValue(0, folder.id);
+		KnownFolder top;
+		top.id = mMedium;
+		known << top;
+		for(int i = 0; i < known.size(); i++) {
+			folders.bindValue(0, known.at(i).id);
+			files.bindValue(0, known.at(i).id);
 			if(!folders.exec() || !files.exec()) return fail(tr("The catalog cannot be read."));
-			while(folders.next()) todo.append({folders.value(0).toLongLong(), joined(folder.path, folders.value(1).toString())});
+			while(folders.next()) {
+				KnownFolder child;
+				child.id	 = folders.value(0).toLongLong();
+				child.name	 = folders.value(1).toString();
+				child.parent = i;
+				known[i].children << static_cast<int>(known.size());
+				known << child;
+			}
 			while(files.next()) {
-				folder.files.insert(key(files.value(1).toString()), {files.value(0).toLongLong(), files.value(2).toLongLong(), files.value(3).toLongLong(), false});
+				known[i].files.append({files.value(0).toLongLong(), files.value(1).toString(), files.value(2).toLongLong(), files.value(3).toLongLong(), false});
 				const int status = files.value(4).toInt();
 				if((status != EntryRecord::ES_OK) && (status != EntryRecord::ES_FAILED)) mSummary.unfinished++;
 			}
-			known.insert(key(folder.path), folder);
 			if(isCancelled()) return Cancelled;
 		}
+		folderOf[0] = 0;
 	}
 
-	// FAT stores the time in steps of two seconds
+	// FAT stores the time in steps of two seconds, and as local time: it moves
+	// by whole hours with daylight saving time or on another system
 	const auto same = [](const Known &entry, const DiskFile &file) {
-		return (entry.size == file.size) && (qAbs(entry.modified - file.modified) <= 2);
+		const qint64 shift = qAbs(entry.modified - file.modified), rest = shift % 3600;
+		return (entry.size == file.size) && (shift <= 14 * 3600 + 2) && ((rest <= 2) || (rest >= 3598));
 	};
 
-	for(const DiskFolder &folder : std::as_const(mDisk)) {
-		const auto it = known.find(key(folder.path));
-		if(it == known.end()) {
+	QList<QList<int>> childrenOf(mDisk.size());
+	for(int i = 1; i < mDisk.size(); i++) childrenOf[mDisk.at(i).parent] << i;
+
+	for(int i = 0; i < mDisk.size(); i++) {
+		const DiskFolder &folder = mDisk.at(i);
+		if(folderOf.at(i) < 0) {
 			mSummary.added += static_cast<int>(folder.files.size());
+			filesOf[i] = QList<int>(folder.files.size(), -1);
 			continue;
 		}
-		it->seen = true;
-		for(const DiskFile &file : folder.files) {
-			const auto entry = it->files.find(key(file.name));
-			if(entry == it->files.end()) {
+
+		KnownFolder &partner = known[folderOf.at(i)];
+		partner.seen	   = true;
+		partner.unreadable = folder.unreadable;
+
+		QStringList diskNames, knownNames;
+		for(int child : std::as_const(childrenOf.at(i))) diskNames << mDisk.at(child).name;
+		for(int child : std::as_const(partner.children)) knownNames << known.at(child).name;
+		const QList<int> folders = match(diskNames, knownNames);
+		for(int k = 0; k < folders.size(); k++) {
+			if(folders.at(k) >= 0) folderOf[childrenOf.at(i).at(k)] = partner.children.at(folders.at(k));
+		}
+
+		diskNames.clear();
+		knownNames.clear();
+		for(const DiskFile &file : folder.files) diskNames << file.name;
+		for(const Known &entry : std::as_const(partner.files)) knownNames << entry.name;
+		filesOf[i] = match(diskNames, knownNames);
+		for(int k = 0; k < folder.files.size(); k++) {
+			if(filesOf.at(i).at(k) < 0) {
 				mSummary.added++;
 			} else {
-				entry->seen = true;
-				if(!same(*entry, file)) mSummary.changed++;
+				Known &entry = partner.files[filesOf.at(i).at(k)];
+				entry.seen = true;
+				if(!same(entry, folder.files.at(k))) mSummary.changed++;
 			}
 		}
 	}
 
 	QList<DataBase::Id> missingFiles, missingFolders;
-	for(const KnownFolder &folder : std::as_const(known)) {
-		if(isUnreadable(key(folder.path)) || isUnreadable(folder.path)) continue;
+	for(KnownFolder &folder : known) {
+		if((folder.parent >= 0) && known.at(folder.parent).unreadable) folder.unreadable = true;
+		if(folder.unreadable) continue;
 		if(!folder.seen) missingFolders << folder.id;
-		for(const Known &entry : folder.files) {
+		for(const Known &entry : std::as_const(folder.files)) {
 			if(!entry.seen) missingFiles << entry.id;
 		}
 	}
@@ -262,6 +364,7 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 
 	const auto broken = [&]() {
 		db.rollback();
+		if(mIsNew) mMedium = 0;		// nothing there to continue with
 		return isCancelled() ? Cancelled : fail(tr("The catalog cannot be written."));
 	};
 
@@ -274,7 +377,8 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 		mMedium = root.getId();
 		KnownFolder folder;
 		folder.id = mMedium;
-		known.insert("", folder);
+		known << folder;
+		folderOf[0] = 0;
 	}
 
 	MediumRecord medium = MediumRecord::fromPath(mPath);
@@ -282,47 +386,71 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 	medium.scanned = QDateTime::currentSecsSinceEpoch();
 	if(!medium.save(&db)) return broken();
 
-	QSqlQuery addFile = db.newQuery(), changeFile = db.newQuery(), dropPreviews = db.newQuery();
+	QSqlQuery addFile = db.newQuery(), changeFile = db.newQuery(), dropPreviews = db.newQuery(), dropDetail = db.newQuery(), nameFile = db.newQuery(), nameFolder = db.newQuery();
 	addFile.prepare("INSERT INTO Entry (filename, folder, generictype, filesize, mtime, status) VALUES (?, ?, ?, ?, ?, ?)");
-	changeFile.prepare("UPDATE Entry SET filesize = ?, mtime = ?, status = ?, error = NULL, fingerprint = NULL WHERE id = ?");
+	changeFile.prepare("UPDATE Entry SET filesize = ?, mtime = ?, status = ?, generictype = ?, error = NULL, fingerprint = NULL WHERE id = ?");
 	dropPreviews.prepare("DELETE FROM Preview WHERE entry = ?");
+	dropDetail.prepare("DELETE FROM Detail WHERE entry = ?");
+	// files are opened by the name in the catalog, so it must be the one on the disk
+	nameFile.prepare("UPDATE Entry SET filename = ? WHERE id = ?");
+	nameFolder.prepare("UPDATE Folder SET name = ? WHERE id = ?");
 
 	mState.total = mDisk.size();
 	mState.count = 0;
-	for(const DiskFolder &folder : std::as_const(mDisk)) {		// parents come before children
-		auto it = known.find(key(folder.path));
-		if(it == known.end()) {
-			const qsizetype slash = folder.path.lastIndexOf('/');
-			FolderRecord	record(&db);
-			record.setName(folder.path.mid(slash + 1));
-			record.setParent(known.value(key(folder.path.left(qMax(slash, qsizetype(0))))).id);
+	for(int i = 0; i < mDisk.size(); i++) {		// parents come before children
+		const DiskFolder &folder = mDisk.at(i);
+		if(folderOf.at(i) < 0) {
+			FolderRecord record(&db);
+			record.setName(folder.name);
+			record.setParent(known.at(folderOf.at(folder.parent)).id);
 			record.setType(FolderRecord::FR_FOLDER);
-			if((record.getParent() == 0) || !record.save()) return broken();
+			if(!record.save()) return broken();
 			KnownFolder added;
-			added.id = record.getId();
-			it		 = known.insert(key(folder.path), added);
+			added.id	= record.getId();
+			added.name	= folder.name;
+			folderOf[i] = static_cast<int>(known.size());
+			known << added;
 		}
 
-		for(const DiskFile &file : folder.files) {
+		const KnownFolder &partner = known.at(folderOf.at(i));
+		if((i > 0) && (partner.name != folder.name)) {
+			nameFolder.bindValue(0, folder.name);
+			nameFolder.bindValue(1, partner.id);
+			if(!nameFolder.exec()) return broken();
+		}
+
+		for(int k = 0; k < folder.files.size(); k++) {
+			const DiskFile		   &file   = folder.files.at(k);
+			const int				index  = mIsNew ? -1 : filesOf.at(i).at(k);
 			const FileType::Generic type   = FileType::fromFileName(file.name);
 			const int				status = (type == FileType::GT_UNKNOWN) ? EntryRecord::ES_OK : EntryRecord::ES_PENDING;
-			const auto				entry  = it->files.constFind(key(file.name));
 
-			if(entry == it->files.constEnd()) {
+			if(index < 0) {
 				addFile.bindValue(0, file.name);
-				addFile.bindValue(1, it->id);
+				addFile.bindValue(1, partner.id);
 				addFile.bindValue(2, static_cast<int>(type));
 				addFile.bindValue(3, file.size);
 				addFile.bindValue(4, file.modified);
 				addFile.bindValue(5, status);
 				if(!addFile.exec()) return broken();
-			} else if(!same(*entry, file)) {
+				continue;
+			}
+
+			const Known &entry = partner.files.at(index);
+			if(entry.name != file.name) {
+				nameFile.bindValue(0, file.name);
+				nameFile.bindValue(1, entry.id);
+				if(!nameFile.exec()) return broken();
+			}
+			if(!same(entry, file)) {
 				changeFile.bindValue(0, file.size);
 				changeFile.bindValue(1, file.modified);
 				changeFile.bindValue(2, status);
-				changeFile.bindValue(3, entry->id);
-				dropPreviews.bindValue(0, entry->id);
-				if(!changeFile.exec() || !dropPreviews.exec()) return broken();
+				changeFile.bindValue(3, static_cast<int>(type));
+				changeFile.bindValue(4, entry.id);
+				dropPreviews.bindValue(0, entry.id);
+				dropDetail.bindValue(0, entry.id);
+				if(!changeFile.exec() || !dropPreviews.exec() || !dropDetail.exec()) return broken();
 			}
 		}
 
@@ -357,11 +485,14 @@ bool ScanJob::collectTasks(DataBase &db, QList<Task> &tasks, QList<Task> &suspec
 	QSqlQuery query = db.newQuery();
 
 	// folder paths come from the catalog, so files of missing folders just fail
+	// a file without fingerprint could not even be opened, e.g. because another
+	// program locked it: that is worth another try, a damaged one only on demand
 	query.prepare("WITH RECURSIVE Tree (id, path) AS (SELECT id, '' FROM Folder WHERE id = ? "
 				  "UNION ALL SELECT f.id, t.path || f.name || '/' FROM Folder f JOIN Tree t ON f.parent = t.id) "
-				  "SELECT e.id, t.path || e.filename, e.generictype, e.status FROM Entry e JOIN Tree t ON e.folder = t.id "
-				  "WHERE e.status IN (1, 2, 4) ORDER BY t.path, e.filename");
+				  "SELECT e.id, t.path || e.filename, e.generictype, e.status, length(e.fingerprint) FROM Entry e JOIN Tree t ON e.folder = t.id "
+				  "WHERE e.status IN (1, 2, 4) OR (e.status = 3 AND (? OR e.fingerprint IS NULL)) ORDER BY t.path, e.filename");
 	query.addBindValue(mMedium);
+	query.addBindValue(mRetryFailed);
 	if(!query.exec()) return false;
 
 	const QDir root(mPath);
@@ -371,10 +502,20 @@ bool ScanJob::collectTasks(DataBase &db, QList<Task> &tasks, QList<Task> &suspec
 		switch(query.value(3).toInt()) {
 			case EntryRecord::ES_PENDING: tasks << task;	break;
 			case EntryRecord::ES_WORKING: suspects << task; break;
+			case EntryRecord::ES_FAILED: {
+				// see below: an empty fingerprint is what made the program crash
+				const bool crashed = !query.isNull(4) && (query.value(4).toInt() == 0);
+				(crashed ? suspects : tasks) << task;
+				break;
+			}
 			default: {
 				MediaResult result;
 				result.error = tr("Thumbarium crashed while reading this file, it is skipped");
 				if(!store(db, task, result)) return false;
+				QSqlQuery mark = db.newQuery();
+				mark.prepare("UPDATE Entry SET fingerprint = x'' WHERE id = ?");
+				mark.addBindValue(task.id);
+				if(!mark.exec()) return false;
 				mState.errors++;
 			}
 		}
@@ -409,6 +550,10 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	if(!query.exec()) return false;
 
 	query.prepare("DELETE FROM Preview WHERE entry = ?");
+	query.addBindValue(task.id);
+	if(!query.exec()) return false;
+
+	query.prepare("DELETE FROM Detail WHERE entry = ?");
 	query.addBindValue(task.id);
 	if(!query.exec()) return false;
 
@@ -469,7 +614,12 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 
 	// the mark must be on the disk before a file can do any harm
 	const int working = alone ? EntryRecord::ES_SUSPECT : EntryRecord::ES_WORKING;
-	if(!setStatus(db, tasks, working)) return fail(readError);
+	if(!db.beginTransaction()) return fail(readError);
+	if(!setStatus(db, tasks, working)) {
+		db.rollback();
+		return fail(readError);
+	}
+	if(!db.commit()) return fail(readError);
 
 	QList<MediaResult>	results(tasks.size());
 	QList<bool>			finished(tasks.size(), false);
@@ -498,7 +648,9 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 			};
 
 			MediaResult result = MediaReader::read(tasks.at(i).path, tasks.at(i).type, mSettings, stop);
-			if(isCancelled() && !result.ok) return;		// not its fault, stays pending
+			// Stays pending: an error is not its fault, and a film may have got
+			// only some of its pictures
+			if(isCancelled()) return;
 			if(timedOut && !result.ok) result.error = tr("Reading took too long");
 
 			QMutexLocker lock(&mutex);
@@ -521,6 +673,17 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 		report(state);
 	}
 
+	// Somebody took the medium away: that says nothing about the files
+	const bool lost = (errors > 0) && !isMediumThere();
+	if(lost) {
+		for(qsizetype i = 0; i < tasks.size(); i++) {
+			if(!finished.at(i) || results.at(i).ok) continue;
+			finished[i] = false;
+			errors--;
+			count--;
+		}
+	}
+
 	done			+= effortDone;
 	mState.count	+= count;
 	mState.errors	+= errors;
@@ -539,5 +702,6 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 
 	report(mState);
 
-	return isCancelled() ? Cancelled : Succeeded;
+	if(isCancelled()) return Cancelled;
+	return lost ? fail(lostText()) : Succeeded;
 }

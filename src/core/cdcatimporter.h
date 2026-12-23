@@ -11,12 +11,13 @@
 #include <QXmlStreamReader>
 
 // Takes over the media of a CdCat catalog (XML export), names and sizes only
-class CdCatImporter : public Job
+class CdCatImporter final : public Job
 {
 	Q_OBJECT
 
 	public:
 		CdCatImporter(const QString &catalog, const QString &xmlFile, QObject *parent = nullptr);
+		~CdCatImporter() override { stop(); }
 
 		QString title() const override;
 
@@ -31,6 +32,7 @@ class CdCatImporter : public Job
 		int			 mObjects = 0;
 		int			 mFiles	  = 0;
 		int			 mFolders = 0;
+		int			 mDepth	  = 0;
 		JobProgress	 mState;
 
 		void   updateStatus(const QString &item);

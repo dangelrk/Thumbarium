@@ -91,6 +91,14 @@ bool CdCatImporter::insertFile(QXmlStreamReader &xml, DataBase::Id folderId)
 	QString				fsize = xml.attributes().value("size").toString();
 	qint64				filesize = parseFileSize(fsize);
 
+	// nameless or listed twice: skip it, the rest is still worth having
+	QSqlQuery query = mDB->newQuery();
+	query.prepare("SELECT 1 FROM Entry WHERE folder = ? AND filename = ?");
+	query.addBindValue(folderId);
+	query.addBindValue(name);
+	if(!query.exec()) return false;
+	if(name.isEmpty() || query.next()) return true;
+
 	er.setFileName(name);
 	er.setFolder(folderId);
 	er.setGenericType(FileType::fromFileName(name));
@@ -132,16 +140,29 @@ bool CdCatImporter::walkDirectory(QXmlStreamReader &xml, DataBase::Id parentId)
 
 	FolderRecord fr(mDB);
 
-	fr.setName(xml.attributes().value("name").toString());
-	fr.setParent(parentId);
-	fr.setType(FolderRecord::FR_FOLDER);
+	const QString name = xml.attributes().value("name").toString();
+	QSqlQuery	  query = mDB->newQuery();
 
-	if(!fr.save()) {
-		return false;
+	// listed twice: put both together
+	FolderRecord::prepareFullSelectQueryByNameAndParent(query, name, parentId);
+	if(!query.exec()) return false;
+	if(query.next()) {
+		folderId = query.value(0).toLongLong();
+	} else {
+		fr.setName(name);
+		fr.setParent(parentId);
+		fr.setType(FolderRecord::FR_FOLDER);
+		if(!fr.save()) return false;
+		mFolders++;
+		folderId = fr.getId();
 	}
 
-	mFolders++;
-	folderId = fr.getId();
+	// no real disk is that deep, but a broken file could exhaust the stack
+	if(mDepth >= 500) {
+		xml.raiseError(tr("Too many nested folders"));
+		return false;
+	}
+	mDepth++;
 
 	while(res && !isCancelled() && xml.readNextStartElement()) {
         if(xml.name().compare(QString("directory"), Qt::CaseInsensitive) == 0) {
@@ -152,6 +173,7 @@ bool CdCatImporter::walkDirectory(QXmlStreamReader &xml, DataBase::Id parentId)
 			xml.skipCurrentElement();
 		}
 	}
+	mDepth--;
 
 	return res;
 }

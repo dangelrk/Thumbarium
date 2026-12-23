@@ -49,6 +49,10 @@ class Job : public QThread
 	protected:
 		virtual Result work() = 0;
 
+		// Every final class calls this in its destructor: work() still uses its
+		// members, in ~Job() they would be gone already
+		void stop();
+
 		Result fail(const QString &text);
 		void   report(const JobProgress &state, bool force = false);
 

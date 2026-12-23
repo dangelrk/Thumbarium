@@ -8,12 +8,13 @@
 
 // Removes a medium from the catalog (never from the disk) and gives the space
 // back. Cancelling the removal undoes it completely.
-class RemoveJob : public Job
+class RemoveJob final : public Job
 {
 	Q_OBJECT
 
 	public:
 		RemoveJob(const QString &catalog, DataBase::Id medium, QObject *parent = nullptr) : Job(parent), mCatalog(catalog), mMedium(medium) {}
+		~RemoveJob() override { stop(); }
 
 		QString title() const override { return tr("Removing medium"); }
 
@@ -26,12 +27,13 @@ class RemoveJob : public Job
 };
 
 // Shrinks the catalog file. May be cancelled at any time.
-class CompactJob : public Job
+class CompactJob final : public Job
 {
 	Q_OBJECT
 
 	public:
 		CompactJob(const QString &catalog, QObject *parent = nullptr) : Job(parent), mCatalog(catalog) {}
+		~CompactJob() override { stop(); }
 
 		QString title() const override { return tr("Compacting catalog"); }
 

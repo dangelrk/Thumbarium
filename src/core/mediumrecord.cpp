@@ -124,10 +124,20 @@ bool MediumRecord::isOptical() const
 
 bool MediumRecord::isSameVolume(const MediumRecord &other) const
 {
-	if(!serial.isEmpty() && !other.serial.isEmpty()) {
-		// different systems count differently, then only the rest can decide
-		if(serial.size() == other.serial.size()) return serial == other.serial;
+	// Linux writes "ABCD-1234" where Windows has "ABCD1234"
+	const auto plain = [](QString text) { return text.remove('-').toUpper(); };
+	const QString mine = plain(serial), others = plain(other.serial);
+
+	if(!mine.isEmpty() && !others.isEmpty()) {
+		if(mine.size() == others.size()) return mine == others;
+
+		// NTFS has 16 digits, of which Windows tells the last 8
+		const QString &longer = (mine.size() > others.size()) ? mine : others;
+		const QString &shorter = (mine.size() > others.size()) ? others : mine;
+		if((longer.size() == 16) && (shorter.size() == 8) && longer.endsWith(shorter)) return true;
 	}
+
+	// different systems count differently, then only the rest can decide
 	return (label == other.label) && (size == other.size);
 }
 

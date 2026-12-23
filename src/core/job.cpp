@@ -10,6 +10,11 @@ Job::Job(QObject *parent) : QThread(parent)
 
 Job::~Job()
 {
+	stop();
+}
+
+void Job::stop()
+{
 	cancel();
 	wait();
 }

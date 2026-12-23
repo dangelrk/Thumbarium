@@ -12,6 +12,7 @@
 
 #include <QCryptographicHash>
 #include <QDirIterator>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -38,10 +39,23 @@ class TestCatalog : public QObject
 		void refreshCancelled();
 		void refreshUnreachable();
 		void refreshWrongMedium();
+		void mediumLost();
+		void lockedFileIsReadLater();
+		void cancelledFilm();
+		void otherSpelling_data();
+		void otherSpelling();
+		void twins();
+		void unreadableFolder();
+		void hiddenFiles();
+		void daylightSavingTime();
+		void changedToUnreadable();
+		void deleteRunningJob();
+		void serials();
 		void remove();
 		void removeCancelled();
 		void cdCat();
 		void cdCatBroken();
+		void cdCatOddities();
 
 	private:
 		QTemporaryDir *mDir = nullptr;
@@ -74,6 +88,13 @@ class TestCatalog : public QObject
 		{
 			ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
 			return (run(job) == Job::Succeeded) ? job.medium() : 0;
+		}
+		Job::Result refreshAll(DataBase::Id medium, ScanJob::Decision decision, ScanJob::Summary *summary = nullptr)
+		{
+			ScanJob job(mFile, mSource.path(), medium, [decision](const ScanJob::Summary &) { return decision; });
+			const Job::Result result = run(job);
+			if(summary != nullptr) *summary = job.summary();
+			return result;
 		}
 		// name, time and content of everything below the source folder
 		QStringList state()
@@ -346,6 +367,226 @@ void TestCatalog::refreshWrongMedium()
 	QCOMPARE(count("SELECT count(*) FROM Entry"), 0);
 }
 
+void TestCatalog::mediumLost()
+{
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(2000, 1500), "JPG");
+	for(int i = 0; i < 400; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1.jpg").arg(i)), jpeg));
+
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	std::atomic<bool> reading{false};
+	connect(&job, &Job::progress, &job, [&reading](const JobProgress &state) { if(state.count > 0 && state.fraction > 0.0) reading = true; }, Qt::DirectConnection);
+	job.start();
+	QTRY_VERIFY(reading);
+
+	// Windows refuses while a file is open, so try until it fits in between
+	const QString away = mDir->filePath("away");
+	bool		  gone = false;
+	while(!gone && job.isRunning()) gone = QDir().rename(mSource.path(), away);
+	QVERIFY(gone);
+	QVERIFY(job.wait(30000));
+	QCOMPARE(job.result(), Job::Failed);
+	QVERIFY(!job.errorText().isEmpty());
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 3"), 0);
+	QVERIFY(count("SELECT count(*) FROM Entry WHERE status = 1") > 0);
+
+	QVERIFY(QDir().rename(away, mSource.path()));
+	QCOMPARE(refreshAll(job.medium(), ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 400);
+}
+
+void TestCatalog::lockedFileIsReadLater()
+{
+	addPhoto("a.jpg");
+	QVERIFY(TestFiles::write(mSource.filePath("broken.jpg"), "x"));
+	const DataBase::Id medium = scanSource();
+	// as if a.jpg could not be opened
+	count("UPDATE Entry SET status = 3, fingerprint = NULL WHERE filename = 'a.jpg'");
+	count("UPDATE Entry SET error = 'old' WHERE filename = 'broken.jpg'");
+
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'a.jpg'"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE error = 'old'"), 1);
+
+	ScanJob again(mFile, mSource.path(), medium, nullptr);
+	again.setRetryFailed(true);
+	QCOMPARE(run(again), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE error = 'old'"), 0);
+	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'broken.jpg'"), 3);
+}
+
+void TestCatalog::cancelledFilm()
+{
+	const QByteArray film = TestFiles::avi(1280, 720, 300, 5);
+	for(int i = 0; i < 12; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1.avi").arg(i)), film));
+
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	job.start();
+	QTRY_VERIFY(count("SELECT count(*) FROM Entry WHERE status = 2") > 0);
+	QTest::qWait(60);
+	job.cancel();
+	QVERIFY(job.wait(10000));
+	QCOMPARE(job.result(), Job::Cancelled);
+	// finished films have all 16 pictures
+	QCOMPARE(count("SELECT count(*) FROM Entry e WHERE status = 0 AND (SELECT count(*) FROM Preview p WHERE p.entry = e.id) <> 16"), 0);
+	QCOMPARE(refreshAll(job.medium(), ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 12 * 16);
+}
+
+static const QString Composed	= QString::fromUtf8("M\xc3\xbcnchen");
+static const QString Decomposed = QString::fromUtf8("Mu\xcc\x88nchen");
+
+void TestCatalog::otherSpelling_data()
+{
+	QTest::addColumn<QString>("before");
+	QTest::addColumn<QString>("after");
+	QTest::newRow("umlaut") << Composed << Decomposed;
+	QTest::newRow("umlaut back") << Decomposed << Composed;
+	QTest::newRow("capitals") << "URLAUB" << "Urlaub";
+}
+
+void TestCatalog::otherSpelling()
+{
+	QFETCH(QString, before);
+	QFETCH(QString, after);
+
+	addPhoto(before + "/" + before + ".jpg");
+	addPhoto(before + "/changed.jpg", 1);
+	const DataBase::Id medium = scanSource();
+	const int		   id	  = count("SELECT id FROM Entry WHERE filename <> 'changed.jpg'");
+
+	QVERIFY(QDir().rename(mSource.filePath(before), mSource.filePath("x")));
+	QVERIFY(QDir().rename(mSource.filePath("x/" + before + ".jpg"), mSource.filePath("x/y")));
+	QVERIFY(QDir().rename(mSource.filePath("x/y"), mSource.filePath("x/" + after + ".jpg")));
+	QVERIFY(QDir().rename(mSource.filePath("x"), mSource.filePath(after)));
+	QVERIFY(TestFiles::write(mSource.filePath(after + "/changed.jpg"), TestFiles::encoded(TestFiles::picture(900, 100, 2), "JPG")));
+	addPhoto(after + "/new.jpg");
+
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.missing, 0);
+	QCOMPARE(summary.added, 1);
+	QCOMPARE(summary.changed, 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 3);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);
+	QCOMPARE(count(QString("SELECT id FROM Entry WHERE filename = '%1.jpg'").arg(after)), id);
+}
+
+void TestCatalog::twins()
+{
+#ifdef Q_OS_MACOS
+	QSKIP("the file system does not allow both");
+#endif
+	addPhoto(Composed + "/a.jpg", 1);
+	addPhoto(Decomposed + "/a.jpg", 2);
+	addPhoto(Composed + ".jpg", 3);
+	addPhoto(Decomposed + ".jpg", 4);
+	QVERIFY(TestFiles::write(mSource.filePath(Decomposed + ".jpg"), TestFiles::encoded(TestFiles::picture(900, 100, 2), "JPG")));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 4);
+
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.added + summary.changed + summary.missing, 0);
+}
+
+void TestCatalog::unreadableFolder()
+{
+	addPhoto(Composed + "/deep/a.jpg");
+	addPhoto("gone.jpg");
+	const DataBase::Id medium = scanSource();
+
+	// spelled differently and locked
+	const QString folder = mSource.filePath(Decomposed);
+	QVERIFY(QDir().rename(mSource.filePath(Composed), mSource.filePath("x")));
+	QVERIFY(QDir().rename(mSource.filePath("x"), folder));
+	QVERIFY(QFile::remove(mSource.filePath("gone.jpg")));
+#ifdef Q_OS_WIN
+	const QString native = QDir::toNativeSeparators(folder);
+	QCOMPARE(QProcess::execute("icacls", {native, "/deny", "*S-1-1-0:(RD)", "/q"}), 0);
+#else
+	QVERIFY(QFile::setPermissions(folder, QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+	if(!QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty()) QSKIP("running as root");
+#endif
+	ScanJob::Summary  summary;
+	const Job::Result result = refreshAll(medium, ScanJob::RemoveMissing, &summary);
+#ifdef Q_OS_WIN
+	QCOMPARE(QProcess::execute("icacls", {native, "/remove:d", "*S-1-1-0", "/q"}), 0);
+#else
+	QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+#endif
+	QCOMPARE(result, Job::Succeeded);
+	QCOMPARE(summary.unreadable.size(), 1);
+	QCOMPARE(summary.missing, 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename = 'a.jpg'"), 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename = 'gone.jpg'"), 0);
+}
+
+void TestCatalog::hiddenFiles()
+{
+	addPhoto(".hidden/a.jpg");
+	addPhoto("b/c.jpg");
+	const DataBase::Id medium = scanSource();
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+#ifdef Q_OS_WIN
+	QCOMPARE(QProcess::execute("attrib", {"+h", QDir::toNativeSeparators(mSource.filePath("b"))}), 0);
+#endif
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+}
+
+void TestCatalog::daylightSavingTime()
+{
+	addPhoto("a.jpg");
+	addPhoto("b.jpg");
+	const DataBase::Id medium = scanSource();
+	count("UPDATE Entry SET mtime = mtime + 3600 WHERE filename = 'a.jpg'");
+	count("UPDATE Entry SET mtime = mtime + 600 WHERE filename = 'b.jpg'");
+
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.changed, 1);
+}
+
+void TestCatalog::changedToUnreadable()
+{
+	addPhoto("a.jpg");
+	const DataBase::Id medium = scanSource();
+	QCOMPARE(count("SELECT count(*) FROM Detail"), 1);
+	QVERIFY(TestFiles::write(mSource.filePath("a.jpg"), "x"));
+
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Detail"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 0);
+}
+
+void TestCatalog::deleteRunningJob()
+{
+	for(int i = 0; i < 50; i++) addPhoto(QString("%1.jpg").arg(i), i);
+	for(int i = 0; i < 20; i++) {
+		ScanJob *job = new ScanJob(mFile, mSource.path(), QString::number(i), FolderRecord::FR_CD);
+		job->start();
+		if(i % 2) QTest::qWait(i);
+		delete job;
+	}
+}
+
+void TestCatalog::serials()
+{
+	const auto same = [](const char *first, const char *second) {
+		MediumRecord a, b;
+		a.serial = first;
+		b.serial = second;
+		b.size	 = a.size + 1;		// only the serial may decide
+		return a.isSameVolume(b) && b.isSameVolume(a);
+	};
+	QVERIFY(same("1234ABCD", "1234-ABCD"));
+	QVERIFY(same("1234ABCD", "998877661234abcd"));
+	QVERIFY(same("0fc63daf-8483-4772-8e79-3d69d8477de4", "0FC63DAF-8483-4772-8E79-3D69D8477DE4"));
+	QVERIFY(!same("1234ABCD", "1234ABCE"));
+	QVERIFY(!same("1234ABCD", "998877661234ABCE"));
+}
+
 void TestCatalog::remove()
 {
 	for(int i = 0; i < 100; i++) addPhoto(QString("%1/a.jpg").arg(i), i);
@@ -397,6 +638,22 @@ void TestCatalog::cdCatBroken()
 	CdCatImporter importer(mFile, file);
 	QCOMPARE(run(importer), Job::Failed);
 	QCOMPARE(count("SELECT count(*) FROM Folder"), 0);
+}
+
+void TestCatalog::cdCatOddities()
+{
+	const QString file = mDir->filePath("cdcat.xml");
+	QVERIFY(TestFiles::write(file, "<catalog><media name=\"M\" type=\"CD\"><directory name=\"d\"><file name=\"a\" size=\"1 b\"/><file name=\"a\" size=\"1 b\"/><file size=\"1 b\"/></directory>"
+							 "<directory name=\"d\"><file name=\"b\" size=\"1 b\"/></directory></media></catalog>"));
+	CdCatImporter odd(mFile, file);
+	QVERIFY2(run(odd) == Job::Succeeded, qPrintable(odd.errorText()));
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);
+
+	QVERIFY(TestFiles::write(file, "<catalog><media name=\"deep\" type=\"CD\">" + QByteArray("<directory name=\"d\">").repeated(50000)));
+	CdCatImporter deep(mFile, file);
+	QCOMPARE(run(deep), Job::Failed);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);
 }
 
 QTEST_MAIN(TestCatalog)

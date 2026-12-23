@@ -29,7 +29,7 @@ int main(int argc, char *argv[])
 	if(german && qtTexts.load("qtbase_de", QLibraryInfo::path(QLibraryInfo::TranslationsPath))) app.installTranslator(&qtTexts);
 	if(texts.load(german ? ":/i18n/thumbarium_de.qm" : ":/i18n/thumbarium_en.qm")) app.installTranslator(&texts);
 
-	QApplication::setWindowIcon(Icons::get("gallery-thumbnails"));
+	QApplication::setWindowIcon(Icons::get("thumbarium"));
 
 	MainWin win;
 	win.show();

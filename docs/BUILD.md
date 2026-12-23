@@ -54,8 +54,19 @@ ctest --test-dir build -j8 --output-on-failure
 ## Starten und weitergeben
 
 Unter Windows findet `build/thumbarium.exe` die Qt-Dateien nur mit dem `PATH`
-von oben. Zum Weitergeben sammeln `windeployqt` (Windows) und `macdeployqt`
-(macOS) alles Nötige ein. Fertige Pakete gibt es noch nicht.
+von oben. Die fertigen Pakete baut, mit [Inno Setup 7](https://jrsoftware.org/isinfo.php):
+
+```sh
+sh install/windows/make_setup.sh
+```
+
+Danach liegen in `build/release/` der Installer `Thumbarium-Setup-<version>.exe`
+und `Thumbarium-<version>-portable.zip`. Das ZIP braucht keine Installation und
+behält auch die Einstellungen im eigenen Ordner (`portable.ini`). Die Version
+steht in `CMakeLists.txt`. Beide Pakete sind nicht signiert, Windows warnt
+deshalb beim ersten Start.
+
+Für macOS und Linux gibt es noch keine Pakete.
 
 Nicht enthalten ist die Entwicklung verlustbehaftet komprimierter DNG-Dateien;
 von ihnen wird die eingebettete Vorschau gezeigt.

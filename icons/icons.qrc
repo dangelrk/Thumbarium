@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/icons">
+        <file>thumbarium.svg</file>
         <file alias="arrow-down-wide-narrow.svg">lucide/arrow-down-wide-narrow.svg</file>
         <file alias="arrow-up-narrow-wide.svg">lucide/arrow-up-narrow-wide.svg</file>
         <file alias="chevron-left.svg">lucide/chevron-left.svg</file>

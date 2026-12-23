@@ -63,6 +63,11 @@ target_compile_options(thumbarium_lib PRIVATE -Wall -Wextra)
 
 add_executable(thumbarium WIN32 MACOSX_BUNDLE src/ui/main.cpp icons/icons.qrc)
 target_link_libraries(thumbarium PRIVATE thumbarium_lib)
+if(WIN32)
+    # icon and version of the .exe
+    configure_file(install/windows/thumbarium.rc.in ${CMAKE_CURRENT_BINARY_DIR}/thumbarium.rc @ONLY)
+    target_sources(thumbarium PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/thumbarium.rc)
+endif()
 qt_add_translations(thumbarium
     TS_FILES i18n/thumbarium_de.ts i18n/thumbarium_en.ts
     RESOURCE_PREFIX /i18n

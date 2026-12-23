@@ -67,7 +67,7 @@ static QString plain(QString text)
 MainWin::MainWin(QWidget *parent) : QMainWindow(parent)
 {
 	setWindowTitle("Thumbarium");
-	resize(1280, 800);
+	resize(1360, 820);
 
 	createActions();
 	createWidgets();
@@ -308,7 +308,7 @@ void MainWin::createWidgets()
 	mSplitter->addWidget(mTree);
 	mSplitter->addWidget(center);
 	mSplitter->addWidget(mDetail);
-	mSplitter->setSizes({200, 780, 300});
+	mSplitter->setSizes({240, 760, 280});
 	mSplitter->setStretchFactor(1, 1);
 	mSplitter->setCollapsible(1, false);
 	setCentralWidget(mSplitter);
@@ -342,7 +342,10 @@ void MainWin::updateIcons()
 	mPassword->setIcon(Icons::get("lock"));
 	mQuit->setIcon(Icons::get("log-out"));
 	mAbout->setIcon(Icons::get("info"));
-	mRegex->setIcon(Icons::pixmap("regex", 16, palette().color(mRegex->isChecked() ? QPalette::Highlight : QPalette::PlaceholderText), devicePixelRatioF()));
+	// half visible while it is off; the colour of a selection is too dark on some systems
+	const QColor text = palette().color(QPalette::Active, QPalette::Text), base = palette().color(QPalette::Active, QPalette::Base);
+	const QColor off((text.red() + base.red()) / 2, (text.green() + base.green()) / 2, (text.blue() + base.blue()) / 2);
+	mRegex->setIcon(Icons::pixmap("regex", 16, mRegex->isChecked() ? palette().color(QPalette::Active, QPalette::Link) : off, devicePixelRatioF()));
 	mRecursive->setIcon(Icons::get("folder-tree"));
 	mPreview->setIcon(Icons::get("image"));
 	mOpenOriginal->setIcon(Icons::get("external-link"));

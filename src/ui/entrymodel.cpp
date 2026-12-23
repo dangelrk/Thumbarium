@@ -91,7 +91,7 @@ bool EntryModel::reload()
 	mThumbs.clear();
 
 	if((mDB != nullptr) && mDB->isOpen()) {
-		static const char *columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
+		static const char *columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken, d.width, d.height, d.codec FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
 		QSqlQuery query = mDB->newQuery();
 
 		query.setForwardOnly(true);
@@ -106,6 +106,8 @@ bool EntryModel::reload()
 			query.addBindValue(mFolder);
 		}
 
+		QHash<QString, QString> codecs;		// a few names for thousands of files
+
 		ok = query.exec();
 		while(ok && query.next()) {
 			Item item;
@@ -117,6 +119,11 @@ bool EntryModel::reload()
 			item.time	  = query.value(5).toLongLong();
 			item.status	  = static_cast<EntryRecord::Status>(query.value(6).toInt());
 			item.duration = query.value(7).toLongLong();
+			item.width	  = query.value(9).toInt();
+			item.height	  = query.value(10).toInt();
+
+			const QString codec = query.value(11).toString();
+			item.codec = *codecs.insert(codec, codecs.value(codec, codec));
 
 			const QDateTime taken = QDateTime::fromString(query.value(8).toString(), Qt::ISODate);
 			if(taken.isValid()) item.time = taken.toSecsSinceEpoch();
@@ -194,6 +201,15 @@ void EntryModel::apply()
 	});
 
 	endResetModel();
+}
+
+// Another thumbnail for this file: ask the catalog again
+void EntryModel::thumbChanged(DataBase::Id id)
+{
+	const int row = rowOf(id);
+
+	mThumbs.remove(id);
+	if(row >= 0) emit dataChanged(index(row), index(row), {Qt::DecorationRole});
 }
 
 int EntryModel::rowOf(DataBase::Id id) const

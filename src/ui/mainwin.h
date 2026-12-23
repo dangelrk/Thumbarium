@@ -51,6 +51,8 @@ class MainWin : public QMainWindow
 		void removeMedium();
 		void importCdCat();
 		void compactCatalog();
+		void editTagColors();
+		void showStatistics();
 		void editSettings();
 		void about();
 
@@ -88,7 +90,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mRemove, *mImport, *mCompact, *mSettings, *mQuit, *mAbout;
-		QAction *mRecursive, *mDescending, *mPreview, *mOpenOriginal, *mOpenFolder;
+		QAction *mRecursive, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder;
 
 		void		 createActions();
 		void		 createWidgets();
@@ -99,6 +101,7 @@ class MainWin : public QMainWindow
 		void		 loadEntries(bool stay, bool fresh);
 		void		 restoreEntry(DataBase::Id entry, int scrolled);
 		void		 setThumbSize(int size);
+		bool		 chooseThumb(DataBase::Id entry, qint64 ms);
 		void		 refresh(bool retryFailed);
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;

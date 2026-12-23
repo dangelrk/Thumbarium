@@ -27,6 +27,9 @@ class EntryModel : public QAbstractListModel
 			qint64				size	 = 0;
 			qint64				time	 = 0;		// taken, or else last modified
 			qint64				duration = 0;		// ms
+			int					width	 = 0;
+			int					height	 = 0;
+			QString				codec;
 			EntryRecord::Status status	 = EntryRecord::ES_OK;
 		};
 		enum SortKey {
@@ -66,6 +69,7 @@ class EntryModel : public QAbstractListModel
 
 		const Item &item(int row) const { return mAll.at(mVisible.at(row)); }
 		int			rowOf(DataBase::Id id) const;
+		void		thumbChanged(DataBase::Id id);
 		int			totalCount() const { return static_cast<int>(mAll.size()); }
 
 		int		 rowCount(const QModelIndex &parent = QModelIndex()) const override;

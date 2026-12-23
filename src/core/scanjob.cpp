@@ -389,7 +389,8 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 	QSqlQuery addFile = db.newQuery(), changeFile = db.newQuery(), dropPreviews = db.newQuery(), dropDetail = db.newQuery(), nameFile = db.newQuery(), nameFolder = db.newQuery();
 	addFile.prepare("INSERT INTO Entry (filename, folder, generictype, filesize, mtime, status) VALUES (?, ?, ?, ?, ?, ?)");
 	changeFile.prepare("UPDATE Entry SET filesize = ?, mtime = ?, status = ?, generictype = ?, error = NULL, fingerprint = NULL WHERE id = ?");
-	dropPreviews.prepare("DELETE FROM Preview WHERE entry = ?");
+	// a thumbnail chosen by the user stays, store() makes it anew
+	dropPreviews.prepare("DELETE FROM Preview WHERE entry = ? AND NOT (kind = 0 AND timems > 0)");
 	dropDetail.prepare("DELETE FROM Detail WHERE entry = ?");
 	// files are opened by the name in the catalog, so it must be the one on the disk
 	nameFile.prepare("UPDATE Entry SET filename = ? WHERE id = ?");
@@ -549,7 +550,30 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	query.addBindValue(task.id);
 	if(!query.exec()) return false;
 
-	query.prepare("DELETE FROM Preview WHERE entry = ?");
+	QList<MediaPreview> previews = result.previews;
+	QList<qint64>		times;
+	for(const MediaPreview &preview : result.previews) {
+		if(preview.kind == MediaPreview::Frame) times << preview.timeMs;
+	}
+	query.prepare("SELECT timems FROM Preview WHERE entry = ? AND kind = 0 AND timems > 0");
+	query.addBindValue(task.id);
+	if(!query.exec()) return false;
+	const qint64 chosen = query.next() ? query.value(0).toLongLong() : 0;
+	query.finish();
+	if((chosen > 0) && !times.isEmpty()) {
+		const qint64 best = times.at(ThumbnailRecord::nearest(times, chosen));
+		for(const MediaPreview &frame : result.previews) {
+			if((frame.kind != MediaPreview::Frame) || (frame.timeMs != best)) continue;
+			const MediaPreview thumb = ThumbnailRecord::thumbFrom(frame, chosen, mSettings);
+			for(MediaPreview &preview : previews) {
+				if((preview.kind == MediaPreview::Thumb) && !thumb.jpeg.isEmpty()) preview = thumb;
+			}
+			break;
+		}
+	}
+
+	// unreadable now: the choice waits for the next time
+	query.prepare(result.ok ? "DELETE FROM Preview WHERE entry = ?" : "DELETE FROM Preview WHERE entry = ? AND NOT (kind = 0 AND timems > 0)");
 	query.addBindValue(task.id);
 	if(!query.exec()) return false;
 
@@ -557,7 +581,7 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	query.addBindValue(task.id);
 	if(!query.exec()) return false;
 
-	for(const MediaPreview &preview : result.previews) {
+	for(const MediaPreview &preview : std::as_const(previews)) {
 		ThumbnailRecord record(&db);
 		record.setEntry(task.id);
 		record.setPreview(preview);

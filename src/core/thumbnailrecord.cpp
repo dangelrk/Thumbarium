@@ -3,6 +3,8 @@
 
 #include "thumbnailrecord.h"
 
+#include "settingsrecord.h"
+
 #include <QString>
 #include <QVariant>
 #include <QSqlQuery>
@@ -108,4 +110,49 @@ bool ThumbnailRecord::loadByEntry(DataBase::Id entry)
 	query.finish();
 
 	return res;
+}
+
+int ThumbnailRecord::nearest(const QList<qint64> &times, qint64 ms)
+{
+	int best = -1;
+
+	for(int i = 0; i < times.size(); i++) {
+		if((best < 0) || (qAbs(times.at(i) - ms) < qAbs(times.at(best) - ms))) best = i;
+	}
+
+	return best;
+}
+
+MediaPreview ThumbnailRecord::thumbFrom(const MediaPreview &frame, qint64 ms, const MediaSettings &settings)
+{
+	MediaPreview thumb = MediaReader::makePreview(QImage::fromData(frame.jpeg), MediaPreview::Thumb, settings.thumbSize, settings.quality);
+
+	thumb.timeMs = qMax<qint64>(1, ms);
+
+	return thumb;
+}
+
+bool ThumbnailRecord::chooseFrame(DataBase *db, DataBase::Id entry, qint64 ms)
+{
+	QSqlQuery query = db->newQuery();
+
+	query.prepare("SELECT image FROM Preview WHERE entry = ? AND kind = 2 AND timems = ? LIMIT 1");
+	query.addBindValue(entry);
+	query.addBindValue(ms);
+	if(!query.exec() || !query.next()) return false;
+
+	MediaPreview frame;
+	frame.jpeg = query.value(0).toByteArray();
+	query.finish();
+	const MediaPreview thumb = thumbFrom(frame, ms, db->getSettings()->values());
+	if(thumb.jpeg.isEmpty()) return false;
+
+	query.prepare("INSERT OR REPLACE INTO Preview (entry, kind, position, timems, width, height, image) VALUES (?, 0, 0, ?, ?, ?, ?)");
+	query.addBindValue(entry);
+	query.addBindValue(thumb.timeMs);
+	query.addBindValue(thumb.size.width());
+	query.addBindValue(thumb.size.height());
+	query.addBindValue(thumb.jpeg);
+
+	return query.exec();
 }

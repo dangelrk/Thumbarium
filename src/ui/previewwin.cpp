@@ -10,13 +10,15 @@
 #include <QShortcut>
 #include <QToolButton>
 
-PreviewWin::PreviewWin(DataBase *db, const EntryModel *model, int row, QWidget *parent) : QDialog(parent), mDB(db), mModel(model), mRow(row)
+PreviewWin::PreviewWin(DataBase *db, const EntryModel *model, int row, const PreviewView::ChooseFunction &choose, QWidget *parent) : QDialog(parent), mDB(db), mModel(model), mRow(row)
 {
 	setWindowFlag(Qt::WindowMaximizeButtonHint);
 	resize(900, 700);
 	restoreGeometry(AppSettings().value("previewGeometry").toByteArray());
 
 	mView = new PreviewView;
+	mView->setChooser(choose);
+	mView->showZoomBar();
 	const auto button = [this](const QString &icon, const QString &text, int step) {
 		QToolButton *result = new QToolButton;
 		result->setIcon(Icons::get(icon));

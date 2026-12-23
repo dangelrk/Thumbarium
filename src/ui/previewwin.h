@@ -14,7 +14,7 @@ class PreviewWin : public QDialog
 	Q_OBJECT
 
 	public:
-		PreviewWin(DataBase *db, const EntryModel *model, int row, QWidget *parent = nullptr);
+		PreviewWin(DataBase *db, const EntryModel *model, int row, const PreviewView::ChooseFunction &choose = nullptr, QWidget *parent = nullptr);
 
 		DataBase::Id entry() const { return mEntry; }		// 0 if it was removed
 

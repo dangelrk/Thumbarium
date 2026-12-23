@@ -3,6 +3,8 @@
 
 #include "detailpanel.h"
 
+#include "tags.h"
+
 #include "database.h"
 #include "entrydelegate.h"
 #include "entrydetail.h"
@@ -35,6 +37,7 @@ static QString breakable(const QString &text)
 DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 {
 	mView = new PreviewView;
+	mView->setCompact(true);
 	mName = new QLabel;
 	mData = new QLabel;
 	mOpen = new QPushButton(Icons::get("external-link"), tr("Open original"));	// with the icon at once, or the window grows later
@@ -104,7 +107,7 @@ void DetailPanel::showEntry(DataBase *db, const EntryModel::Item &item)
 	if(detail.load(db, item.id)) {
 		if(detail.width > 0) addRow(tr("Resolution:"), QString("%1 x %2").arg(detail.width).arg(detail.height));
 		if(detail.durationMs > 0) addRow(tr("Length:"), EntryDelegate::formatDuration(detail.durationMs));
-		addRow(tr("Format:"), (detail.frameRate > 0.0) ? tr("%1, %2 pictures/s").arg(detail.codec, locale.toString(detail.frameRate, 'g', 4)) : detail.codec);
+		addRow(tr("Format:"), (detail.frameRate > 0.0) ? tr("%1, %2 pictures/s").arg(Tags::codecName(detail.codec), locale.toString(detail.frameRate, 'g', 4)) : Tags::codecName(detail.codec));
 		addRow(tr("Audio:"), detail.audio);
 		addRow(tr("Subtitles:"), detail.subtitles);
 		const QDateTime taken = QDateTime::fromString(detail.taken, Qt::ISODate);

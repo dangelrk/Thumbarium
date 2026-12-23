@@ -204,6 +204,22 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>Show &amp;tags</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Preview in &amp;full width</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&amp;Colours of the tags ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>S&amp;tatistics ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>&amp;Catalog</source>
             <translation type="unfinished" />
         </message>
@@ -336,6 +352,18 @@
         </message>
         <message>
             <source>There are no files here.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Use as thumbnail</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Please wait until "%1" is finished.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -515,6 +543,34 @@
     </context>
     <context>
         <name>PreviewView</name>
+        <message>
+            <source>Use as thumbnail</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Shows this picture in the list from now on, also after refreshing</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Smaller, also with the mouse wheel</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Larger, also with the mouse wheel</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Real size of the stored preview</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Fit into the window</source>
+            <translation type="unfinished" />
+        </message>
         <message>
             <source>No preview</source>
             <translation type="unfinished" />
@@ -773,6 +829,160 @@
         </message>
         <message>
             <source>The settings could not be saved.</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>StatisticsWin</name>
+        <message>
+            <source>%1 min</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>%1 h %2 min</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Files</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Size</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Share</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Playing time</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Statistics: %1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>%1 files</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Media:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Folders:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>All files:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Photos:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Films:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Music:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Other files:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Unreadable:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Not read yet:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Size of the catalog:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Pictures in it:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Overview</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Media</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>File type</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>File types</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Codec</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Codecs</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Resolution</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Resolutions</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>TagColorsWin</name>
+        <message>
+            <source>Colours of the tags</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Click a tag to change its colour, right-click for the default. The colours apply to all catalogs.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>File type</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Codec</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Resolution</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Default colour</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>All default colours</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Colour of "%1"</source>
             <translation type="unfinished" />
         </message>
     </context>

@@ -41,6 +41,13 @@ class ThumbnailRecord : public RecordBase
 
 		void clear() override;
 
+		// The thumbnail of a film is chosen automatically, or by the user: then it
+		// carries the time of its picture, which is always above zero. nearest()
+		// gives the index of the best match for a time.
+		static int			nearest(const QList<qint64> &times, qint64 ms);
+		static MediaPreview thumbFrom(const MediaPreview &frame, qint64 ms, const MediaSettings &settings);
+		static bool			chooseFrame(DataBase *db, DataBase::Id entry, qint64 ms);
+
 		bool loadByEntry(DataBase::Id entry);
 
 	private:

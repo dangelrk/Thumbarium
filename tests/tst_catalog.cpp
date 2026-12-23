@@ -9,6 +9,7 @@
 #include "scanjob.h"
 #include "settingsrecord.h"
 #include "testfiles.h"
+#include "thumbnailrecord.h"
 
 #include <QCryptographicHash>
 #include <QDirIterator>
@@ -35,6 +36,7 @@ class TestCatalog : public QObject
 		void cancelAndResume();
 		void crashedFiles();
 		void refresh();
+		void chosenThumbSurvives();
 		void refreshKeepsMissing();
 		void refreshCancelled();
 		void refreshUnreachable();
@@ -303,6 +305,45 @@ void TestCatalog::refresh()
 	QCOMPARE(count("SELECT count(*) FROM Preview"), 6);
 	QCOMPARE(count("SELECT d.width FROM Detail d JOIN Entry e ON e.id = d.entry WHERE e.filename = 'changed.jpg'"), 900);
 	QCOMPARE(count("SELECT p.id FROM Preview p JOIN Entry e ON e.id = p.entry WHERE e.filename = 'same.jpg'"), same);
+}
+
+// A thumbnail chosen by the user stays, also when the film has changed
+void TestCatalog::chosenThumbSurvives()
+{
+	const QString film = mSource.filePath("film.avi");
+	QVERIFY(TestFiles::write(film, TestFiles::avi(320, 240, 200, 5)));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium > 0);
+	const int entry = count("SELECT id FROM Entry");
+	const int time	= count("SELECT timems FROM Preview WHERE kind = 2 ORDER BY position LIMIT 1 OFFSET 9");
+	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 0 AND timems > 0"), 0);
+	QVERIFY(!ThumbnailRecord::chooseFrame(mDB, entry, time + 1));
+	QVERIFY(ThumbnailRecord::chooseFrame(mDB, entry, time));
+	QCOMPARE(count("SELECT timems FROM Preview WHERE kind = 0"), time);
+
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT timems FROM Preview WHERE kind = 0"), time);
+
+	// longer now: made again from the picture closest to the chosen time
+	QVERIFY(TestFiles::write(film, TestFiles::avi(320, 240, 250, 5)));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 0"), 1);
+	QCOMPARE(count("SELECT timems FROM Preview WHERE kind = 0"), time);
+	QSqlQuery query = mDB->newQuery();
+	query.prepare("SELECT (SELECT image FROM Preview WHERE kind = 0), image FROM Preview WHERE kind = 2 ORDER BY abs(timems - ?) LIMIT 1");
+	query.addBindValue(time);
+	QVERIFY(query.exec() && query.next());
+	const QImage thumb = QImage::fromData(query.value(0).toByteArray()), frame = QImage::fromData(query.value(1).toByteArray());
+	const QColor a = thumb.pixelColor(2, 2), b = frame.pixelColor(2, 2);
+	QVERIFY(qAbs(a.red() - b.red()) + qAbs(a.green() - b.green()) + qAbs(a.blue() - b.blue()) < 20);
+	query.finish();
+
+	// unreadable for a while: the choice is not forgotten
+	QVERIFY(TestFiles::write(film, "x"));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QVERIFY(TestFiles::write(film, TestFiles::avi(320, 240, 200, 5)));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT timems FROM Preview WHERE kind = 0"), time);
 }
 
 void TestCatalog::refreshKeepsMissing()

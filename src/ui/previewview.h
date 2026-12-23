@@ -6,11 +6,15 @@
 #include <QPixmap>
 #include <QWidget>
 
+#include <functional>
+
 #include "database.h"
 
+class QAction;
+class QLabel;
 class QListWidget;
 
-// A picture that always fits its widget
+// A picture that fits its widget, or zoomed with the mouse wheel
 class PictureLabel : public QWidget
 {
 	Q_OBJECT
@@ -19,19 +23,45 @@ class PictureLabel : public QWidget
 		explicit PictureLabel(QWidget *parent = nullptr);
 
 		void setPicture(const QPixmap &picture, const QString &text = QString());
+		void setEnlarge(bool enlarge);		// small pictures as well fill the widget
+		void setZoomable(bool zoomable) { mZoomable = zoomable; }
+
+		const QPixmap &picture() const { return mPicture; }
+		QRectF		   target() const;		// where the picture is drawn
+		bool		   isFitted() const { return mZoom == 0.0; }
+		double		   zoom() const;		// 1.0: one pixel of the picture is one on the screen
+		void		   setZoom(double zoom, const QPointF &anchor);
+		void		   setZoom(double zoom) { setZoom(zoom, QRectF(rect()).center()); }
 
 		QSize sizeHint() const override { return QSize(320, 240); }
 
+	public slots:
+		void fit();
+
 	signals:
 		void doubleClicked();
+		void zoomChanged();
 
 	protected:
 		void paintEvent(QPaintEvent *event) override;
+		void resizeEvent(QResizeEvent *event) override;
+		void wheelEvent(QWheelEvent *event) override;
+		void mousePressEvent(QMouseEvent *event) override;
+		void mouseMoveEvent(QMouseEvent *event) override;
+		void mouseReleaseEvent(QMouseEvent *event) override;
 		void mouseDoubleClickEvent(QMouseEvent *) override { emit doubleClicked(); }
 
 	private:
 		QPixmap mPicture;
 		QString mText;
+		bool	mEnlarge  = true;
+		bool	mZoomable = false;
+		double	mZoom	  = 0.0;			// 0: fitted
+		QPointF mCenter;					// point of the picture (0 to 1) in the middle of the widget
+		QPointF mDrag;
+
+		void moveCenter(const QPointF &center);
+		void updateCursor();
 };
 
 // Shows the stored previews of a file: the photo, or the pictures of a film
@@ -41,19 +71,47 @@ class PreviewView : public QWidget
 	Q_OBJECT
 
 	public:
+		// stores the picture of a film at this time as its thumbnail
+		typedef std::function<bool(DataBase::Id entry, qint64 ms)> ChooseFunction;
+
 		explicit PreviewView(QWidget *parent = nullptr);
 
 		void showEntry(DataBase *db, DataBase::Id entry);
 		void clear();
+		void setChooser(const ChooseFunction &choose) { mChoose = choose; }
+		void setEnlarge(bool enlarge);
+		void setCompact(bool compact) { mCompact = compact; }	// the strip directly below the picture
+		void showZoomBar();
+
+		PictureLabel *picture() const { return mPicture; }
+		QAction		 *chooseAction() const { return mUse; }
 
 	signals:
 		void doubleClicked();
 
+	protected:
+		void resizeEvent(QResizeEvent *event) override;
+
 	private slots:
 		void showFrame(int row);
+		void useFrame();
 
 	private:
 		PictureLabel   *mPicture;
 		QListWidget	   *mStrip;
+		QWidget		   *mBar;
+		QWidget		   *mUseButton;
+		QWidget		   *mZoomBar;
+		QLabel		   *mPercent;
+		QAction		   *mUse;
 		QList<QPixmap>	mFrames;
+		QList<qint64>	mTimes;
+		int				mTitle = -1;		// row of the chosen thumbnail, -1: automatic
+		DataBase::Id	mEntry = 0;
+		bool			mCompact = false;
+		bool			mEnlarge = true;
+		ChooseFunction	mChoose;
+
+		void updateTitle();
+		void updateHeight();
 };

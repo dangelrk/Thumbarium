@@ -9,7 +9,9 @@
 #include <QPainter>
 #include <QPixmapCache>
 
-static const int Margin = 6;
+static const int Margin		= 6;
+static const int TagPadding = 4;
+static const int TagGap		= 3;
 
 QString EntryDelegate::formatDuration(qint64 ms)
 {
@@ -20,9 +22,56 @@ QString EntryDelegate::formatDuration(qint64 ms)
 	return QString("%1:%2:%3").arg(seconds / 3600).arg(seconds / 60 % 60, 2, 10, zero).arg(seconds % 60, 2, 10, zero);
 }
 
+QFont EntryDelegate::tagFont(const QFont &font)
+{
+	QFont result = font;
+
+	if(font.pointSizeF() > 0.0) result.setPointSizeF(font.pointSizeF() * 0.85);
+	else						result.setPixelSize(qMax(8, font.pixelSize() * 85 / 100));
+
+	return result;
+}
+
+// Type and resolution, below them the codec; all in one line if there is room
+int EntryDelegate::tagLines(const QFontMetrics &metrics) const
+{
+	if(!mShowTags) return 0;
+
+	return (metrics.horizontalAdvance("WEBM1080pMPEG-4") + 6 * TagPadding + 2 * TagGap <= mSize) ? 1 : 2;
+}
+
+void EntryDelegate::paintTags(QPainter *painter, const QFont &font, QRect line, const QList<Tag> &tags) const
+{
+	const QFontMetrics metrics(font);
+	QList<int>		   widths;
+	int				   total = 0;
+
+	for(const Tag &tag : tags) {
+		const int width = metrics.horizontalAdvance(tag.text) + 2 * TagPadding;
+		if(total + width > line.width()) break;		// no room for the rest
+		widths << width;
+		total += width + TagGap;
+	}
+
+	int x = line.x() + (line.width() - total + TagGap) / 2;
+	painter->setFont(font);
+	for(int i = 0; i < widths.size(); i++) {
+		const QColor color = Tags::color(tags.at(i));
+		const QRect	 box(x, line.y(), widths.at(i), line.height() - 2);
+		painter->setPen(Qt::NoPen);
+		painter->setBrush(color);
+		painter->drawRoundedRect(box, 3, 3);
+		painter->setPen(Tags::textColor(color));
+		painter->drawText(box, Qt::AlignCenter, tags.at(i).text);
+		x += widths.at(i) + TagGap;
+	}
+}
+
 QSize EntryDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &) const
 {
-	return QSize(mSize + 2 * Margin, mSize + 3 * Margin + 2 * option.fontMetrics.height());
+	const QFontMetrics tags(tagFont(option.font));
+
+	return QSize(mSize + 2 * Margin, mSize + 3 * Margin + 2 * option.fontMetrics.height() + tagLines(tags) * (tags.height() + 2));
 }
 
 void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -80,8 +129,23 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 		painter->drawText(badge, Qt::AlignCenter, label);
 	}
 
+	const QFont small	  = tagFont(option.font);
+	const int	tagHeight = QFontMetrics(small).height() + 2;
+	const int	lines	  = tagLines(QFontMetrics(small));
+	QRect		tagLine(box.x(), box.bottom() + Margin, mSize, tagHeight);
+	if(lines > 0) {
+		QList<Tag> first, second;
+		const QList<Tag> tags = Tags::of(item);
+		for(const Tag &tag : tags) {
+			if((lines == 2) && (tag.group == Tag::Codec)) second << tag;
+			else										  first << tag;
+		}
+		paintTags(painter, small, tagLine, first);
+		paintTags(painter, small, tagLine.translated(0, tagHeight), second);
+	}
+
 	// two lines, the end stays visible: that is where names differ
-	const QRect label(box.x(), box.bottom() + Margin, mSize, 2 * option.fontMetrics.height());
+	const QRect label(box.x(), box.bottom() + Margin + lines * tagHeight, mSize, 2 * option.fontMetrics.height());
 	painter->setPen(text);
 	painter->setFont(option.font);
 	QString name = item.name;

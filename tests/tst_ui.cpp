@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Ronny Krueger
 
+#include "appsettings.h"
 #include "catalogjobs.h"
 #include "mainwin.h"
 #include "previewwin.h"
 #include "progresswin.h"
 #include "scanwin.h"
 #include "settingswin.h"
+#include "statisticswin.h"
+#include "tagcolorswin.h"
 #include "testfiles.h"
 
 #include <QComboBox>
@@ -15,7 +18,12 @@
 #include <QListView>
 #include <QScrollBar>
 #include <QSlider>
+#include <QListWidget>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QScrollBar>
+#include <QTabWidget>
+#include <QWheelEvent>
 #include <QTimeZone>
 #include <QTimer>
 #include <QStandardPaths>
@@ -35,6 +43,11 @@ class TestUi : public QObject
 		void naturalSorting();
 		void manyFiles();
 		void cancelAndClose();
+		void pictureZoom();
+		void chosenThumb();
+		void tags();
+		void treeScrolls();
+		void statistics();
 		void dialogs();
 		void aboutBox();
 		void closeQuestionOutlivesJob();
@@ -269,6 +282,181 @@ void TestUi::cancelAndClose()
 	QSqlQuery query = db.newQuery();
 	QVERIFY(query.exec("PRAGMA integrity_check") && query.next());
 	QCOMPARE(query.value(0).toString(), QString("ok"));
+}
+
+void TestUi::pictureZoom()
+{
+	PictureLabel label;
+	label.resize(400, 400);
+	QPixmap picture(100, 50);
+	picture.fill(Qt::red);
+	label.setPicture(picture);
+	QCOMPARE(label.target(), QRectF(0, 100, 400, 200));		// fills the width
+	label.setEnlarge(false);
+	QCOMPARE(label.target().size() * label.devicePixelRatioF(), QSizeF(100, 50));
+	label.setEnlarge(true);
+
+	// the wheel only where it is wanted, and around the mouse pointer
+	const auto wheel = [&label](const QPointF &at, int delta) {
+		QWheelEvent event(at, label.mapToGlobal(at), QPoint(), QPoint(0, delta), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(&label, &event);
+	};
+	wheel(QPointF(300, 200), 120);
+	QVERIFY(label.isFitted());
+	label.setZoomable(true);
+	label.setZoom(8.0 * label.devicePixelRatioF());
+	const QPointF at(300, 220);
+	const QRectF  before = label.target();
+	wheel(at, 120);
+	const QRectF after = label.target();
+	QVERIFY(after.width() > before.width());
+	QVERIFY(qAbs((at.x() - before.x()) / before.width() - (at.x() - after.x()) / after.width()) < 0.001);
+	for(int i = 0; i < 50; i++) wheel(at, 120);
+	QVERIFY(label.zoom() <= 16.0);
+	for(int i = 0; i < 80; i++) wheel(at, -120);
+	QVERIFY(label.zoom() >= 0.05);
+
+	// dragging stops at the edge
+	label.setZoom(8.0 * label.devicePixelRatioF());
+	QTest::mousePress(&label, Qt::LeftButton, Qt::NoModifier, QPoint(10, 200));
+	QMouseEvent move(QEvent::MouseMove, QPointF(5000, 200), label.mapToGlobal(QPointF(5000, 200)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+	QApplication::sendEvent(&label, &move);
+	QVERIFY(qAbs(label.target().x()) < 0.01);
+
+	label.setZoom(1.0);
+	QCOMPARE(label.target().size() * label.devicePixelRatioF(), QSizeF(100, 50));
+	label.fit();
+	QCOMPARE(label.target(), QRectF(0, 100, 400, 200));
+}
+
+void TestUi::chosenThumb()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
+	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	int row = 0;
+	while(win.entries()->item(row).type != FileType::GT_VIDEO) row++;
+	QListView *list = win.findChild<QListView *>("files");
+	list->setCurrentIndex(win.entries()->index(row));
+
+	PreviewView *view  = win.findChild<DetailPanel *>()->preview();
+	QListWidget *strip = view->findChild<QListWidget *>();
+	const auto	 thumb = [&] { return win.entries()->index(row).data(Qt::DecorationRole).value<QPixmap>().toImage(); };
+	const QImage first = thumb();
+	QVERIFY(view->chooseAction()->isEnabled());
+	strip->setCurrentRow(9);
+	view->chooseAction()->trigger();
+	QVERIFY(!view->chooseAction()->isEnabled());
+	QVERIFY(thumb() != first);
+	QTest::qWait(50);
+	shot(&win, "10-chosen");
+
+	// still there after opening the catalog again
+	const QImage chosen = thumb();
+	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
+	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QCOMPARE(thumb(), chosen);
+	list->setCurrentIndex(win.entries()->index(row));
+	QCOMPARE(strip->currentRow(), 9);
+
+	// the large preview with its buttons
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir.filePath("test.thumbarium"));
+	QVERIFY(db.open());
+	PreviewWin preview(&db, win.entries(), row, [](DataBase::Id, qint64) { return true; });
+	preview.setAttribute(Qt::WA_DontShowOnScreen);
+	preview.show();
+	shot(&preview, "11-zoom");
+	preview.close();
+}
+
+void TestUi::tags()
+{
+	QCOMPARE(Tags::resolutionName(720, 576), QString("SD"));
+	QCOMPARE(Tags::resolutionName(1024, 576), QString("SD"));		// PAL, wide
+	QCOMPARE(Tags::resolutionName(1280, 534), QString("720p"));
+	QCOMPARE(Tags::resolutionName(960, 720), QString("720p"));
+	QCOMPARE(Tags::resolutionName(1920, 800), QString("1080p"));
+	QCOMPARE(Tags::resolutionName(1440, 1080), QString("1080p"));
+	QCOMPARE(Tags::resolutionName(1080, 1920), QString("1080p"));
+	QCOMPARE(Tags::resolutionName(2560, 1440), QString("1440p"));
+	QCOMPARE(Tags::resolutionName(3840, 1600), QString("4K"));
+	QCOMPARE(Tags::resolutionName(0, 0), QString());
+
+	EntryModel::Item item;
+	item.name	= "Star Trek.mkv";
+	item.type	= FileType::GT_VIDEO;
+	item.codec	= "hevc";
+	item.width	= 1920;
+	item.height = 1080;
+	QCOMPARE(Tags::of(item), (QList<Tag>{{Tag::Type, "MKV"}, {Tag::Codec, "H.265"}, {Tag::Resolution, "1080p"}}));
+	item	   = EntryModel::Item();
+	item.name  = "a.jpeg";
+	item.type  = FileType::GT_IMAGE;
+	item.codec = "jpeg";
+	QCOMPARE(Tags::of(item), (QList<Tag>{{Tag::Type, "JPG"}}));
+
+	const Tag tag{Tag::Codec, "H.264"};
+	Tags::setColor(tag, Qt::yellow);
+	QCOMPARE(Tags::color(tag), QColor(Qt::yellow));
+	QCOMPARE(AppSettings().value("tagColors/codec-H.264").toString(), QString("#ffff00"));
+	TagColorsWin window({{Tag::Codec, "XYZ"}});
+	window.setAttribute(Qt::WA_DontShowOnScreen);
+	window.show();
+	shot(&window, "12-colours");
+	Tags::setColor(tag, QColor());
+	QCOMPARE(Tags::color(tag), Tags::defaultColor(tag));
+	QVERIFY(!AppSettings().contains("tagColors/codec-H.264"));
+}
+
+void TestUi::treeScrolls()
+{
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir.filePath("tree.thumbarium"));
+	QVERIFY(db.create());
+	db.resolveFolderPath("CD", QString("Ein sehr langer Ordnername ").repeated(6).trimmed(), FolderRecord::FR_CD, true);
+
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("tree.thumbarium"), false));
+	QTreeView *tree = win.findChild<QTreeView *>();
+	tree->expandAll();
+	QTest::qWait(100);
+	shot(&win, "13-tree");
+	QVERIFY(tree->horizontalScrollBar()->isVisible());
+	QVERIFY(tree->verticalScrollBar()->isVisible());
+	QVERIFY(tree->horizontalScrollBar()->maximum() > 0);
+}
+
+void TestUi::statistics()
+{
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir.filePath("test.thumbarium"));
+	QVERIFY(db.open());
+	const StatisticsWin::Data data = StatisticsWin::collect(&db);
+	QVERIFY(data.ok);
+	QCOMPARE(data.media, 1);
+	QCOMPARE(data.folders, 2);
+	QCOMPARE(data.all.files, 15);
+	QCOMPARE(data.photos.files, 13);
+	QCOMPARE(data.films.files, 1);
+	QCOMPARE(data.films.duration, 40000);
+	QCOMPARE(data.other.files, 1);
+	QCOMPARE(data.unreadable, 1);
+	QCOMPARE(data.photos.size + data.films.size + data.other.size, data.all.size);
+	QCOMPARE(data.perMedium.size(), 1);
+	QCOMPARE(data.perMedium.constFirst().sum.files, data.all.files);
+
+	StatisticsWin window(&db);
+	window.setAttribute(Qt::WA_DontShowOnScreen);
+	window.show();
+	shot(&window, "14-statistics");
+	window.findChild<QTabWidget *>()->setCurrentIndex(2);
+	shot(&window, "15-types");
 }
 
 void TestUi::aboutBox()

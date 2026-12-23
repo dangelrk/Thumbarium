@@ -22,6 +22,8 @@ class DetailPanel : public QWidget
 		void showEntry(DataBase *db, const EntryModel::Item &item);
 		void clear();
 
+		PreviewView *preview() const { return mView; }
+
 	signals:
 		void previewRequested();
 		void openRequested();

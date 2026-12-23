@@ -11,6 +11,9 @@
 #include "progresswin.h"
 #include "scanwin.h"
 #include "settingswin.h"
+#include "statisticswin.h"
+#include "tagcolorswin.h"
+#include "thumbnailrecord.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -23,6 +26,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -73,6 +77,8 @@ MainWin::MainWin(QWidget *parent) : QMainWindow(parent)
 	mRecursive->setChecked(settings.value("recursive", false).toBool());
 	mSort->setCurrentIndex(settings.value("sort", 0).toInt());
 	mDescending->setChecked(settings.value("descending", false).toBool());
+	mShowTags->setChecked(settings.value("showTags", true).toBool());
+	mEnlarge->setChecked(settings.value("enlargePreview", true).toBool());
 }
 
 MainWin::~MainWin()
@@ -117,15 +123,30 @@ void MainWin::createActions()
 	mDescending->setCheckable(true);
 	connect(mDescending, &QAction::toggled, this, &MainWin::sortingChanged);
 
+	mShowTags = new QAction(tr("Show &tags"), this);
+	mShowTags->setCheckable(true);
+	mShowTags->setChecked(true);
+	connect(mShowTags, &QAction::toggled, this, [this](bool show) { mDelegate->setShowTags(show); setThumbSize(mSize->value()); });
+	mEnlarge = new QAction(tr("Preview in &full width"), this);
+	mEnlarge->setCheckable(true);
+	mEnlarge->setChecked(true);
+	connect(mEnlarge, &QAction::toggled, this, [this](bool enlarge) { mDetail->preview()->setEnlarge(enlarge); });
+	mTagColors = action(tr("&Colours of the tags ..."), QKeySequence(), &MainWin::editTagColors);
+	mTagColors->setMenuRole(QAction::NoRole);
+
+	mStatistics = action(tr("S&tatistics ..."), QKeySequence("Ctrl+I"), &MainWin::showStatistics);
+
 	QMenu *catalog = menuBar()->addMenu(tr("&Catalog"));
 	catalog->addActions({mNew, mOpen});
 	catalog->addSeparator();
-	catalog->addActions({mImport, mCompact, mSettings});
+	catalog->addActions({mStatistics, mImport, mCompact, mSettings});
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
 	menuBar()->addMenu(tr("&Medium"))->addActions({mAdd, mRefresh, mRetry, mRemove});
 	QMenu *view = menuBar()->addMenu(tr("&View"));
 	view->addActions({mRecursive, mDescending});
+	view->addSeparator();
+	view->addActions({mShowTags, mTagColors, mEnlarge});
 	view->addSeparator();
 	view->addActions({mPreview, mOpenOriginal, mOpenFolder});
 	menuBar()->addMenu(tr("&Help"))->addAction(mAbout);
@@ -153,6 +174,12 @@ void MainWin::createWidgets()
 	mTree->setModel(mFolders);
 	mTree->setHeaderHidden(true);
 	mTree->setUniformRowHeights(true);
+	// long names can be reached by scrolling
+	mTree->header()->setStretchLastSection(false);
+	mTree->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+	mTree->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+	mTree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+	mTree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
 	mTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	mTree->setContextMenuPolicy(Qt::ActionsContextMenu);
 	mTree->addActions({mRefresh, mRetry, mRemove});
@@ -242,6 +269,7 @@ void MainWin::createWidgets()
 	column->addWidget(mList, 1);
 
 	mDetail = new DetailPanel;
+	mDetail->preview()->setChooser([this](DataBase::Id entry, qint64 ms) { return chooseThumb(entry, ms); });
 	connect(mDetail, &DetailPanel::previewRequested, this, &MainWin::showPreview);
 	connect(mDetail, &DetailPanel::openRequested, this, &MainWin::openOriginal);
 
@@ -322,6 +350,7 @@ void MainWin::updateActions()
 	mImport->setEnabled(open && idle);
 	mCompact->setEnabled(open && idle);
 	mSettings->setEnabled(open && idle);
+	mStatistics->setEnabled(open);
 	mPreview->setEnabled(entry);
 	mOpenOriginal->setEnabled(media);
 	mOpenFolder->setEnabled(entry);
@@ -539,10 +568,59 @@ void MainWin::showPreview()
 	const QModelIndex index = mList->currentIndex();
 	if(!index.isValid()) return;
 
-	PreviewWin preview(mDB, mEntries, index.row(), this);
+	bool	   chosen = false;
+	PreviewWin preview(mDB, mEntries, index.row(), [this, &chosen](DataBase::Id entry, qint64 ms) { return chooseThumb(entry, ms) && (chosen = true); }, this);
 	preview.exec();
 	const int row = mEntries->rowOf(preview.entry());
 	if(row >= 0) mList->setCurrentIndex(mEntries->index(row));
+	if(chosen) entryChanged();
+}
+
+// A picture of a film becomes its thumbnail
+bool MainWin::chooseThumb(DataBase::Id entry, qint64 ms)
+{
+	// both writing to the catalog would make the window wait
+	if(mJob != nullptr) {
+		QMessageBox::information(this, tr("Use as thumbnail"), tr("Please wait until \"%1\" is finished.").arg(mJob->title()));
+		return false;
+	}
+	if(!ThumbnailRecord::chooseFrame(mDB, entry, ms)) {
+		QMessageBox::critical(this, tr("Use as thumbnail"), tr("The catalog cannot be written."));
+		return false;
+	}
+	mEntries->thumbChanged(entry);
+
+	return true;
+}
+
+void MainWin::showStatistics()
+{
+	if(mDB == nullptr) return;
+
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	StatisticsWin dialog(mDB, this);
+	QApplication::restoreOverrideCursor();
+	dialog.exec();
+}
+
+void MainWin::editTagColors()
+{
+	QList<Tag>	 used;
+	QSet<QString> seen;
+
+	for(int row = 0; row < mEntries->rowCount(); row++) {
+		const QList<Tag> tags = Tags::of(mEntries->item(row));
+		for(const Tag &tag : tags) {
+			const QString name = QString::number(tag.group) + tag.text;
+			if(seen.contains(name)) continue;
+			seen.insert(name);
+			used << tag;
+		}
+	}
+
+	TagColorsWin dialog(used, this);
+	connect(&dialog, &TagColorsWin::changed, mList->viewport(), qOverload<>(&QWidget::update));
+	dialog.exec();
 }
 
 // Full path of the original; explains what is missing if there is none
@@ -672,6 +750,8 @@ void MainWin::closeEvent(QCloseEvent *event)
 	settings.setValue("recursive", mRecursive->isChecked());
 	settings.setValue("sort", mSort->currentIndex());
 	settings.setValue("descending", mDescending->isChecked());
+	settings.setValue("showTags", mShowTags->isChecked());
+	settings.setValue("enlargePreview", mEnlarge->isChecked());
 	event->accept();
 }
 

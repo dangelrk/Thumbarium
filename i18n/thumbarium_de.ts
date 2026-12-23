@@ -204,6 +204,22 @@
             <translation>&amp;Absteigend</translation>
         </message>
         <message>
+            <source>Show &amp;tags</source>
+            <translation>&amp;Tags anzeigen</translation>
+        </message>
+        <message>
+            <source>Preview in &amp;full width</source>
+            <translation>Vorschau in &amp;voller Breite</translation>
+        </message>
+        <message>
+            <source>&amp;Colours of the tags ...</source>
+            <translation>&amp;Farben der Tags ...</translation>
+        </message>
+        <message>
+            <source>S&amp;tatistics ...</source>
+            <translation>S&amp;tatistik ...</translation>
+        </message>
+        <message>
             <source>&amp;Catalog</source>
             <translation>&amp;Katalog</translation>
         </message>
@@ -337,6 +353,18 @@
         <message>
             <source>There are no files here.</source>
             <translation>Hier sind keine Dateien.</translation>
+        </message>
+        <message>
+            <source>Use as thumbnail</source>
+            <translation>Als Vorschaubild festlegen</translation>
+        </message>
+        <message>
+            <source>Please wait until "%1" is finished.</source>
+            <translation>Bitte warte, bis „%1“ fertig ist.</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
         <message>
             <source>The catalog does not know yet where "%1" is. Please use "Refresh medium" once and choose its folder.</source>
@@ -515,6 +543,34 @@
     </context>
     <context>
         <name>PreviewView</name>
+        <message>
+            <source>Use as thumbnail</source>
+            <translation>Als Vorschaubild festlegen</translation>
+        </message>
+        <message>
+            <source>Shows this picture in the list from now on, also after refreshing</source>
+            <translation>Zeigt ab jetzt dieses Bild in der Liste, auch nach dem Auffrischen</translation>
+        </message>
+        <message>
+            <source>Smaller, also with the mouse wheel</source>
+            <translation>Kleiner, auch mit dem Mausrad</translation>
+        </message>
+        <message>
+            <source>Larger, also with the mouse wheel</source>
+            <translation>Größer, auch mit dem Mausrad</translation>
+        </message>
+        <message>
+            <source>Real size of the stored preview</source>
+            <translation>Echte Größe der gespeicherten Vorschau</translation>
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation>Einpassen</translation>
+        </message>
+        <message>
+            <source>Fit into the window</source>
+            <translation>In das Fenster einpassen</translation>
+        </message>
         <message>
             <source>No preview</source>
             <translation>Keine Vorschau</translation>
@@ -774,6 +830,160 @@
         <message>
             <source>The settings could not be saved.</source>
             <translation>Die Einstellungen konnten nicht gespeichert werden.</translation>
+        </message>
+    </context>
+    <context>
+        <name>StatisticsWin</name>
+        <message>
+            <source>%1 min</source>
+            <translation>%1 Min.</translation>
+        </message>
+        <message>
+            <source>%1 h %2 min</source>
+            <translation>%1 Std. %2 Min.</translation>
+        </message>
+        <message>
+            <source>Files</source>
+            <translation>Dateien</translation>
+        </message>
+        <message>
+            <source>Size</source>
+            <translation>Größe</translation>
+        </message>
+        <message>
+            <source>Share</source>
+            <translation>Anteil</translation>
+        </message>
+        <message>
+            <source>Playing time</source>
+            <translation>Spielzeit</translation>
+        </message>
+        <message>
+            <source>Statistics: %1</source>
+            <translation>Statistik: %1</translation>
+        </message>
+        <message>
+            <source>%1 files</source>
+            <translation>%1 Dateien</translation>
+        </message>
+        <message>
+            <source>Media:</source>
+            <translation>Medien:</translation>
+        </message>
+        <message>
+            <source>Folders:</source>
+            <translation>Ordner:</translation>
+        </message>
+        <message>
+            <source>All files:</source>
+            <translation>Alle Dateien:</translation>
+        </message>
+        <message>
+            <source>Photos:</source>
+            <translation>Fotos:</translation>
+        </message>
+        <message>
+            <source>Films:</source>
+            <translation>Filme:</translation>
+        </message>
+        <message>
+            <source>Music:</source>
+            <translation>Musik:</translation>
+        </message>
+        <message>
+            <source>Other files:</source>
+            <translation>Andere Dateien:</translation>
+        </message>
+        <message>
+            <source>Unreadable:</source>
+            <translation>Nicht lesbar:</translation>
+        </message>
+        <message>
+            <source>Not read yet:</source>
+            <translation>Noch nicht gelesen:</translation>
+        </message>
+        <message>
+            <source>Size of the catalog:</source>
+            <translation>Größe des Katalogs:</translation>
+        </message>
+        <message>
+            <source>Pictures in it:</source>
+            <translation>Bilder darin:</translation>
+        </message>
+        <message>
+            <source>Overview</source>
+            <translation>Übersicht</translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation>Medium</translation>
+        </message>
+        <message>
+            <source>Media</source>
+            <translation>Medien</translation>
+        </message>
+        <message>
+            <source>File type</source>
+            <translation>Dateityp</translation>
+        </message>
+        <message>
+            <source>File types</source>
+            <translation>Dateitypen</translation>
+        </message>
+        <message>
+            <source>Codec</source>
+            <translation>Codec</translation>
+        </message>
+        <message>
+            <source>Codecs</source>
+            <translation>Codecs</translation>
+        </message>
+        <message>
+            <source>Resolution</source>
+            <translation>Auflösung</translation>
+        </message>
+        <message>
+            <source>Resolutions</source>
+            <translation>Auflösungen</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation>Der Katalog kann nicht gelesen werden.</translation>
+        </message>
+    </context>
+    <context>
+        <name>TagColorsWin</name>
+        <message>
+            <source>Colours of the tags</source>
+            <translation>Farben der Tags</translation>
+        </message>
+        <message>
+            <source>Click a tag to change its colour, right-click for the default. The colours apply to all catalogs.</source>
+            <translation>Klicke auf einen Tag, um seine Farbe zu ändern, mit rechts für die Standardfarbe. Die Farben gelten für alle Kataloge.</translation>
+        </message>
+        <message>
+            <source>File type</source>
+            <translation>Dateityp</translation>
+        </message>
+        <message>
+            <source>Codec</source>
+            <translation>Codec</translation>
+        </message>
+        <message>
+            <source>Resolution</source>
+            <translation>Auflösung</translation>
+        </message>
+        <message>
+            <source>Default colour</source>
+            <translation>Standardfarbe</translation>
+        </message>
+        <message>
+            <source>All default colours</source>
+            <translation>Alle auf Standardfarben</translation>
+        </message>
+        <message>
+            <source>Colour of "%1"</source>
+            <translation>Farbe von „%1“</translation>
         </message>
     </context>
 </TS>

@@ -8,6 +8,10 @@
             <translation>CdCat-Katalog importieren</translation>
         </message>
         <message>
+            <source>Too many nested folders</source>
+            <translation>Zu tief verschachtelte Ordner</translation>
+        </message>
+        <message>
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
@@ -146,6 +150,10 @@
         <message>
             <source>&amp;Refresh medium</source>
             <translation>Medium &amp;auffrischen</translation>
+        </message>
+        <message>
+            <source>Read &amp;unreadable files again</source>
+            <translation>&amp;Unlesbare Dateien erneut lesen</translation>
         </message>
         <message>
             <source>Remove &amp;medium ...</source>
@@ -291,6 +299,10 @@
             <source>All media</source>
             <translation>Alle Medien</translation>
         </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation>Der Katalog kann nicht gelesen werden.</translation>
+        </message>
         <message numerus="yes">
             <source>%n file(s)</source>
             <translation>
@@ -323,6 +335,10 @@
             <translation>Hier sind keine Dateien.</translation>
         </message>
         <message>
+            <source>The catalog does not know yet where "%1" is. Please use "Refresh medium" once and choose its folder.</source>
+            <translation>Der Katalog weiß noch nicht, wo „%1“ liegt. Bitte einmal „Medium auffrischen“ wählen und den Ordner angeben.</translation>
+        </message>
+        <message>
             <source>Please connect the medium "%1".</source>
             <translation>Bitte schließe das Medium „%1“ an.</translation>
         </message>
@@ -337,6 +353,10 @@
         <message>
             <source>%1 no longer exists. "Refresh medium" brings the catalog up to date.</source>
             <translation>%1 gibt es nicht mehr. „Medium auffrischen“ bringt den Katalog auf den neuesten Stand.</translation>
+        </message>
+        <message>
+            <source>The system has no program to open %1.</source>
+            <translation>Das System hat kein Programm, um %1 zu öffnen.</translation>
         </message>
         <message>
             <source>This is still running. Cancel it and quit?</source>
@@ -608,6 +628,10 @@
         <message>
             <source>The folder %1 cannot be read.</source>
             <translation>Der Ordner %1 kann nicht gelesen werden.</translation>
+        </message>
+        <message>
+            <source>The medium "%1" can no longer be reached. What has been read is kept, "Refresh medium" continues from there.</source>
+            <translation>Das Medium „%1“ ist nicht mehr erreichbar. Bereits Gelesenes bleibt erhalten, „Medium auffrischen“ macht dort weiter.</translation>
         </message>
         <message>
             <source>Comparing with the catalog</source>

@@ -26,7 +26,8 @@ class ProgressWin : public QDialog
 		void cancelJob();
 
 	protected:
-		void reject() override { cancelJob(); }		// Esc and the close button
+		void reject() override { cancelJob(); }		// Esc
+		void closeEvent(QCloseEvent *event) override;
 
 	private slots:
 		void showProgress(const JobProgress &state);

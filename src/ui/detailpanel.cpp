@@ -14,6 +14,24 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+// Lets a long name break where people would break it
+static QString breakable(const QString &text)
+{
+	QString result;
+	int		run = 0;
+
+	for(const QChar c : text) {
+		result += c;
+		run = c.isSpace() ? 0 : run + 1;
+		if((c == '_') || (c == '-') || (c == '.') || (c == '/') || (run >= 25)) {
+			result += QChar(0x200b);
+			run = 0;
+		}
+	}
+
+	return result;
+}
+
 DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 {
 	mView = new PreviewView;
@@ -28,6 +46,12 @@ DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 	mName->setTextFormat(Qt::PlainText);
 	mName->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	mData->setWordWrap(true);
+	for(QLabel *label : {mName, mData}) {
+		label->setMinimumWidth(1);
+		QSizePolicy policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+		policy.setHeightForWidth(true);
+		label->setSizePolicy(policy);
+	}
 	mData->setTextFormat(Qt::RichText);
 	mData->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
@@ -46,14 +70,14 @@ void DetailPanel::clear()
 {
 	mView->clear();
 	mName->clear();
-	mOpen->setVisible(false);
+	mOpen->setEnabled(false);
 	mRows.clear();
 	mData->clear();
 }
 
 void DetailPanel::addRow(const QString &label, const QString &text)
 {
-	if(!text.isEmpty()) mRows += QString("<tr><td style=\"padding-right: 10px\">%1</td><td>%2</td></tr>").arg(label.toHtmlEscaped(), text.toHtmlEscaped());
+	if(!text.isEmpty()) mRows += QString("<tr><td style=\"padding-right: 10px\">%1</td><td>%2</td></tr>").arg(label.toHtmlEscaped(), breakable(text).toHtmlEscaped());
 }
 
 void DetailPanel::showEntry(DataBase *db, const EntryModel::Item &item)
@@ -64,9 +88,9 @@ void DetailPanel::showEntry(DataBase *db, const EntryModel::Item &item)
 
 	clear();
 	mView->showEntry(db, item.id);
-	mName->setText(item.name);
+	mName->setText(breakable(item.name));
 	mOpen->setIcon(Icons::get("external-link"));
-	mOpen->setVisible((item.type != FileType::GT_UNKNOWN));
+	mOpen->setEnabled(item.type != FileType::GT_UNKNOWN);
 
 	// medium and folders
 	QString		 place;

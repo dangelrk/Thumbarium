@@ -8,6 +8,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>Too many nested folders</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>The catalog cannot be written.</source>
             <translation type="unfinished" />
         </message>
@@ -145,6 +149,10 @@
         </message>
         <message>
             <source>&amp;Refresh medium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Read &amp;unreadable files again</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -291,6 +299,10 @@
             <source>All media</source>
             <translation type="unfinished" />
         </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation type="unfinished" />
+        </message>
         <message numerus="yes">
             <source>%n file(s)</source>
             <translation>
@@ -323,6 +335,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>The catalog does not know yet where "%1" is. Please use "Refresh medium" once and choose its folder.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>Please connect the medium "%1".</source>
             <translation type="unfinished" />
         </message>
@@ -336,6 +352,10 @@
         </message>
         <message>
             <source>%1 no longer exists. "Refresh medium" brings the catalog up to date.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The system has no program to open %1.</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -607,6 +627,10 @@
         </message>
         <message>
             <source>The folder %1 cannot be read.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The medium "%1" can no longer be reached. What has been read is kept, "Refresh medium" continues from there.</source>
             <translation type="unfinished" />
         </message>
         <message>

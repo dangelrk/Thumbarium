@@ -40,14 +40,27 @@ PreviewWin::PreviewWin(DataBase *db, const EntryModel *model, int row, QWidget *
 	connect(mView, &PreviewView::doubleClicked, this, &PreviewWin::accept);
 	connect(this, &QDialog::finished, this, [this] { AppSettings().setValue("previewGeometry", saveGeometry()); });
 
+	connect(model, &QAbstractItemModel::modelReset, this, &PreviewWin::modelChanged);
+
 	go(row);
+}
+
+// A job may have finished meanwhile: stay with the file, whatever its row is now
+void PreviewWin::modelChanged()
+{
+	const int row = mModel->rowOf(mEntry);
+
+	if(row >= 0)					 go(row);
+	else if(mModel->rowCount() == 0) reject();
+	else							 go(qMin(mRow, mModel->rowCount() - 1));
 }
 
 void PreviewWin::go(int row)
 {
 	if((row < 0) || (row >= mModel->rowCount())) return;
 
-	mRow = row;
+	mRow   = row;
+	mEntry = mModel->item(row).id;
 	setWindowTitle(tr("%1 (%2 of %3)").arg(mModel->item(row).name).arg(row + 1).arg(mModel->rowCount()));
 	mView->showEntry(mDB, mModel->item(row).id);
 }

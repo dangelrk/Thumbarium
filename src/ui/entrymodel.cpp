@@ -62,6 +62,20 @@ void EntryModel::setFilter(const Filter &filter)
 	apply();
 }
 
+bool EntryModel::load(DataBase::Id folder, bool recursive, const Filter &filter, bool fresh)
+{
+	const bool same = !fresh && (folder == mFolder) && (recursive == mRecursive);
+
+	mFilter		 = filter;
+	mFilter.text = filter.text.trimmed().normalized(QString::NormalizationForm_C);
+	mFolder		 = folder;
+	mRecursive	 = recursive;
+	if(!same) return reload();
+
+	apply();
+	return true;
+}
+
 void EntryModel::setSorting(SortKey key, Qt::SortOrder order)
 {
 	mSortKey   = key;
@@ -69,8 +83,10 @@ void EntryModel::setSorting(SortKey key, Qt::SortOrder order)
 	apply();
 }
 
-void EntryModel::reload()
+bool EntryModel::reload()
 {
+	bool ok = true;
+
 	mAll.clear();
 	mThumbs.clear();
 
@@ -90,8 +106,8 @@ void EntryModel::reload()
 			query.addBindValue(mFolder);
 		}
 
-		query.exec();
-		while(query.next()) {
+		ok = query.exec();
+		while(ok && query.next()) {
 			Item item;
 			item.id		  = query.value(0).toLongLong();
 			item.folder	  = query.value(1).toLongLong();
@@ -110,6 +126,8 @@ void EntryModel::reload()
 	}
 
 	apply();
+
+	return ok;
 }
 
 bool EntryModel::matches(const Item &item) const
@@ -199,8 +217,9 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 
 	switch(role) {
 		case Qt::DisplayRole:
-		case Qt::ToolTipRole:
 			return entry.name;
+		case Qt::ToolTipRole:
+			return "<span>" + entry.name.toHtmlEscaped() + "</span>";		// a name may look like HTML
 		case ItemRole:
 			return QVariant::fromValue(entry);
 		case Qt::DecorationRole: {
@@ -211,7 +230,11 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 				query.addBindValue(entry.id);
 
 				thumb = new QPixmap;
-				if(query.exec() && query.next()) thumb->loadFromData(query.value(0).toByteArray());
+				if(!query.exec()) {		// busy: try again next time instead of keeping an empty one
+					delete thumb;
+					return QPixmap();
+				}
+				if(query.next()) thumb->loadFromData(query.value(0).toByteArray());
 				const QPixmap copy = *thumb;
 				mThumbs.insert(entry.id, thumb, 1 + thumb->width() * thumb->height() / 256);
 				return copy;

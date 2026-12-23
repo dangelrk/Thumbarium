@@ -59,8 +59,10 @@ class EntryModel : public QAbstractListModel
 		void setDataBase(DataBase *db);
 		void setFolder(DataBase::Id folder, bool recursive);
 		void setFilter(const Filter &filter);
+		// asks the catalog only for another folder or if "fresh"
+		bool load(DataBase::Id folder, bool recursive, const Filter &filter, bool fresh);
 		void setSorting(SortKey key, Qt::SortOrder order);
-		void reload();
+		bool reload();		// false if the catalog cannot be read
 
 		const Item &item(int row) const { return mAll.at(mVisible.at(row)); }
 		int			rowOf(DataBase::Id id) const;

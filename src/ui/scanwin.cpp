@@ -90,17 +90,19 @@ void ScanWin::choosePath()
 	const MediumRecord medium = MediumRecord::fromPath(chosen);
 	const bool		   whole  = (medium.subPath == ".") || medium.subPath.isEmpty();
 	const QString	   name	  = whole ? medium.label : QDir(chosen).dirName();
-	if(name.isEmpty() || (!mName->text().isEmpty() && (mName->text() != mProposedName))) return;
-
-	mProposedName = name;
-	for(int i = 2; mDB->folderExists(mProposedName, FolderRecord::TopLevel); i++) mProposedName = QString("%1 (%2)").arg(name).arg(i);
-	mName->setText(mProposedName);
+	if(!name.isEmpty() && (mName->text().isEmpty() || (mName->text() == mProposedName))) {
+		mProposedName = name;
+		for(int i = 2; mDB->folderExists(mProposedName, FolderRecord::TopLevel); i++) mProposedName = QString("%1 (%2)").arg(name).arg(i);
+		mName->setText(mProposedName);
+	}
 	if(medium.isOptical()) {
 		// a CD holds up to 900 MB, a DVD up to 17 GB
 		const FolderRecord::Type type = (medium.size < 1000000000LL) ? FolderRecord::FR_CD : (medium.size < 18000000000LL) ? FolderRecord::FR_DVD : FolderRecord::FR_BD;
 		mType->setCurrentIndex(mType->findData(type));
 	} else if(!whole) {
 		mType->setCurrentIndex(mType->findData(FolderRecord::FR_FOLDER));
+	} else if((type() == FolderRecord::FR_FOLDER) || (type() == FolderRecord::FR_CD) || (type() == FolderRecord::FR_DVD) || (type() == FolderRecord::FR_BD)) {
+		mType->setCurrentIndex(mType->findData(FolderRecord::FR_HDD));		// left over from the choice before
 	}
 }
 

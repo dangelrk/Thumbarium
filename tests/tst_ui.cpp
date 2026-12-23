@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Ronny Krueger
 
+#include "catalogjobs.h"
 #include "mainwin.h"
 #include "previewwin.h"
 #include "progresswin.h"
@@ -12,6 +13,8 @@
 #include <QAbstractButton>
 #include <QLineEdit>
 #include <QListView>
+#include <QScrollBar>
+#include <QSlider>
 #include <QMessageBox>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -31,6 +34,14 @@ class TestUi : public QObject
 		void manyFiles();
 		void cancelAndClose();
 		void dialogs();
+		void closeQuestionOutlivesJob();
+		void quitWhileRunning();
+		void refreshQuestion();
+		void placeIsKept();
+		void previewFollowsFile();
+		void longNames();
+		void smallThumbs();
+		void removeIsFast();
 
 	private:
 		QTemporaryDir mDir;
@@ -41,6 +52,29 @@ class TestUi : public QObject
 		{
 			const QString folder = qEnvironmentVariable("THUMBARIUM_SHOTS");
 			if(!folder.isEmpty()) widget->grab().save(folder + "/" + name + ".png");
+		}
+		// catalog with files that have no previews
+		bool fill(const QString &name, int files, int folders = 1)
+		{
+			DataBase db;
+			db.setFile(mDir.filePath(name));
+			if(!db.init() || !db.create() || !db.beginTransaction()) return false;
+			for(int i = 0; i < folders; i++) {
+				const DataBase::Id folder = db.resolveFolderPath("CD", QString("%1").arg(i, 4, 10, QChar('0')), FolderRecord::FR_CD, true);
+				QSqlQuery query = db.newQuery();
+				query.prepare("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO Entry (filename, folder, generictype, filesize, mtime) SELECT 'Bild ' || i || '.jpg', ?, 1, i, i FROM n");
+				query.addBindValue(files);
+				query.addBindValue(folder);
+				if(!query.exec()) return false;
+			}
+			return db.commit();
+		}
+		static void answer(int ms, QMessageBox::StandardButton button)
+		{
+			QTimer::singleShot(ms, qApp, [button] {
+				QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+				if(box != nullptr) box->button(button)->click();
+			});
 		}
 		static void show(MainWin &win)
 		{
@@ -56,6 +90,7 @@ void TestUi::initTestCase()
 	QCoreApplication::setApplicationName("Thumbarium-Test");
 	const QString language = qEnvironmentVariable("THUMBARIUM_QM");		// for pictures in another language
 	if(!language.isEmpty() && mTexts.load(language)) QCoreApplication::installTranslator(&mTexts);
+	QVERIFY(fill("place.thumbarium", 500));
 }
 
 void TestUi::workflow()
@@ -249,6 +284,214 @@ void TestUi::dialogs()
 	settings.setAttribute(Qt::WA_DontShowOnScreen);
 	settings.show();
 	shot(&settings, "7-settings");
+}
+
+// does nothing for a while
+class WaitJob final : public Job
+{
+	public:
+		explicit WaitJob(int ms) : mMs(ms) {}
+		~WaitJob() override { stop(); }
+		QString title() const override { return "Wait"; }
+
+	protected:
+		Result work() override
+		{
+			for(int i = 0; (i < mMs / 10) && !isCancelled(); i++) msleep(10);
+			return isCancelled() ? Cancelled : Succeeded;
+		}
+
+	private:
+		int mMs;
+};
+
+void TestUi::closeQuestionOutlivesJob()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+
+	QVERIFY(win.startJob(new WaitJob(200)));
+	answer(600, QMessageBox::Yes);
+	win.close();
+	QVERIFY(!win.isVisible());
+
+	// "No" leaves everything as it is
+	win.show();
+	QVERIFY(win.startJob(new WaitJob(500)));
+	answer(100, QMessageBox::No);
+	win.close();
+	QVERIFY(win.isVisible());
+	QTRY_VERIFY(win.findChild<ProgressWin *>() == nullptr);
+	QVERIFY(win.isVisible());
+}
+
+void TestUi::quitWhileRunning()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	WaitJob *job = new WaitJob(3000);
+	QVERIFY(win.startJob(job));
+
+	// what closing all windows does if this one comes first
+	answer(200, QMessageBox::No);
+	win.findChild<ProgressWin *>()->close();
+	QTest::qWait(400);
+	QVERIFY(!job->isCancelled());
+	answer(200, QMessageBox::Yes);
+	win.findChild<ProgressWin *>()->close();
+	QTRY_VERIFY(!win.isVisible());
+}
+
+void TestUi::refreshQuestion()
+{
+	const QString file = mDir.filePath("refresh.thumbarium");
+	QDir		  source(mDir.filePath("auffrischen"));
+	QVERIFY(source.mkpath("."));
+	for(int i = 0; i < 3; i++) QVERIFY(TestFiles::write(source.filePath(QString("%1.jpg").arg(i)), TestFiles::encoded(TestFiles::picture(400, 300, i), "JPG")));
+
+	MainWin *win = new MainWin;
+	show(*win);
+	QVERIFY(win->useCatalog(file, true));
+	bool done = false;
+	QVERIFY(win->startJob(new ScanJob(file, source.path(), "A", FolderRecord::FR_FOLDER), [&done] { done = true; }));
+	QTRY_VERIFY(done);
+	QTreeView *tree = win->findChild<QTreeView *>();
+	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
+	QCOMPARE(win->entries()->rowCount(), 3);
+
+	QVERIFY(QFile::remove(source.filePath("1.jpg")));
+	QTimer clicker;
+	connect(&clicker, &QTimer::timeout, qApp, [] {
+		QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+		if(box == nullptr) return;
+		for(QAbstractButton *button : box->buttons()) {
+			if(box->buttonRole(button) == QMessageBox::DestructiveRole) button->click();
+		}
+	});
+	clicker.start(50);
+	QVERIFY(QMetaObject::invokeMethod(win, "refreshMedium"));
+	QTRY_COMPARE(win->entries()->rowCount(), 2);
+	clicker.stop();
+	QTRY_VERIFY(win->findChild<ProgressWin *>() == nullptr);
+
+	// deleted while the job waits for the answer
+	QVERIFY(QFile::remove(source.filePath("2.jpg")));
+	QVERIFY(QMetaObject::invokeMethod(win, "refreshMedium"));
+	QThread::msleep(500);
+	delete win;
+}
+
+void TestUi::placeIsKept()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QTreeView *tree = win.findChild<QTreeView *>();
+	QListView *list = win.findChild<QListView *>("files");
+	tree->expandAll();
+	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0, tree->model()->index(0, 0))));
+	QCOMPARE(win.entries()->rowCount(), 500);
+	list->setCurrentIndex(win.entries()->index(400));
+	list->scrollTo(win.entries()->index(400));
+	const DataBase::Id id	 = win.entries()->item(400).id;
+	const int		   place = list->verticalScrollBar()->value();
+	QVERIFY(place > 0);
+
+	bool done = false;
+	QVERIFY(win.startJob(new CompactJob(mDir.filePath("place.thumbarium")), [&done] { done = true; }));
+	QTRY_VERIFY(done);
+	QVERIFY(list->currentIndex().isValid());
+	QCOMPARE(win.entries()->item(list->currentIndex().row()).id, id);
+	QCOMPARE(list->verticalScrollBar()->value(), place);
+
+	win.findChild<QLineEdit *>("search")->setText("Bild 4");
+	QTRY_COMPARE(win.entries()->rowCount(), 111);
+	QCOMPARE(win.entries()->item(list->currentIndex().row()).id, id);
+}
+
+void TestUi::previewFollowsFile()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir.filePath("place.thumbarium"));
+	QVERIFY(db.open());
+	win.entries()->setFolder(FolderRecord::TopLevel, true);
+
+	PreviewWin		   preview(&db, win.entries(), 300);
+	const DataBase::Id id = preview.entry();
+	win.entries()->setSorting(EntryModel::SortName, Qt::DescendingOrder);
+	QCOMPARE(preview.entry(), id);
+	QVERIFY(preview.windowTitle().contains(QString("(%1").arg(win.entries()->rowOf(id) + 1)));
+}
+
+void TestUi::longNames()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	const int width = win.width(), minimum = win.minimumSizeHint().width();
+
+	EntryModel::Item item = win.entries()->item(0);
+	item.name = QString("Ein_sehr").repeated(20) + QString("x").repeated(100) + "<b>.jpg";
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir.filePath("place.thumbarium"));
+	QVERIFY(db.open());
+	win.findChild<DetailPanel *>()->showEntry(&db, item);
+	QTest::qWait(100);
+	shot(&win, "8-long");
+	QCOMPARE(win.width(), width);
+	QCOMPARE(win.minimumSizeHint().width(), minimum);
+}
+
+void TestUi::smallThumbs()
+{
+	{
+		MainWin win;
+		show(win);
+		win.findChild<QSlider *>()->setValue(64);
+		win.close();
+	}
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QListView *list = win.findChild<QListView *>("files");
+	QTRY_VERIFY(list->visualRect(win.entries()->index(0)).width() > 0);
+	QVERIFY(list->visualRect(win.entries()->index(0)).width() < 100);
+	win.findChild<QSlider *>()->setValue(160);
+	win.close();
+}
+
+void TestUi::removeIsFast()
+{
+	const QString file = mDir.filePath("remove.thumbarium");
+	QVERIFY(fill("remove.thumbarium", 10000));
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.open());
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("INSERT INTO Preview (entry, kind, position, image) SELECT id, 0, 0, randomblob(5000) FROM Entry"));
+	const qint64 before = QFileInfo(file).size();
+
+	QElapsedTimer timer;
+	timer.start();
+	RemoveJob job(file, 1);
+	job.start();
+	QVERIFY(job.wait(60000));
+	qInfo() << "10000 files removed in" << timer.elapsed() << "ms";
+	QCOMPARE(job.result(), Job::Succeeded);
+	QVERIFY(QFileInfo(file).size() < before / 20);
+	QVERIFY(timer.elapsed() < 15000);
+	QVERIFY(query.exec("PRAGMA integrity_check") && query.next());
+	QCOMPARE(query.value(0).toString(), QString("ok"));
 }
 
 QTEST_MAIN(TestUi)

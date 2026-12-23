@@ -3,6 +3,7 @@
 
 #include "progresswin.h"
 
+#include <QCloseEvent>
 #include <QFontMetrics>
 #include <QGridLayout>
 #include <QLabel>
@@ -41,6 +42,15 @@ ProgressWin::ProgressWin(Job *job, QWidget *parent) : QDialog(parent), mJob(job)
 
 	connect(mCancel, &QPushButton::clicked, this, &ProgressWin::cancelJob);
 	connect(job, &Job::progress, this, &ProgressWin::showProgress);
+}
+
+void ProgressWin::closeEvent(QCloseEvent *event)
+{
+	event->ignore();
+	// Also comes when the whole program or session ends; then the main window
+	// asks. Qt closes the windows in any order.
+	if(event->spontaneous()) cancelJob();
+	else if(parentWidget() != nullptr) QMetaObject::invokeMethod(parentWidget(), "close", Qt::QueuedConnection);
 }
 
 void ProgressWin::cancelJob()

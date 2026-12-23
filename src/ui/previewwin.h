@@ -16,13 +16,15 @@ class PreviewWin : public QDialog
 	public:
 		PreviewWin(DataBase *db, const EntryModel *model, int row, QWidget *parent = nullptr);
 
-		int row() const { return mRow; }
+		DataBase::Id entry() const { return mEntry; }		// 0 if it was removed
 
 	private:
 		DataBase		 *mDB;
 		const EntryModel *mModel;
 		PreviewView		 *mView;
 		int				  mRow;
+		DataBase::Id	  mEntry = 0;
 
 		void go(int row);
+		void modelChanged();
 };

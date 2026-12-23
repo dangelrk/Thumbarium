@@ -47,6 +47,7 @@ class MainWin : public QMainWindow
 		void openCatalog();
 		void addMedium();
 		void refreshMedium();
+		void retryFailed();
 		void removeMedium();
 		void importCdCat();
 		void compactCatalog();
@@ -86,7 +87,7 @@ class MainWin : public QMainWindow
 		QDateEdit			 *mTo;
 		QSlider				 *mSize;
 
-		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRemove, *mImport, *mCompact, *mSettings, *mQuit, *mAbout;
+		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mRemove, *mImport, *mCompact, *mSettings, *mQuit, *mAbout;
 		QAction *mRecursive, *mDescending, *mPreview, *mOpenOriginal, *mOpenFolder;
 
 		void		 createActions();
@@ -95,6 +96,10 @@ class MainWin : public QMainWindow
 		void		 updateActions();
 		void		 updateCount();
 		void		 loadFolders();
+		void		 loadEntries(bool stay, bool fresh);
+		void		 restoreEntry(DataBase::Id entry, int scrolled);
+		void		 setThumbSize(int size);
+		void		 refresh(bool retryFailed);
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(const EntryModel::Item &item, bool folderOnly);

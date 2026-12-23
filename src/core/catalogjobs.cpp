@@ -28,10 +28,19 @@ static bool releasePages(DataBase &db, const Job &job, const ReportFunction &rep
 		state.fraction = static_cast<double>(total - left) / total;
 		report(state);
 
+		// Qt only does the first step of this statement, which frees one page.
+		// Many of them in one transaction, or each would wait for the disk.
 		QSqlQuery query = db.newQuery();
-		if(!query.exec("PRAGMA incremental_vacuum(2000)")) return false;
-		while(query.next()) {}		// every step frees one page
+		if(!db.beginTransaction()) return false;
+		query.prepare("PRAGMA incremental_vacuum(1)");
+		for(qint64 i = qMin<qint64>(left, 2000); i > 0; i--) {
+			if(!query.exec()) {
+				db.rollback();
+				return false;
+			}
+		}
 		query.finish();
+		if(!db.commit()) return false;
 
 		const qint64 now = pragmaValue(db, "freelist_count");
 		if(now >= left) break;
@@ -91,6 +100,7 @@ Job::Result RemoveJob::work()
 	}
 
 	// the medium is gone now, whatever happens to the file size
+	emit removed();
 	releasePages(db, *this, [this](const JobProgress &progress) { report(progress); });
 
 	return Succeeded;

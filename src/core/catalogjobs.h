@@ -18,6 +18,9 @@ class RemoveJob final : public Job
 
 		QString title() const override { return tr("Removing medium"); }
 
+	signals:
+		void removed();		// from now on the catalog no longer has it
+
 	protected:
 		Result work() override;
 

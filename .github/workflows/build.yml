@@ -1,8 +1,6 @@
 name: build
+# Only by hand: a private repository pays for the minutes with its quota
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
   contents: read

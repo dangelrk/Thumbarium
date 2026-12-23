@@ -18,7 +18,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 
 ## Bauen
 
-Siehe [docs/BUILD.md](docs/BUILD.md).
+Wer selbst bauen möchte, findet in [docs/BUILD.md](docs/BUILD.md) alle nötigen
+Werkzeuge und Bibliotheken mit Versionen und Links.
 
 ## Herkunft
 

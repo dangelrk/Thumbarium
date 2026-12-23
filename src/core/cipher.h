@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#pragma once
+
+#include <QByteArray>
+#include <QString>
+
+#include <optional>
+
+class DataBase;
+
+// Encryption of a catalog, decided when it is made. Pictures and personal
+// details are encrypted with a random key (XChaCha20-Poly1305); that key is in
+// the catalog, encrypted with a key made from the password (Argon2id).
+// Without a password everything passes through unchanged.
+//
+// Once a catalog is unlocked, the program remembers its key until forget(), so
+// that jobs can open the catalog as well.
+class Cipher
+{
+	public:
+		enum Result {
+			Ready,				// unlocked, or not encrypted
+			PasswordNeeded,
+			PasswordWrong,
+			Broken
+		};
+		static const int MinimumLength = 8;		// of a new password
+
+		~Cipher();
+
+		static const char *tableDefinition();
+
+		// both write to the catalog, the caller has to start a transaction
+		bool   create(DataBase *db, const QString &password);
+		Result changePassword(DataBase *db, const QString &from, const QString &to);
+
+		Result load(DataBase *db, const QString &password);
+		bool   isActive() const { return !mKey.isEmpty(); }
+		const QByteArray &catalog() const { return mCatalog; }
+
+		static void forget(const QByteArray &catalog);
+
+		// "context" says what the data belongs to: moved to another place in the
+		// catalog it can no longer be opened
+		QByteArray				  seal(const QByteArray &plain, const QByteArray &context) const;
+		std::optional<QByteArray> open(const QByteArray &sealed, const QByteArray &context) const;
+
+		// same input, same output, but only in this catalog
+		QByteArray hash(const QByteArray &data) const;
+
+	private:
+		QByteArray mCatalog;		// random name of an encrypted catalog
+		QByteArray mKey;
+
+		void clear();
+};

@@ -3,21 +3,30 @@
 
 #include "entrydetail.h"
 
+#include <QDataStream>
+#include <QIODevice>
 #include <QVariant>
+
+// In an encrypted catalog the personal details are in "sealed" instead of
+// their own columns
+static QByteArray context(DataBase::Id entry)
+{
+	return "detail/" + QByteArray::number(entry);
+}
 
 const char *EntryDetail::tableDefinition()
 {
 	return "CREATE TABLE Detail (entry INTEGER PRIMARY KEY REFERENCES Entry (id) ON DELETE CASCADE, codec TEXT, width INTEGER, height INTEGER, "
 		   "duration INTEGER, framerate REAL, audio TEXT, subtitles TEXT, taken TEXT, camera TEXT, latitude REAL, longitude REAL, "
-		   "pages INTEGER, pagewidth INTEGER, pageheight INTEGER, title TEXT, author TEXT)";
+		   "pages INTEGER, pagewidth INTEGER, pageheight INTEGER, title TEXT, author TEXT, sealed BLOB)";
 }
 
 bool EntryDetail::save(DataBase *db, DataBase::Id entry, const MediaResult &result)
 {
 	QSqlQuery query = db->newQuery();
 
-	query.prepare("INSERT OR REPLACE INTO Detail (entry, codec, width, height, duration, framerate, audio, subtitles, taken, camera, latitude, longitude, pages, pagewidth, pageheight, title, author) "
-				  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+	query.prepare("INSERT OR REPLACE INTO Detail (entry, codec, width, height, duration, framerate, audio, subtitles, taken, camera, latitude, longitude, pages, pagewidth, pageheight, title, author, sealed) "
+				  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 	query.addBindValue(entry);
 	query.addBindValue(result.codec);
 	query.addBindValue(result.width);
@@ -27,14 +36,21 @@ bool EntryDetail::save(DataBase *db, DataBase::Id entry, const MediaResult &resu
 	query.addBindValue(result.audio);
 	query.addBindValue(result.subtitles);
 	query.addBindValue(result.taken);
-	query.addBindValue(result.camera);
-	query.addBindValue(result.latitude ? QVariant(*result.latitude) : QVariant());
-	query.addBindValue(result.longitude ? QVariant(*result.longitude) : QVariant());
+	const QList<QVariant> personal = {result.camera, result.latitude ? QVariant(*result.latitude) : QVariant(), result.longitude ? QVariant(*result.longitude) : QVariant(), result.title, result.author};
+	const bool			  secret   = db->cipher().isActive();
+	for(int i = 0; i < 3; i++) query.addBindValue(secret ? QVariant() : personal.at(i));
 	query.addBindValue(result.pages);
 	query.addBindValue(result.pageWidth);
 	query.addBindValue(result.pageHeight);
-	query.addBindValue(result.title);
-	query.addBindValue(result.author);
+	for(int i = 3; i < 5; i++) query.addBindValue(secret ? QVariant() : personal.at(i));
+
+	QByteArray data;
+	if(secret) {
+		QDataStream stream(&data, QIODevice::WriteOnly);
+		stream.setVersion(QDataStream::Qt_6_0);		// the same with every Qt
+		stream << personal;
+	}
+	query.addBindValue(secret ? QVariant(db->cipher().seal(data, context(entry))) : QVariant());
 
 	return query.exec();
 }
@@ -44,7 +60,7 @@ bool EntryDetail::load(DataBase *db, DataBase::Id entry)
 	QSqlQuery query = db->newQuery();
 
 	*this = EntryDetail();
-	query.prepare("SELECT codec, width, height, duration, framerate, audio, subtitles, taken, camera, latitude, longitude, pages, pagewidth, pageheight, title, author FROM Detail WHERE entry = ?");
+	query.prepare("SELECT codec, width, height, duration, framerate, audio, subtitles, taken, camera, latitude, longitude, pages, pagewidth, pageheight, title, author, sealed FROM Detail WHERE entry = ?");
 	query.addBindValue(entry);
 	if(!query.exec() || !query.next()) return false;
 
@@ -64,6 +80,21 @@ bool EntryDetail::load(DataBase *db, DataBase::Id entry)
 	pageHeight = query.value(13).toInt();
 	title	   = query.value(14).toString();
 	author	   = query.value(15).toString();
+
+	if(db->cipher().isActive()) {
+		const QByteArray data = db->cipher().open(query.value(16).toByteArray(), context(entry)).value_or(QByteArray());
+		QDataStream		 stream(data);
+		QList<QVariant>	 personal;
+		stream.setVersion(QDataStream::Qt_6_0);
+		stream >> personal;
+		if(personal.size() == 5) {
+			camera = personal.at(0).toString();
+			if(personal.at(1).isValid()) latitude  = personal.at(1).toDouble();
+			if(personal.at(2).isValid()) longitude = personal.at(2).toDouble();
+			title  = personal.at(3).toString();
+			author = personal.at(4).toString();
+		}
+	}
 
 	return true;
 }

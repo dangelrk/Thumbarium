@@ -8,6 +8,7 @@
 #include "entryrecord.h"
 #include "scanjob.h"
 #include "settingsrecord.h"
+#include "cipher.h"
 #include "testfiles.h"
 #include "thumbnailrecord.h"
 
@@ -43,6 +44,9 @@ class TestCatalog : public QObject
 		void refreshWrongMedium();
 		void doubtfulMedium();
 		void otherSystem();
+		void encrypted();
+		void encryptedFilm();
+		void changedPassword();
 		void mediumLost();
 		void lockedFileIsReadLater();
 		void cancelledFilm();
@@ -486,6 +490,133 @@ void TestCatalog::otherSystem()
 	QVERIFY(record.load(mDB, medium));
 	QCOMPARE(record.serials[MediumRecord::thisSystem()], own);
 	QVERIFY(record.serials[other].isEmpty());
+}
+
+void TestCatalog::encrypted()
+{
+	const QString	 file	  = mDir->filePath("secret.thumbarium");
+	const QString	 password = QString::fromUtf8("Gr\xc3\xbc\xc3\x9f" "e 123");
+	const QByteArray photo	  = TestFiles::jpegWithExif(TestFiles::picture(1200, 800));
+	QVERIFY(TestFiles::write(mSource.filePath("a.jpg"), photo));
+	QVERIFY(TestFiles::write(mSource.filePath("b.pdf"), TestFiles::pdf(1, 595, 842)));
+
+	QByteArray catalog;
+	{
+		DataBase db;
+		QVERIFY(db.init());
+		db.setFile(file);
+		QVERIFY2(db.create(password), qPrintable(db.errorText()));
+		QVERIFY(db.cipher().isActive());
+		catalog = db.cipher().catalog();
+
+		// the job opens the catalog by itself
+		ScanJob job(file, mSource.path(), "CD", FolderRecord::FR_CD);
+		QCOMPARE(run(job), Job::Succeeded);
+		QCOMPARE(job.failedFiles(), 0);
+
+		QSqlQuery query = db.newQuery();
+		QVERIFY(query.exec("SELECT id FROM Entry ORDER BY filename") && query.next());
+		const DataBase::Id first = query.value(0).toLongLong();
+		QVERIFY(query.next());
+		const DataBase::Id second = query.value(0).toLongLong();
+		query.finish();
+		ThumbnailRecord thumb(&db);
+		QVERIFY(thumb.loadByEntry(first));
+		QVERIFY(!QImage::fromData(thumb.getImageData()).isNull());
+		EntryDetail detail;
+		QVERIFY(detail.load(&db, first));
+		QVERIFY(!detail.camera.isEmpty());
+		QVERIFY(detail.latitude.has_value());
+		QVERIFY(detail.load(&db, second));
+		QCOMPARE(detail.title, QString("Ein Titel"));
+
+		// pictures in exchanged places do not open
+		QVERIFY(query.exec(QString("UPDATE Preview SET image = (SELECT image FROM Preview WHERE entry = %1 AND kind = 0) WHERE entry = %2 AND kind = 0").arg(second).arg(first)));
+		QVERIFY(thumb.loadByEntry(first));
+		QVERIFY(thumb.getImageData().isEmpty());
+	}
+
+	// nothing of it can be found in the file
+	QFile raw(file);
+	QVERIFY(raw.open(QIODevice::ReadOnly));
+	const QByteArray content = raw.readAll();
+	raw.close();
+	QVERIFY(content.contains("a.jpg"));		// names stay readable
+	QVERIFY(!content.contains(QByteArray::fromHex("ffd8ff")));
+	QVERIFY(!content.contains("JFIF"));
+	QVERIFY(!content.contains("Ein Titel"));
+	QVERIFY(!content.contains(QByteArray::fromHex("00450069006e00200054")));		// the same in UTF-16
+	QVERIFY(!content.contains(password.toUtf8()));
+
+	Cipher::forget(catalog);
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(!db.open());
+	QVERIFY(db.needsPassword());
+	QVERIFY(!db.open("wrong password"));
+	QVERIFY(db.needsPassword());
+	QVERIFY(!db.isOpen());
+	QVERIFY(!db.cipher().isActive());
+	QVERIFY(db.open(password.normalized(QString::NormalizationForm_D)));		// typed on another system
+	Cipher::forget(catalog);
+}
+
+void TestCatalog::encryptedFilm()
+{
+	const QString file = mDir->filePath("film.thumbarium");
+	DataBase	  db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.create("password"));
+	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 100, 5)));
+	ScanJob job(file, mSource.path(), "CD", FolderRecord::FR_CD);
+	QCOMPARE(run(job), Job::Succeeded);
+
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("SELECT entry, timems FROM Preview WHERE kind = 2 AND position > 3 LIMIT 1") && query.next());
+	const DataBase::Id entry = query.value(0).toLongLong();
+	const qint64	   time	 = query.value(1).toLongLong();
+	query.finish();
+	ThumbnailRecord thumb(&db);
+	QVERIFY(thumb.loadByEntry(entry));
+	const QByteArray before = thumb.getImageData();
+	QVERIFY(ThumbnailRecord::chooseFrame(&db, entry, time));
+	QVERIFY(thumb.loadByEntry(entry));
+	QVERIFY(!QImage::fromData(thumb.getImageData()).isNull());
+	QVERIFY(thumb.getImageData() != before);
+	Cipher::forget(db.cipher().catalog());
+}
+
+void TestCatalog::changedPassword()
+{
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir->filePath("change.thumbarium"));
+	QVERIFY(db.create("first password"));
+	const QByteArray catalog = db.cipher().catalog(), sealed = db.cipher().seal("text", "place");
+
+	QCOMPARE(db.changePassword("wrong", "second password"), Cipher::PasswordWrong);
+	QCOMPARE(db.changePassword("", "second password"), Cipher::PasswordWrong);
+	QCOMPARE(db.changePassword("first password", "second password"), Cipher::Ready);
+	db.close();
+	Cipher::forget(catalog);
+	QVERIFY(!db.open("first password"));
+	QVERIFY(db.open("second password"));
+	QCOMPARE(db.cipher().open(sealed, "place").value_or(QByteArray()), QByteArray("text"));
+	QVERIFY(!db.cipher().open(sealed, "other").has_value());
+
+	// a damaged entry must not cost all memory
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("UPDATE Protection SET memory = 2000000000"));
+	db.close();
+	QVERIFY(!db.open("second password"));
+	QVERIFY(!db.needsPassword());
+	Cipher::forget(catalog);
+
+	// without a password nothing changes
+	QVERIFY(!mDB->cipher().isActive());
+	QCOMPARE(mDB->cipher().seal("text", "place"), QByteArray("text"));
 }
 
 void TestCatalog::mediumLost()

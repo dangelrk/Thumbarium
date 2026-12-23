@@ -5,6 +5,7 @@
 
 #include "folderrecord.h"
 #include "tags.h"
+#include "thumbnailrecord.h"
 
 #include <QCollator>
 #include <QDateTime>
@@ -275,7 +276,7 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 			QPixmap *thumb = mThumbs.object(entry.id);
 			if(thumb == nullptr) {
 				QSqlQuery query = mDB->newQuery();
-				query.prepare("SELECT image FROM Preview WHERE entry = ? AND kind = 0 LIMIT 1");
+				query.prepare("SELECT image, position FROM Preview WHERE entry = ? AND kind = 0 LIMIT 1");
 				query.addBindValue(entry.id);
 
 				thumb = new QPixmap;
@@ -283,7 +284,7 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 					delete thumb;
 					return QPixmap();
 				}
-				if(query.next()) thumb->loadFromData(query.value(0).toByteArray());
+				if(query.next()) thumb->loadFromData(ThumbnailRecord::jpeg(mDB, entry.id, MediaPreview::Thumb, query.value(1).toInt(), query.value(0).toByteArray()));
 				const QPixmap copy = *thumb;
 				mThumbs.insert(entry.id, thumb, 1 + thumb->width() * thumb->height() / 256);
 				return copy;

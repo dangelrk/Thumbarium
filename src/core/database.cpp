@@ -69,9 +69,10 @@ bool DataBase::prepareConnection()
 		   && query.exec("PRAGMA cache_spill = OFF");
 }
 
-bool DataBase::open()
+bool DataBase::open(const QString &password)
 {
 	mError.clear();
+	mNeedsPassword = false;
 
 	if(!isValid() || mFileName.isEmpty() || !QFile::exists(mFileName)) {
 		mError = tr("The file does not exist.");
@@ -92,18 +93,24 @@ bool DataBase::open()
 	} else if(!prepareConnection()) {
 		mError = mHandle.lastError().text();
 	} else {
+		const Cipher::Result result = mCipher.load(this, password);
 		resetSettings();
-		if(mSettings->load(1)) return true;
-		mError = tr("The catalog is damaged.");
+		if((result == Cipher::Ready) && mSettings->load(1)) return true;
+
+		mNeedsPassword = (result == Cipher::PasswordNeeded) || (result == Cipher::PasswordWrong);
+		if(result == Cipher::PasswordNeeded)	 mError = tr("The catalog is protected with a password.");
+		else if(result == Cipher::PasswordWrong) mError = tr("The password is wrong.");
+		else									 mError = tr("The catalog is damaged.");
 	}
 
 	close();
 	return false;
 }
 
-bool DataBase::create()
+bool DataBase::create(const QString &password)
 {
 	mError.clear();
+	mNeedsPassword = false;
 
 	if(!isValid() || mFileName.isEmpty()) return false;
 
@@ -129,6 +136,7 @@ bool DataBase::create()
 		EntryRecord::getTableDefinition(),
 		EntryDetail::tableDefinition(),
 		ThumbnailRecord::getTableDefinition(),
+		Cipher::tableDefinition(),
 		// the UNIQUE constraints already index Folder, Entry and Preview by parent
 		"CREATE INDEX EntryStatus ON Entry (status) WHERE status <> 0",
 		"CREATE INDEX EntryFingerprint ON Entry (fingerprint)"
@@ -147,7 +155,20 @@ bool DataBase::create()
 	}
 
 	resetSettings();
-	return mSettings->save() && commit();
+	if(mCipher.create(this, password) && mSettings->save() && commit()) return true;
+	mError = tr("The catalog cannot be written.");
+	close();
+	return false;
+}
+
+Cipher::Result DataBase::changePassword(const QString &from, const QString &to)
+{
+	if(!beginTransaction()) return Cipher::Broken;
+
+	const Cipher::Result result = mCipher.changePassword(this, from, to);
+	if((result == Cipher::Ready) && commit()) return Cipher::Ready;
+	rollback();
+	return (result == Cipher::Ready) ? Cipher::Broken : result;
 }
 
 int DataBase::pragma(const QString &name)

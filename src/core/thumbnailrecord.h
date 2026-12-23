@@ -50,6 +50,10 @@ class ThumbnailRecord : public RecordBase
 
 		bool loadByEntry(DataBase::Id entry);
 
+		// what is stored in "image": the JPEG, encrypted if the catalog is
+		static QByteArray stored(const DataBase *db, DataBase::Id entry, MediaPreview::Kind kind, int position, const QByteArray &jpeg);
+		static QByteArray jpeg(const DataBase *db, DataBase::Id entry, MediaPreview::Kind kind, int position, const QByteArray &stored);
+
 	private:
 		DataBase::Id mId;
 		DataBase::Id mEntry;

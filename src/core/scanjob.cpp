@@ -563,7 +563,7 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	query.prepare("UPDATE Entry SET status = ?, error = ?, fingerprint = ?, generictype = ? WHERE id = ?");
 	query.addBindValue(result.ok ? EntryRecord::ES_OK : EntryRecord::ES_FAILED);
 	query.addBindValue(result.ok ? QVariant() : QVariant(result.error));
-	query.addBindValue(result.fingerprint.isEmpty() ? QVariant() : QVariant(result.fingerprint));
+	query.addBindValue(result.fingerprint.isEmpty() ? QVariant() : QVariant(db.cipher().hash(result.fingerprint)));
 	query.addBindValue(static_cast<int>(result.notMedia ? FileType::GT_UNKNOWN : task.type));
 	query.addBindValue(task.id);
 	if(!query.exec()) return false;

@@ -11,6 +11,21 @@
 
 const QString ThumbnailRecord::mTableDefinition = "CREATE TABLE Preview (id INTEGER PRIMARY KEY, entry INTEGER NOT NULL REFERENCES Entry (id) ON DELETE CASCADE ON UPDATE CASCADE, kind INTEGER NOT NULL, position INTEGER NOT NULL, timems INTEGER, width INTEGER, height INTEGER, image BLOB NOT NULL, UNIQUE (entry, kind, position))";
 
+static QByteArray context(DataBase::Id entry, MediaPreview::Kind kind, int position)
+{
+	return "preview/" + QByteArray::number(entry) + "/" + QByteArray::number(static_cast<int>(kind)) + "/" + QByteArray::number(position);
+}
+
+QByteArray ThumbnailRecord::stored(const DataBase *db, DataBase::Id entry, MediaPreview::Kind kind, int position, const QByteArray &jpeg)
+{
+	return db->cipher().seal(jpeg, context(entry, kind, position));
+}
+
+QByteArray ThumbnailRecord::jpeg(const DataBase *db, DataBase::Id entry, MediaPreview::Kind kind, int position, const QByteArray &stored)
+{
+	return db->cipher().open(stored, context(entry, kind, position)).value_or(QByteArray());
+}
+
 void ThumbnailRecord::prepareFields(QSqlQuery &query) const
 {
 	query.bindValue(":ENTRY", mEntry);
@@ -19,7 +34,7 @@ void ThumbnailRecord::prepareFields(QSqlQuery &query) const
 	query.bindValue(":TIMEMS", mPreview.timeMs);
 	query.bindValue(":WIDTH", mPreview.size.width());
 	query.bindValue(":HEIGHT", mPreview.size.height());
-	query.bindValue(":IMAGE", mPreview.jpeg);
+	query.bindValue(":IMAGE", stored(mDB, mEntry, mPreview.kind, mPreview.position, mPreview.jpeg));
 }
 
 void ThumbnailRecord::prepareInsertQuery(QSqlQuery &query) const
@@ -72,11 +87,12 @@ void ThumbnailRecord::setFromQuery(QSqlQuery &query)
 {
 	mId	       = query.value(0).toLongLong();
 	mEntry     = query.value(1).toLongLong();
-	mPreview.jpeg	  = query.value(2).toByteArray();
 	mPreview.kind	  = (MediaPreview::Kind)query.value(3).toInt();
 	mPreview.position = query.value(4).toInt();
 	mPreview.timeMs	  = query.value(5).toLongLong();
 	mPreview.size	  = QSize(query.value(6).toInt(), query.value(7).toInt());
+
+	mPreview.jpeg	  = jpeg(mDB, mEntry, mPreview.kind, mPreview.position, query.value(2).toByteArray());
 
 	setIsNew(false);
 	setIsChanged(false);
@@ -136,13 +152,13 @@ bool ThumbnailRecord::chooseFrame(DataBase *db, DataBase::Id entry, qint64 ms)
 {
 	QSqlQuery query = db->newQuery();
 
-	query.prepare("SELECT image FROM Preview WHERE entry = ? AND kind = 2 AND timems = ? LIMIT 1");
+	query.prepare("SELECT image, position FROM Preview WHERE entry = ? AND kind = 2 AND timems = ? LIMIT 1");
 	query.addBindValue(entry);
 	query.addBindValue(ms);
 	if(!query.exec() || !query.next()) return false;
 
 	MediaPreview frame;
-	frame.jpeg = query.value(0).toByteArray();
+	frame.jpeg = jpeg(db, entry, MediaPreview::Frame, query.value(1).toInt(), query.value(0).toByteArray());
 	query.finish();
 	const MediaPreview thumb = thumbFrom(frame, ms, db->getSettings()->values());
 	if(thumb.jpeg.isEmpty()) return false;
@@ -152,7 +168,7 @@ bool ThumbnailRecord::chooseFrame(DataBase *db, DataBase::Id entry, qint64 ms)
 	query.addBindValue(thumb.timeMs);
 	query.addBindValue(thumb.size.width());
 	query.addBindValue(thumb.size.height());
-	query.addBindValue(thumb.jpeg);
+	query.addBindValue(stored(db, entry, MediaPreview::Thumb, 0, thumb.jpeg));
 
 	return query.exec();
 }

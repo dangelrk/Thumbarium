@@ -34,7 +34,8 @@ class MainWin : public QMainWindow
 
 		// Opens or creates a catalog. The current one stays in use until the
 		// new one works.
-		bool useCatalog(const QString &fileName, bool create);
+		// "password" encrypts a new catalog; for an existing one the user is asked.
+		bool useCatalog(const QString &fileName, bool create, const QString &password = QString());
 		bool startJob(Job *job, const std::function<void()> &finished = nullptr);
 
 		EntryModel *entries() const { return mEntries; }
@@ -57,6 +58,7 @@ class MainWin : public QMainWindow
 		void editTagColors();
 		void showStatistics();
 		void editSettings();
+		void changePassword();
 		void about();
 
 		void folderChanged();
@@ -93,10 +95,11 @@ class MainWin : public QMainWindow
 		QDateEdit			 *mTo;
 		QSlider				 *mSize;
 
-		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mQuit, *mAbout;
+		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
 		QAction *mRecursive, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder;
 
 		void		 createActions();
+		bool		 openCatalogFile(DataBase *db, const QString &title);
 		void		 createWidgets();
 		void		 updateIcons();
 		void		 updateActions();

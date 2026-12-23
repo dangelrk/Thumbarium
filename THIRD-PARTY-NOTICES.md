@@ -8,6 +8,7 @@ or later (see `LICENSE`). This file lists what comes from someone else.
 | Component | Where | License |
 |---|---|---|
 | Lucide icons 1.96.0, © Lucide Icons and Contributors, partly derived from Feather, © Cole Bemis | `icons/lucide/` | ISC, Feather parts MIT; see `icons/lucide/LICENSE` |
+| Monocypher 4.0.3, © Loup Vaillant, Michael Savage, Fabio Scotoni, unmodified | `thirdparty/monocypher/` | BSD-2-Clause or CC0-1.0; see `thirdparty/monocypher/LICENCE.md` |
 
 ## Libraries
 

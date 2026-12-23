@@ -58,11 +58,23 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>The catalog is protected with a password.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The password is wrong.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>The catalog is damaged.</source>
             <translation type="unfinished" />
         </message>
         <message>
             <source>The existing file cannot be replaced.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
             <translation type="unfinished" />
         </message>
     </context>
@@ -204,6 +216,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>Change pass&amp;word ...</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>&amp;Quit</source>
             <translation type="unfinished" />
         </message>
@@ -340,6 +356,10 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>Password for "%1":</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>New catalog</source>
             <translation type="unfinished" />
         </message>
@@ -353,6 +373,10 @@
         </message>
         <message>
             <source>%1 cannot be opened.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>%1 (encrypted)</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -444,10 +468,6 @@
         </message>
         <message>
             <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
-            <translation type="unfinished" />
-        </message>
-        <message>
-            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -570,7 +590,19 @@
             <translation type="unfinished" />
         </message>
         <message>
+            <source>The password has been changed.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The old password is wrong.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
             <source>About Thumbarium</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>&lt;p&gt;Offline catalogue for photos and films.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished" />
         </message>
         <message>
@@ -629,6 +661,53 @@
         </message>
         <message>
             <source>The catalog cannot be written.</source>
+            <translation type="unfinished" />
+        </message>
+    </context>
+    <context>
+        <name>PasswordWin</name>
+        <message>
+            <source>New catalog</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Change password</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Encrypt the pictures with a password</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Old password:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Password:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>New password:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Once more:</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Without the password the pictures are lost, nobody can recover them.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable. This can only be decided now, not later.</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>At least %1 characters</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <source>The two passwords differ</source>
             <translation type="unfinished" />
         </message>
     </context>

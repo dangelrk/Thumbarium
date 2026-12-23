@@ -8,6 +8,7 @@
 #include "cdcatimporter.h"
 #include "icons.h"
 #include "mediumwin.h"
+#include "passwordwin.h"
 #include "previewwin.h"
 #include "progresswin.h"
 #include "scanwin.h"
@@ -28,6 +29,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -89,6 +91,7 @@ MainWin::~MainWin()
 {
 	delete mJob;		// cancels and waits
 	mEntries->setDataBase(nullptr);
+	if(mDB != nullptr) Cipher::forget(mDB->cipher().catalog());
 	delete mDB;
 }
 
@@ -112,6 +115,8 @@ void MainWin::createActions()
 	mImport	  = action(tr("&Import CdCat catalog ..."), QKeySequence(), &MainWin::importCdCat);
 	mCompact  = action(tr("&Compact catalog"), QKeySequence(), &MainWin::compactCatalog);
 	mSettings = action(tr("&Settings of this catalog ..."), QKeySequence(), &MainWin::editSettings);
+	mPassword = action(tr("Change pass&word ..."), QKeySequence(), &MainWin::changePassword);
+	mPassword->setMenuRole(QAction::NoRole);
 	mQuit	  = action(tr("&Quit"), QKeySequence::Quit, &MainWin::close);
 	mAbout	  = action(tr("&About Thumbarium"), QKeySequence(), &MainWin::about);
 	mQuit->setMenuRole(QAction::QuitRole);
@@ -145,7 +150,7 @@ void MainWin::createActions()
 	QMenu *catalog = menuBar()->addMenu(tr("&Catalog"));
 	catalog->addActions({mNew, mOpen});
 	catalog->addSeparator();
-	catalog->addActions({mStatistics, mImport, mCompact, mSettings});
+	catalog->addActions({mStatistics, mImport, mCompact, mSettings, mPassword});
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
 	menuBar()->addMenu(tr("&Medium"))->addActions({mAdd, mRefresh, mRetry, mEdit, mMediumStatistics, mRemove});
@@ -325,6 +330,7 @@ void MainWin::updateIcons()
 	mImport->setIcon(Icons::get("import"));
 	mCompact->setIcon(Icons::get("shrink"));
 	mSettings->setIcon(Icons::get("settings"));
+	mPassword->setIcon(Icons::get("lock"));
 	mQuit->setIcon(Icons::get("log-out"));
 	mAbout->setIcon(Icons::get("info"));
 	mRecursive->setIcon(Icons::get("folder-tree"));
@@ -382,13 +388,35 @@ void MainWin::updateActions()
 	mImport->setEnabled(open && idle);
 	mCompact->setEnabled(open && idle);
 	mSettings->setEnabled(open && idle);
+	mPassword->setEnabled(open && idle && mDB->cipher().isActive());
 	mStatistics->setEnabled(open);
 	mPreview->setEnabled(entry);
 	mOpenOriginal->setEnabled(media);
 	mOpenFolder->setEnabled(entry);
 }
 
-bool MainWin::useCatalog(const QString &fileName, bool create)
+// Asks for the password if there is one. False without a message: cancelled.
+bool MainWin::openCatalogFile(DataBase *db, const QString &title)
+{
+	bool ok = db->open();
+
+	for(QString problem; !ok && db->needsPassword(); problem = db->errorText()) {
+		QString		  text	  = tr("Password for \"%1\":").arg(plain(QFileInfo(db->file()).completeBaseName()));
+		bool		  entered = false;
+		if(!problem.isEmpty()) text.prepend(problem + "\n\n");
+		const QString password = QInputDialog::getText(this, title, text, QLineEdit::Password, QString(), &entered);
+		if(!entered) return false;
+		if(password.isEmpty()) continue;
+
+		QApplication::setOverrideCursor(Qt::WaitCursor);
+		ok = db->open(password);
+		QApplication::restoreOverrideCursor();
+	}
+
+	return ok;
+}
+
+bool MainWin::useCatalog(const QString &fileName, bool create, const QString &password)
 {
 	const QString title = create ? tr("New catalog") : tr("Open catalog");
 
@@ -400,8 +428,9 @@ bool MainWin::useCatalog(const QString &fileName, bool create)
 	DataBase *db = new DataBase();
 
 	db->setFile(fileName);
-	if(!db->init() || !(create ? db->create() : db->open())) {
-		QMessageBox::critical(this, title, tr("%1 cannot be opened.").arg(QDir::toNativeSeparators(fileName)) + "\n\n" + db->errorText());
+	if(!db->init() || !(create ? db->create(password) : openCatalogFile(db, title))) {
+		// with a password: the user gave up
+		if(!db->needsPassword()) QMessageBox::critical(this, title, tr("%1 cannot be opened.").arg(QDir::toNativeSeparators(fileName)) + "\n\n" + db->errorText());
 		delete db;
 		return false;
 	}
@@ -410,10 +439,13 @@ bool MainWin::useCatalog(const QString &fileName, bool create)
 	mDB = db;
 	mDetail->clear();
 	mEntries->setDataBase(mDB);
+	const QByteArray before = (old != nullptr) ? old->cipher().catalog() : QByteArray();
 	delete old;
+	if(before != mDB->cipher().catalog()) Cipher::forget(before);
 	mFolders->clear();		// its ids mean something else in the new catalog
 
-	setWindowTitle(QFileInfo(fileName).completeBaseName() + " - Thumbarium");
+	const QString name = QFileInfo(fileName).completeBaseName();
+	setWindowTitle((mDB->cipher().isActive() ? tr("%1 (encrypted)").arg(name) : name) + " - Thumbarium");
 	AppSettings().setValue("lastCatalog", QFileInfo(fileName).absoluteFilePath());
 	loadFolders();
 
@@ -428,7 +460,10 @@ void MainWin::newCatalog()
 	dialog.setAcceptMode(QFileDialog::AcceptSave);
 	dialog.setDefaultSuffix("thumbarium");
 
-	if(dialog.exec() && !dialog.selectedFiles().isEmpty()) useCatalog(dialog.selectedFiles().constFirst(), true);
+	if(!dialog.exec() || dialog.selectedFiles().isEmpty()) return;
+
+	PasswordWin protection(PasswordWin::NewCatalog, this);
+	if(protection.exec()) useCatalog(dialog.selectedFiles().constFirst(), true, protection.password());
 }
 
 void MainWin::openCatalog()
@@ -993,6 +1028,19 @@ void MainWin::editSettings()
 	SettingsWin(mDB->getSettings(), this).exec();
 }
 
+void MainWin::changePassword()
+{
+	PasswordWin dialog(PasswordWin::Change, this);
+	if(!dialog.exec()) return;
+
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	const Cipher::Result result = mDB->changePassword(dialog.oldPassword(), dialog.password());
+	QApplication::restoreOverrideCursor();
+	if(result == Cipher::Ready)				 statusBar()->showMessage(tr("The password has been changed."), 10000);
+	else if(result == Cipher::PasswordWrong) QMessageBox::warning(this, dialog.windowTitle(), tr("The old password is wrong."));
+	else									 QMessageBox::critical(this, dialog.windowTitle(), tr("The catalog cannot be written."));
+}
+
 void MainWin::about()
 {
 	QMessageBox		box(this);
@@ -1007,7 +1055,7 @@ void MainWin::about()
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
 					 "<p>Grown out of the Collector of the EMPIS project (Electronic Mail and Personal Information System).</p>"
 					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
-					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL) and icons by Lucide (ISC).</p>").arg(qVersion()));
+					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).</p>").arg(qVersion()));
 	box.addButton(QMessageBox::Close);
 	QPushButton *qt = box.addButton(tr("About Qt"), QMessageBox::HelpRole);
 	box.exec();

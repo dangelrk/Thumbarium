@@ -92,6 +92,7 @@ cp deps/libraw/COPYRIGHT "$L/LibRaw-COPYRIGHT.txt"
 cp deps/libraw/LICENSE.LGPL "$L/LibRaw-LICENSE.LGPL.txt"
 cp deps/exiv2/COPYING "$L/Exiv2-COPYING.txt"
 cp deps/mupdf/licenses/*.txt "$L/"
+cp thirdparty/monocypher/LICENCE.md "$L/Monocypher-LICENCE.txt"
 cp -R "$L" "$S/image/Lizenzen"
 
 # Ohne Signatur startet auf Apple Silicon nichts; von innen nach außen

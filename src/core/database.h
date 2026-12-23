@@ -7,6 +7,8 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 
+#include "cipher.h"
+
 class SettingsRecord;
 
 class DataBase
@@ -34,8 +36,15 @@ class DataBase
 		inline QSqlQuery newQuery() { return QSqlQuery(mHandle); }
 
 		bool init();
-		bool open();
-		bool create();
+		// An encrypted catalog needs its password once, then the program knows it.
+		// If open() fails, needsPassword() tells whether another try makes sense.
+		bool open(const QString &password = QString());
+		bool create(const QString &password = QString());		// empty: not encrypted
+		bool needsPassword() const { return mNeedsPassword; }
+
+		const Cipher  &cipher() const { return mCipher; }
+		Cipher::Result changePassword(const QString &from, const QString &to);
+
 		void close();
 
 		bool beginTransaction();
@@ -55,6 +64,8 @@ class DataBase
 		bool			 mActiveTransaction;
 		SettingsRecord	*mSettings;
 
+		Cipher	mCipher;
+		bool	mNeedsPassword = false;
 		QString	mError;
 
 		void	resetSettings();

@@ -5,6 +5,7 @@
 #include "catalogjobs.h"
 #include "mainwin.h"
 #include "mediumwin.h"
+#include "passwordwin.h"
 #include "previewwin.h"
 #include "progresswin.h"
 #include "scanwin.h"
@@ -13,7 +14,10 @@
 #include "tagcolorswin.h"
 #include "testfiles.h"
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QInputDialog>
+#include <QPushButton>
 #include <QAbstractButton>
 #include <QLabel>
 #include <QLineEdit>
@@ -55,6 +59,7 @@ class TestUi : public QObject
 		void editMedium();
 		void fileTypeFilter();
 		void documents();
+		void password();
 		void sortOrder();
 		void settingsChoices();
 		void dialogs();
@@ -620,6 +625,57 @@ void TestUi::documents()
 	db.setFile(file);
 	QVERIFY(db.open());
 	QCOMPARE(StatisticsWin::collect(&db).documents.files, 1);
+}
+
+void TestUi::password()
+{
+	PasswordWin window(PasswordWin::NewCatalog);
+	window.setAttribute(Qt::WA_DontShowOnScreen);
+	window.show();
+	QPushButton *ok = nullptr;
+	const QList<QPushButton *> buttons = window.findChildren<QPushButton *>();
+	for(QPushButton *button : buttons) if(button->isDefault()) ok = button;
+	QVERIFY(ok != nullptr);
+	QVERIFY(ok->isEnabled());					// not encrypted is fine as well
+	QVERIFY(window.password().isEmpty());
+	window.findChild<QCheckBox *>()->setChecked(true);
+	shot(&window, "20-password");
+	QVERIFY(!ok->isEnabled());
+	window.findChild<QLineEdit *>("first")->setText("geheim123");
+	QVERIFY(!ok->isEnabled());
+	window.findChild<QLineEdit *>("second")->setText("geheim123");
+	QVERIFY(ok->isEnabled());
+	QCOMPARE(window.password(), QString("geheim123"));
+
+	const QString file = mDir.filePath("locked.thumbarium");
+	{
+		MainWin win;
+		show(win);
+		QVERIFY(win.useCatalog(file, true, "geheim123"));
+		QVERIFY(win.useCatalog(file, false));		// still known
+	}
+
+	// first the wrong one, then the right one
+	MainWin win;
+	show(win);
+	QStringList answers = {"falsch", "geheim123"};
+	QTimer		typist;
+	connect(&typist, &QTimer::timeout, qApp, [&answers] {
+		QInputDialog *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+		if(dialog == nullptr) return;
+		if(answers.isEmpty()) {
+			dialog->reject();
+			return;
+		}
+		dialog->setTextValue(answers.takeFirst());
+		dialog->accept();
+	});
+	typist.start(50);
+	QVERIFY(win.useCatalog(file, false));
+	QVERIFY(answers.isEmpty());
+	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QVERIFY(!win.useCatalog(file, false));			// forgotten with closing, and cancelled now
+	QVERIFY(win.windowTitle().startsWith("place"));
 }
 
 void TestUi::sortOrder()

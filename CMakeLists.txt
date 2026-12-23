@@ -31,7 +31,7 @@ file(GLOB THUMBARIUM_SRCS CONFIGURE_DEPENDS
     src/media/*.cpp src/media/*.h
     src/ui/*.cpp src/ui/*.h src/ui/*.ui)
 list(REMOVE_ITEM THUMBARIUM_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/main.cpp)
-add_library(thumbarium_lib STATIC ${THUMBARIUM_SRCS})
+add_library(thumbarium_lib STATIC ${THUMBARIUM_SRCS} thirdparty/monocypher/monocypher.c)
 target_include_directories(thumbarium_lib PUBLIC src/core src/media src/ui
     ${CMAKE_CURRENT_BINARY_DIR}/thumbarium_lib_autogen/include)   # ui_*.h
 target_link_libraries(thumbarium_lib PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Sql Qt6::Svg)
@@ -50,7 +50,7 @@ if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/deps/mupdf/lib/libmupdf.a)
     message(FATAL_ERROR "deps/mupdf not found, please run scripts/build-mupdf.sh first")
 endif()
 find_package(Threads REQUIRED)
-target_include_directories(thumbarium_lib SYSTEM PRIVATE deps/libraw/include deps/exiv2/include deps/mupdf/include)
+target_include_directories(thumbarium_lib SYSTEM PRIVATE thirdparty/monocypher deps/libraw/include deps/exiv2/include deps/mupdf/include)
 target_compile_definitions(thumbarium_lib PRIVATE LIBRAW_NODLL)
 target_link_libraries(thumbarium_lib PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/deps/libraw/lib/libraw.a ${CMAKE_CURRENT_SOURCE_DIR}/deps/exiv2/lib/libexiv2.a

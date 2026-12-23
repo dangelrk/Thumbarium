@@ -16,7 +16,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 case $root in *" "*) echo "Please use a folder without spaces, FFmpeg and Qt cannot be built in: $root" >&2; exit 1 ;; esac
 case $(uname -s) in
 MINGW*|MSYS*) root=$(cygpath -m "$root") ;;
-Darwin) export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}" ;;
+Darwin) export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.4}" ;;
 esac
 deps=$root/deps
 mkdir -p "$deps/src" "$deps/build"

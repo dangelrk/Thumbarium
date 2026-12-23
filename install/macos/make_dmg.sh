@@ -1,0 +1,107 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Ronny Krueger
+# Baut das macOS-Paket (Apple Silicon) nach build/release/:
+#   Thumbarium-<version>-macos-arm64.dmg
+# Nach dem ersten Bau (docs/BUILD.md), mit Qt aus dem Qt-Installer, CMake und
+# Ninja im PATH.
+#   QT_LICENSE     Lizenztexte von Qt (Vorgabe: ~/Qt/Licenses/LICENSE)
+#   SIGN_IDENTITY  Zertifikat zum Signieren (Vorgabe: -, nur ad hoc)
+set -eu
+cd "$(dirname "$0")/../.."
+QT_LICENSE=${QT_LICENSE:-$HOME/Qt/Licenses/LICENSE}
+SIGN_IDENTITY=${SIGN_IDENTITY:--}
+fail() { echo "$*" >&2; exit 1; }
+VERSION=$(sed -n 's/^project(Thumbarium VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+[ -n "$VERSION" ] || fail "Version nicht gefunden"
+[ -f "$QT_LICENSE" ] || fail "Lizenztexte von Qt nicht gefunden: $QT_LICENSE"
+grep -q '^CMAKE_BUILD_TYPE:[A-Z]*=Release$' build/CMakeCache.txt || fail "build/ ist kein Release-Bau, siehe docs/BUILD.md"
+command -v macdeployqt >/dev/null || fail "macdeployqt nicht im PATH"
+QT=$(dirname "$(dirname "$(command -v macdeployqt)")")
+
+cmake --build build --target thumbarium
+
+S=build/dmg
+APP=$S/image/Thumbarium.app
+C=$APP/Contents
+rm -rf "$S"
+mkdir -p "$S/image" build/release
+ditto build/thumbarium.app "$APP"
+strip -x "$C/MacOS/thumbarium"
+# Meldet Fehler zu Datenbanktreibern, die gleich wieder wegfallen, deshalb nur
+# ins Protokoll; ob alles da ist, wird unten geprüft
+macdeployqt "$APP" -no-codesign > "$S/macdeployqt.log" 2>&1 || fail "macdeployqt: siehe $S/macdeployqt.log"
+
+# Von den Datenbanktreibern nur SQLite. Die Bildschirmtastatur brächte QtQuick
+# und QtNetwork mit.
+find "$C/PlugIns/sqldrivers" -type f ! -name libqsqlite.dylib -delete
+rm -rf "$C/PlugIns/platforminputcontexts"
+for f in "$C"/Frameworks/*; do
+    case ${f##*/} in
+    QtCore.framework|QtGui.framework|QtWidgets.framework|QtSql.framework|QtSvg.framework|QtDBus.framework) ;;
+    *) rm -rf "$f" ;;
+    esac
+done
+
+# Texte der Standardknöpfe und Dateidialoge
+mkdir -p "$C/Resources/translations"
+cp "$QT/translations/qtbase_de.qm" "$C/Resources/translations/"
+printf '[Paths]\nPlugins = PlugIns\nTranslations = Resources/translations\n' > "$C/Resources/qt.conf"
+
+# Qt kommt für Intel und Apple Silicon, gebraucht wird nur eines
+find "$C/Frameworks" "$C/PlugIns" -type f | while read -r f; do
+    if lipo -archs "$f" 2>/dev/null | grep -q ' '; then lipo -thin arm64 "$f" -output "$f"; fi
+done
+
+# Nichts vergessen, und nichts darf ins Netz können
+for f in platforms/libqcocoa.dylib styles/libqmacstyle.dylib sqldrivers/libqsqlite.dylib iconengines/libqsvgicon.dylib \
+         imageformats/libqjpeg.dylib imageformats/libqgif.dylib imageformats/libqtiff.dylib imageformats/libqwebp.dylib; do
+    [ -f "$C/PlugIns/$f" ] || fail "$f fehlt im Paket"
+done
+find "$C/MacOS" "$C/Frameworks" "$C/PlugIns" -type f | while read -r f; do
+    lipo -archs "$f" >/dev/null 2>&1 || continue
+    otool -L "$f" | sed -n 's/^	\(.*\) (compatibility.*/\1/p'
+done | sort -u > "$S/needed.txt"
+[ -s "$S/needed.txt" ] || fail "Abhängigkeiten nicht lesbar"
+while read -r lib; do
+    case $lib in
+    *QtNetwork*) fail "QtNetwork gehört nicht ins Paket" ;;
+    /System/*|/usr/lib/*) ;;
+    @rpath/*.framework/*|@executable_path/../Frameworks/*)
+        name=${lib#@rpath/}
+        name=${name#@executable_path/../Frameworks/}
+        [ -f "$C/Frameworks/$name" ] || fail "$lib fehlt im Paket" ;;
+    @rpath/*|@executable_path/*|@loader_path/*)
+        [ -n "$(find "$C/PlugIns" "$C/Frameworks" -name "${lib##*/}")" ] || fail "$lib fehlt im Paket" ;;
+    *.dylib|*.framework/*)
+        # Plugins nennen als Erstes sich selbst
+        [ -n "$(find "$C/PlugIns" -name "${lib##*/}")" ] || fail "$lib liegt außerhalb des Pakets" ;;
+    esac
+done < "$S/needed.txt"
+
+L=$C/Resources/licenses
+mkdir -p "$L"
+cp LICENSE "$L/LICENSE.txt"
+cp THIRD-PARTY-NOTICES.md "$L/THIRD-PARTY-NOTICES.txt"
+cp icons/lucide/LICENSE "$L/Lucide-LICENSE.txt"
+cp "$QT_LICENSE" "$L/Qt-LICENSE.txt"
+cp deps/ffmpeg/COPYING.LGPLv2.1 "$L/FFmpeg-COPYING.LGPLv2.1.txt"
+cp deps/dav1d/COPYING "$L/dav1d-COPYING.txt"
+cp deps/libraw/COPYRIGHT "$L/LibRaw-COPYRIGHT.txt"
+cp deps/libraw/LICENSE.LGPL "$L/LibRaw-LICENSE.LGPL.txt"
+cp deps/exiv2/COPYING "$L/Exiv2-COPYING.txt"
+cp -R "$L" "$S/image/Lizenzen"
+
+# Ohne Signatur startet auf Apple Silicon nichts; von innen nach außen
+xattr -cr "$APP"
+find "$C/PlugIns" -name '*.dylib' -exec codesign --force --sign "$SIGN_IDENTITY" {} +
+for f in "$C"/Frameworks/*.framework; do codesign --force --sign "$SIGN_IDENTITY" "$f"; done
+codesign --force --sign "$SIGN_IDENTITY" "$APP"
+codesign --verify --deep --strict "$APP"
+
+ln -s /Applications "$S/image/Applications"
+DMG=build/release/Thumbarium-$VERSION-macos-arm64.dmg
+rm -f "$DMG"
+hdiutil create -quiet -volname "Thumbarium $VERSION" -srcfolder "$S/image" -fs HFS+ -format UDZO "$DMG"
+hdiutil verify -quiet "$DMG"
+ls -l "$DMG"

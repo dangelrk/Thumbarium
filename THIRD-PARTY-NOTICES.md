@@ -32,7 +32,8 @@ Parts of these libraries come from others:
 
 Packages also contain the runtime libraries of the compiler: with MinGW these
 are libstdc++ and libgcc (GPL-3.0 with GCC Runtime Library Exception) and
-winpthreads (MIT, BSD-3-Clause). Qt itself includes further components, listed
+winpthreads (MIT, BSD-3-Clause). On macOS the C++ library and zlib are part of
+the system and not in the package. Qt itself includes further components, listed
 at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
 
 Every package must come with the license texts of everything named here and
@@ -40,12 +41,12 @@ with this file.
 
 ## Source code / Quellcode
 
-The complete source of the ready-made Windows packages can be downloaded free of
+The complete source of the ready-made Windows and macOS packages can be downloaded free of
 charge from the addresses below, all of it unmodified. The packages as a whole
 are distributed under the GPL, version 3; the LGPL libraries in them may be used
 under it as well.
 
-Der vollständige Quellcode der fertigen Windows-Pakete ist unter diesen Adressen
+Der vollständige Quellcode der fertigen Pakete für Windows und macOS ist unter diesen Adressen
 kostenlos zu bekommen, alles unverändert:
 
 | Component | Source archive |

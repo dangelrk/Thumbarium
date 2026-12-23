@@ -240,7 +240,9 @@ void TestCatalog::scanRefusesDuplicateName()
 
 void TestCatalog::cancelAndResume()
 {
-	for(int i = 0; i < 300; i++) addPhoto(QString("%1.jpg").arg(i), i);
+	// large enough that a fast computer is not done before the first progress report
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(4000, 3000), "JPG");
+	for(int i = 0; i < 300; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1.jpg").arg(i)), jpeg));
 
 	ScanJob first(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
 	connect(&first, &Job::progress, &first, [&first](const JobProgress &state) { if(state.count > 0 && state.fraction > 0.0) first.cancel(); }, Qt::DirectConnection);
@@ -457,7 +459,8 @@ void TestCatalog::lockedFileIsReadLater()
 
 void TestCatalog::cancelledFilm()
 {
-	const QByteArray film = TestFiles::avi(1280, 720, 300, 5);
+	// 4K, or a fast computer is done before anybody can cancel
+	const QByteArray film = TestFiles::avi(3840, 2160, 32, 1);
 	for(int i = 0; i < 12; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1.avi").arg(i)), film));
 
 	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
@@ -509,6 +512,9 @@ void TestCatalog::otherSpelling()
 	QCOMPARE(summary.changed, 1);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 3);
 	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);
+#ifdef Q_OS_MACOS
+	after = after.normalized(QString::NormalizationForm_C);		// Qt lists all names like this there
+#endif
 	QCOMPARE(count(QString("SELECT id FROM Entry WHERE filename = '%1.jpg'").arg(after)), id);
 }
 

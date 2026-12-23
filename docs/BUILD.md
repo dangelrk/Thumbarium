@@ -2,11 +2,11 @@
 
 *How to build Thumbarium yourself: install the tools listed below, get the
 source, run two scripts that download and build the libraries, then CMake. The
-guide covers Windows; macOS and Linux will follow. The text is in German.*
+guide covers Windows and macOS; Linux will follow. The text is in German.*
 
 Wer Thumbarium nur benutzen möchte, braucht das alles nicht, dafür gibt es
 fertige Pakete für Windows. Diese Anleitung ist für alle, die selbst bauen oder
-etwas ändern wollen. Sie beschreibt Windows; macOS und Linux werden ergänzt,
+etwas ändern wollen. Sie beschreibt Windows und macOS; Linux wird ergänzt,
 sobald dort getestet ist. Hier liegt nur der Quelltext von Thumbarium; Werkzeuge und
 Bibliotheken kommen von ihren eigenen Seiten.
 
@@ -65,7 +65,7 @@ cmake --build build
 ctest --test-dir build -j8 --output-on-failure
 ```
 
-## Starten und weitergeben
+## Unter Windows starten und weitergeben
 
 Unter Windows findet `build/thumbarium.exe` die Qt-Dateien nur mit dem `PATH`
 von oben. Die fertigen Pakete baut, mit [Inno Setup 7](https://jrsoftware.org/isinfo.php):
@@ -80,28 +80,46 @@ behält auch die Einstellungen im eigenen Ordner (`portable.ini`). Die Version
 steht in `CMakeLists.txt`, den Zeitpunkt des Kompilierens zeigt der Über-Dialog.
 Beide Pakete sind nicht signiert, Windows warnt deshalb beim ersten Start.
 
-Für macOS und Linux gibt es noch keine Pakete.
+Für Linux gibt es noch keine Pakete.
 
 Nicht enthalten ist die Entwicklung verlustbehaftet komprimierter DNG-Dateien;
 von ihnen wird die eingebettete Vorschau gezeigt.
 
-## macOS und Linux (vorläufig)
+## Unter macOS bauen (Apple Silicon)
 
-Noch keine fertige Anleitung, nur der bisherige Stand. Die Skripte für die
-Bibliotheken sind dieselben.
+Getestet mit macOS 26, Xcode Command Line Tools 26 und Python 3.15. Das fertige
+Programm braucht macOS 14.4 oder neuer, das gibt Qt 6.12 vor.
 
-### macOS (Apple Silicon), noch nicht getestet
+Gebraucht werden die Command Line Tools (`xcode-select --install`), Python ab
+3.10 und aus dem [Qt Online Installer](https://www.qt.io/download-qt-installer-oss)
+unter Qt 6.12.0 „macOS“ und das Zusatzmodul „Qt Image Formats“, unter „Build
+Tools“ CMake und Ninja. Die Zeilen gelten für Qt in `~/Qt`:
 
 ```sh
-xcode-select --install   # falls noch nicht vorhanden
-brew install cmake ninja python3 qtbase qtsvg qtimageformats qttools qttranslations
+export PATH=~/Qt/6.12.0/macos/bin:~/Qt/Tools/CMake/CMake.app/Contents/bin:~/Qt/Tools/Ninja:$PATH
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/Qt/6.12.0/macos
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
 open build/thumbarium.app
 ```
+
+Das Paket zum Weitergeben, `build/release/Thumbarium-<version>-macos-arm64.dmg`,
+baut:
+
+```sh
+sh install/macos/make_dmg.sh
+```
+
+Es ist nur ad hoc signiert und nicht von Apple beglaubigt. Nach dem Herunterladen
+sperrt macOS es deshalb beim ersten Start; freigeben lässt es sich unter
+Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
+
+## Linux (vorläufig)
+
+Noch keine fertige Anleitung, nur der bisherige Stand. Die Skripte für die
+Bibliotheken sind dieselben.
 
 ### Linux (Debian/Ubuntu)
 

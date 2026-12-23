@@ -59,7 +59,7 @@ MINGW*|MSYS*)
 	fi
 	jobs=$NUMBER_OF_PROCESSORS ;;
 Darwin)
-	extra="--extra-cflags=-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+	extra="--extra-cflags=-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET:-14.4}"
 	jobs=$(sysctl -n hw.ncpu) ;;
 *)
 	jobs=$(nproc) ;;
@@ -75,7 +75,7 @@ cd "$deps/build"
 unpack "../src/meson-$MESON_VERSION.tar.gz" "meson-$MESON_VERSION"
 unpack "../src/dav1d-$DAV1D_VERSION.tar.xz" "dav1d-$DAV1D_VERSION"
 rm -rf dav1d-build
-if [ "$(uname -s)" = Darwin ]; then export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"; fi
+if [ "$(uname -s)" = Darwin ]; then export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.4}"; fi
 "$python" "$deps/build/meson-$MESON_VERSION/meson.py" setup dav1d-build "dav1d-$DAV1D_VERSION" --prefix="$deps/dav1d" --libdir=lib \
 	--buildtype=release --default-library=static -Denable_tools=false -Denable_tests=false
 ninja -C dav1d-build install

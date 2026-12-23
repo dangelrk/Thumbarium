@@ -7,7 +7,7 @@ if(CMAKE_CURRENT_SOURCE_DIR MATCHES " ")
 endif()
 # Apple Silicon only; must be known before project(), ignored elsewhere
 set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "")
-set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "same as in scripts/")
+set(CMAKE_OSX_DEPLOYMENT_TARGET 14.4 CACHE STRING "what Qt 6.12 needs, same as in scripts/")
 project(Thumbarium VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -75,12 +75,19 @@ if(WIN32)
     configure_file(install/windows/thumbarium.rc.in ${CMAKE_CURRENT_BINARY_DIR}/thumbarium.rc @ONLY)
     target_sources(thumbarium PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/thumbarium.rc)
 endif()
+if(APPLE)
+    target_sources(thumbarium PRIVATE icons/thumbarium.icns)
+    set_source_files_properties(icons/thumbarium.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+endif()
 qt_add_translations(thumbarium
     TS_FILES i18n/thumbarium_de.ts i18n/thumbarium_en.ts
     RESOURCE_PREFIX /i18n
     LUPDATE_OPTIONS -no-obsolete -locations none)
 set_target_properties(thumbarium PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/install/macos/Info.plist.in
     MACOSX_BUNDLE_BUNDLE_NAME Thumbarium
+    MACOSX_BUNDLE_ICON_FILE thumbarium.icns
+    MACOSX_BUNDLE_COPYRIGHT "Copyright (C) 2015-2026 Ronny Krueger"
     MACOSX_BUNDLE_GUI_IDENTIFIER de.planet-rk.thumbarium
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})

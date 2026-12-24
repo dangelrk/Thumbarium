@@ -72,6 +72,7 @@ class DataBase
 		bool	createTables(const QString &password);
 		bool	replaceBy(const QString &fileName);
 		bool	prepareConnection();
+		bool	upgrade();
 		int		pragma(const QString &name);
 		Id		getFolderID(const QString &name, Id parent);
 

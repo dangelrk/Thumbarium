@@ -12,6 +12,7 @@ namespace Drive
 	// Heads have to move there, so that several readers only disturb each other.
 	// Also true if the system does not know, as with many USB cases.
 	bool isRotating(const QString &path);
+	bool isNetwork(const QString &path);
 }
 
 // The computer does not fall asleep while this exists. Made and deleted in the

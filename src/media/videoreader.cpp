@@ -3,7 +3,9 @@
 
 #include "videoreader.h"
 
+#include <QBuffer>
 #include <QColorSpace>
+#include <QCryptographicHash>
 #include <QPainter>
 #include <QSet>
 #include <QCoreApplication>
@@ -127,6 +129,7 @@ class Film
 
 		// a photo file may hold several pictures, then the main one is wanted
 		bool open(bool photo);
+		bool openFormat(int bufferSize, qint64 probe = 0);		// only the container
 
 		QString			 error() const { return mError; }
 		AVFormatContext *format() const { return mFormat; }
@@ -170,10 +173,9 @@ class Film
 		QImage toRgb(const AVFrame *frame, const QSize &size);
 };
 
-bool Film::open(bool photo)
+bool Film::openFormat(int bufferSize, qint64 probe)
 {
-	const int bufferSize = 256 * 1024;
-	uint8_t	 *buffer	 = static_cast<uint8_t *>(av_malloc(bufferSize));
+	uint8_t *buffer = static_cast<uint8_t *>(av_malloc(bufferSize));
 
 	mIO = avio_alloc_context(buffer, bufferSize, 0, &mSource, readSource, nullptr, seekSource);
 	if(mIO == nullptr) {
@@ -187,12 +189,21 @@ bool Film::open(bool photo)
 	mFormat->flags |= AVFMT_FLAG_CUSTOM_IO;
 	mFormat->interrupt_callback.callback = interrupted;
 	mFormat->interrupt_callback.opaque	 = &mSource;
+	if(probe > 0) {
+		mFormat->probesize			  = probe;
+		mFormat->max_analyze_duration = AV_TIME_BASE;
+	}
 
 	int res = avformat_open_input(&mFormat, nullptr, nullptr, nullptr);
 	if(res < 0) return fail(errorText(res));
 
 	res = avformat_find_stream_info(mFormat, nullptr);
-	if(res < 0) return fail(errorText(res));
+	return (res >= 0) || fail(errorText(res));
+}
+
+bool Film::open(bool photo)
+{
+	if(!openFormat(256 * 1024)) return false;
 
 	const AVCodec *decoder = nullptr;
 	int			   wanted  = -1;
@@ -213,7 +224,7 @@ bool Film::open(bool photo)
 	mCodec->pkt_timebase = mStream->time_base;
 	mCodec->thread_count = 2;		// several films are read at the same time
 
-	res = avcodec_open2(mCodec, decoder, nullptr);
+	const int res = avcodec_open2(mCodec, decoder, nullptr);
 	if(res < 0) return fail(errorText(res));
 
 	mPacket = av_packet_alloc();
@@ -592,6 +603,78 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 
 	result.previews.prepend(MediaReader::makePreview(title, MediaPreview::Thumb, settings.thumbSize, settings.quality));
 	result.ok = true;
+}
+
+void VideoReader::readAudio(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
+{
+	av_log_set_level(AV_LOG_QUIET);
+
+	Film film(device, stop);
+	if(!film.openFormat(64 * 1024, 256 * 1024)) {
+		result.error = film.error();
+		return;
+	}
+
+	const AVFormatContext *format = film.format();
+	const int			   index  = av_find_best_stream(film.format(), AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+	if(index < 0) {
+		result.error = QCoreApplication::translate("MediaReader", "No sound in this file");
+		return;
+	}
+	const AVStream			*stream = format->streams[index];
+	const AVCodecParameters *par	= stream->codecpar;
+
+	result.codec = avcodec_get_name(par->codec_id);
+	if(result.codec.startsWith("pcm_")) result.codec = "pcm";
+	if(format->duration > 0)	   result.durationMs = format->duration / (AV_TIME_BASE / 1000);
+	else if(stream->duration > 0) result.durationMs = av_rescale_q(stream->duration, stream->time_base, AVRational{1, 1000});
+	const int64_t rate = (par->bit_rate > 0) ? par->bit_rate : format->bit_rate;
+	result.bitRate = static_cast<int>(qBound(int64_t(0), rate / 1000, int64_t(1000000)));
+
+	char layout[64] = "";
+	av_channel_layout_describe(&par->ch_layout, layout, sizeof(layout));
+	QStringList audio = {QString::fromUtf8(layout)};
+	if(par->sample_rate > 0) audio << QString("%1 kHz").arg(par->sample_rate / 1000.0);
+	if(par->bits_per_raw_sample > 16) audio << QString("%1 bit").arg(par->bits_per_raw_sample);
+	result.audio = audio.filter(QRegularExpression(".")).join(", ");
+
+	// in Ogg files the tags belong to the stream
+	const auto tag = [&](const char *name) {
+		for(const AVDictionary *tags : {format->metadata, stream->metadata}) {
+			const AVDictionaryEntry *entry = av_dict_get(tags, name, nullptr, 0);
+			if((entry == nullptr) || (entry->value[0] == '\0')) continue;
+			const QByteArrayView value(entry->value);
+			return (value.isValidUtf8() ? QString::fromUtf8(value) : QString::fromLatin1(value)).simplified().left(300);
+		}
+		return QString();
+	};
+	result.title  = tag("title");
+	result.author = tag("artist");
+	if(result.author.isEmpty()) result.author = tag("album_artist");
+	result.album = tag("album");
+	QStringList info = {tag("date").left(4), tag("genre")};
+	if(!tag("track").isEmpty()) info << QCoreApplication::translate("MediaReader", "Track %1").arg(tag("track"));
+	info.removeAll(QString());
+	result.info = info.join(", ");
+	result.ok	= true;
+
+	for(unsigned int i = 0; (i < format->nb_streams) && !stop(); i++) {
+		const AVStream *picture = format->streams[i];
+		if(!(picture->disposition & AV_DISPOSITION_ATTACHED_PIC) || (picture->attached_pic.size <= 0)) continue;
+
+		const QByteArray data = QByteArray::fromRawData(reinterpret_cast<const char *>(picture->attached_pic.data), picture->attached_pic.size);
+		result.coverKey = QCryptographicHash::hash(data, QCryptographicHash::Sha1);
+		if(options.wantCover && !options.wantCover(result.coverKey)) break;
+
+		// a damaged picture does not make the music unreadable
+		MediaResult cover;
+		QBuffer		buffer;
+		buffer.setData(data);
+		buffer.open(QIODevice::ReadOnly);
+		MediaReader::readImage(&buffer, cover, settings, stop);
+		if(cover.ok) result.previews = cover.previews;
+		break;
+	}
 }
 
 QImage VideoReader::readImage(QIODevice *device, QString &codec, const StopFunction &stop)

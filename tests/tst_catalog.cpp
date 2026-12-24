@@ -36,6 +36,9 @@ class TestCatalog : public QObject
 		void similarFolderNames_data();
 		void similarFolderNames();
 		void scan();
+		void albumCover();
+		void smallPhotosFirst();
+		void olderCatalog();
 		void scanRefusesCatalogInside();
 		void scanRefusesDuplicateName();
 		void cancelAndResume();
@@ -95,6 +98,11 @@ class TestCatalog : public QObject
 		{
 			QSqlQuery query = mDB->newQuery();
 			return (query.exec(sql) && query.next()) ? query.value(0).toInt() : -1;
+		}
+		QString text(const QString &sql)
+		{
+			QSqlQuery query = mDB->newQuery();
+			return (query.exec(sql) && query.next()) ? query.value(0).toString() : QString();
 		}
 		bool intact()
 		{
@@ -250,6 +258,73 @@ void TestCatalog::scan()
 	EntryDetail detail;
 	QVERIFY(detail.load(mDB, count("SELECT id FROM Entry WHERE filename = 'film.avi'")));
 	QCOMPARE(detail.durationMs, 10000);
+}
+
+// Every file of an album has the same picture, the catalog has it once
+void TestCatalog::albumCover()
+{
+	const QByteArray cover = TestFiles::encoded(TestFiles::picture(500, 500), "JPG");
+	QVERIFY(mSource.mkpath("Platte"));
+	for(int i = 0; i < 40; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("Platte/%1.flac").arg(i, 2, 10, QChar('0'))), TestFiles::flac({"TITLE=" + QByteArray::number(i), "ALBUM=Platte"}, cover)));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	const auto shared = [&] { return count("SELECT count(*) FROM Detail d JOIN Preview p ON p.entry = d.cover AND p.kind = 0"); };
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 40);
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 1);
+	QCOMPARE(shared(), 40);
+
+	// the file with the picture disappears
+	const QString owner = text("SELECT filename FROM Entry e JOIN Preview p ON p.entry = e.id LIMIT 1");
+	QVERIFY(QFile::remove(mSource.filePath("Platte/" + owner)));
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 39);
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 1);
+	QCOMPARE(shared(), 39);
+
+	// or gets another one
+	const QString second = text("SELECT filename FROM Entry e JOIN Preview p ON p.entry = e.id LIMIT 1");
+	QVERIFY(TestFiles::write(mSource.filePath("Platte/" + second), TestFiles::flac({"TITLE=neu"}, TestFiles::encoded(TestFiles::picture(400, 400, 3), "JPG"))));
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 39);
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 2);
+	QCOMPARE(shared(), 39);
+}
+
+void TestCatalog::smallPhotosFirst()
+{
+	QVERIFY(TestFiles::write(mSource.filePath("a.jpg"), TestFiles::jpegWithThumb(TestFiles::picture(1600, 800)) + QByteArray(600 * 1024, '\0')));
+	ScanJob small(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	small.setPhotos(ScanJob::SmallOnly);
+	QCOMPARE(run(small), Job::Succeeded);
+	QCOMPARE(count("SELECT status FROM Entry"), 6);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 1);
+
+	ScanJob rest(mFile, mSource.path(), small.medium(), [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
+	rest.setContentOnly(true);
+	QCOMPARE(run(rest), Job::Succeeded);
+	QCOMPARE(count("SELECT status FROM Entry"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+}
+
+void TestCatalog::olderCatalog()
+{
+	addPhoto("a.jpg");
+	QVERIFY(scanSource() != 0);
+	count("DROP INDEX PreviewBytes");
+	for(const char *column : {"album", "bitrate", "info", "cover", "coverkey"}) count(QString("ALTER TABLE Detail DROP COLUMN %1").arg(column));
+	count("CREATE INDEX EntryFingerprint ON Entry (fingerprint)");
+	count("PRAGMA user_version = 1");
+	mDB->close();
+
+	QVERIFY2(mDB->open(), qPrintable(mDB->errorText()));
+	QCOMPARE(count("PRAGMA user_version"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Detail WHERE album IS NULL AND cover IS NULL"), 1);
+	QCOMPARE(count("SELECT count(*) FROM sqlite_master WHERE name = 'EntryFingerprint'"), 0);
+	EntryDetail detail;
+	QVERIFY(detail.load(mDB, count("SELECT id FROM Entry")));
+	mDB->close();
+	QVERIFY(mDB->open());
 }
 
 void TestCatalog::scanRefusesCatalogInside()
@@ -1250,7 +1325,7 @@ void TestCatalog::substDrive()
 
 void TestCatalog::remove()
 {
-	for(int i = 0; i < 100; i++) addPhoto(QString("%1/a.jpg").arg(i), i);
+	for(int i = 0; i < 400; i++) addPhoto(QString("%1/a.jpg").arg(i), i);
 	const DataBase::Id medium = scanSource();
 	const qint64	   size	  = QFileInfo(mFile).size();
 	const QStringList  before = state();

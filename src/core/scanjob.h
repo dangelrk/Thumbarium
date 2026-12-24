@@ -12,6 +12,7 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QMutex>
+#include <QSet>
 #include <QStringList>
 
 #include <atomic>
@@ -67,6 +68,16 @@ class ScanJob final : public Job
 		// Wait until the drive or the catalog is there again, instead of failing
 		void setPatient(bool patient) { mPatient = patient; }
 
+		// Reading all photos to the end takes days on a slow drive. The small pictures
+		// that the cameras stored can come first; what is seen then gets better later.
+		enum Photos {
+			Automatic,		// small ones first if the drive is slow and there are many
+			Whole,
+			SmallFirst,
+			SmallOnly
+		};
+		void setPhotos(Photos photos) { mPhotos = photos; }
+
 		// The files of this folder are read next, e.g. because somebody looks at
 		// it. From any thread.
 		void prefer(DataBase::Id folder) { mPreferred = folder; }
@@ -108,7 +119,8 @@ class ScanJob final : public Job
 			QString		 name;
 		};
 		struct Task {
-			DataBase::Id	  id = 0;
+			DataBase::Id	  id	 = 0;
+			DataBase::Id	  folder = 0;
 			QString			  path;			// relative to the medium, which may move
 			FileType::Generic type	 = FileType::GT_UNKNOWN;
 			int				  status = 0;	// before, to be restored if it is not read
@@ -146,11 +158,18 @@ class ScanJob final : public Job
 		bool			   mRotating = false;
 		QMutex			   mDrive;			// one reader at a time on a rotating disk
 		bool			   mInCatalog = false;	// the medium is there for certain
+		Photos			   mPhotos		= Automatic;
 		bool			   mContentOnly = false;
 		bool			   mPatient		= false;
 		bool			   mLost		= false;	// the last portion was not read, as the medium is gone
 		std::atomic<DataBase::Id>	 mPreferred{0};
 		QHash<DataBase::Id, QString> mPaths;	// of all folders, relative to the medium
+
+		// An album has the same picture in every file, it is stored only once:
+		// folder and key, and the file that has it
+		typedef QPair<DataBase::Id, QByteArray> CoverKey;
+		QHash<CoverKey, DataBase::Id> mCovers;
+		QSet<DataBase::Id>			  mCoverFolders;	// whose covers are in mCovers
 
 		// Every access to the catalog goes through this: tried again after a lost
 		// connection, so a step must be able to run twice
@@ -178,5 +197,7 @@ class ScanJob final : public Job
 		bool   nextTasks(DataBase &db, const QString &where, DataBase::Id &last, double portion, QList<Task> &tasks);
 		bool   setStatus(DataBase &db, const QList<Task> &tasks, int status);
 		bool   store(DataBase &db, const Task &task, const MediaResult &result);
-		Result readPortion(DataBase &db, const QList<Task> &tasks, int threads, bool alone, double &done, double total);
+		bool   loadCovers(DataBase &db, const QList<Task> &tasks);
+		static bool releaseCover(DataBase &db, DataBase::Id entry, const QByteArray &newKey = QByteArray());
+		Result readPortion(DataBase &db, const QList<Task> &tasks, int threads, bool alone, bool quick, double &done, double total);
 };

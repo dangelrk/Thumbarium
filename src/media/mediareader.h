@@ -14,6 +14,8 @@
 
 #include "filetype.h"
 
+class QIODevice;
+
 // What the catalog stores of a file. Everything in src/media only ever opens
 // the originals with QIODevice::ReadOnly; nothing writes next to them.
 
@@ -70,23 +72,40 @@ struct MediaResult {
 	int					 pageHeight = 0;
 	QString				 title;
 	QString				 author;
+
+	// music, texts and archives
+	QString				 album;
+	int					 bitRate = 0;	// kbit/s
+	QString				 info;			// year and genre, first lines, content
+	QByteArray			 coverKey;		// the same for the same picture
+
+	bool				 partial = false;	// only the small picture, see ReadOptions
 };
 
 // returns true as soon as reading should stop (cancelled or timed out)
 typedef std::function<bool()> StopFunction;
 
-// On a rotating disk only one file is read at a time. begin() waits for the turn,
-// false if it was cancelled; both may be empty.
-struct DriveAccess {
+struct ReadOptions {
+	// On a rotating disk only one file is read at a time. begin() waits for the
+	// turn, false if it was cancelled; both may be empty.
 	std::function<bool()> begin;
 	std::function<void()> end;
+
+	// Photos: the small picture that the camera stored is enough for now. Without
+	// one the whole file is read all the same.
+	bool quick = false;
+
+	// Music: whether the picture with this key is needed, an album has it in every
+	// file. Empty: always.
+	std::function<bool(const QByteArray &key)> wantCover;
 };
 
 namespace MediaReader
 {
-	MediaResult read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const DriveAccess &access = DriveAccess());
+	MediaResult read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options = ReadOptions());
 
 	// shared by the readers
+	void		 readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);
 	QByteArray	 toJpeg(const QImage &image, int quality);
 	MediaPreview makePreview(const QImage &image, MediaPreview::Kind kind, int maxSide, int quality);
 }

@@ -5,6 +5,9 @@
 
 #include <libraw/libraw.h>
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QTransform>
 
 #include <chrono>
@@ -98,15 +101,56 @@ static QImage embedded(LibRaw &raw, int wanted)
 	return upright(image, flip);
 }
 
-QImage RawReader::read(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+// LibRaw is too large for the stack of a thread
+static std::unique_ptr<LibRaw> newRaw(const StopFunction &stop)
 {
-	// LibRaw is too large for the stack of a thread
-	const std::unique_ptr<LibRaw> raw(new LibRaw);
+	std::unique_ptr<LibRaw> raw(new LibRaw);
 
 	raw->set_progress_handler(progress, const_cast<StopFunction *>(&stop));
 	raw->set_dataerror_handler([](void *, const char *, INT64) {}, nullptr);		// not to the console
 	raw->imgdata.rawparams.max_raw_memory_mb = 1024;
-	const Canceller canceller(raw.get(), stop);
+
+	return raw;
+}
+
+static void describe(const LibRaw &raw, MediaResult &result)
+{
+	const libraw_image_sizes_t &sizes = raw.imgdata.sizes;
+
+	result.width  = sizes.width;
+	result.height = sizes.height;
+	if(sizes.flip & 4) qSwap(result.width, result.height);
+	result.codec = "RAW";
+	// LibRaw knows some cameras whose file format hides the name from Exiv2
+	result.camera = QString("%1 %2").arg(QString::fromLatin1(raw.imgdata.idata.make), QString::fromLatin1(raw.imgdata.idata.model)).simplified();
+}
+
+QImage RawReader::readEmbedded(const QString &fileName, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+{
+	const std::unique_ptr<LibRaw> raw = newRaw(stop);
+	const Canceller				  canceller(raw.get(), stop);
+
+#ifdef Q_OS_WIN
+	QString path = QDir::toNativeSeparators(QFileInfo(fileName).absoluteFilePath());
+	// longer paths than 260 characters need this prefix
+	if(path.size() > 240) path = path.startsWith("\\\\") ? "\\\\?\\UNC\\" + path.mid(2) : "\\\\?\\" + path;
+	const int error = raw->open_file(reinterpret_cast<const wchar_t *>(path.utf16()));
+#else
+	const int error = raw->open_file(QFile::encodeName(fileName).constData());
+#endif
+	if(error != LIBRAW_SUCCESS) return QImage();
+
+	const QImage preview = embedded(*raw, settings.previewSize);
+	if(qMax(preview.width(), preview.height()) < settings.previewSize) return QImage();
+	describe(*raw, result);
+
+	return preview;
+}
+
+QImage RawReader::read(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+{
+	const std::unique_ptr<LibRaw> raw = newRaw(stop);
+	const Canceller				  canceller(raw.get(), stop);
 
 	int error = raw->open_buffer(data.constData(), static_cast<size_t>(data.size()));
 	if(error != LIBRAW_SUCCESS) {
@@ -115,12 +159,7 @@ QImage RawReader::read(const QByteArray &data, MediaResult &result, const MediaS
 	}
 
 	const libraw_image_sizes_t &sizes = raw->imgdata.sizes;
-	result.width  = sizes.width;
-	result.height = sizes.height;
-	if(sizes.flip & 4) qSwap(result.width, result.height);
-	result.codec = "RAW";
-	// LibRaw knows some cameras whose file format hides the name from Exiv2
-	result.camera = QString("%1 %2").arg(QString::fromLatin1(raw->imgdata.idata.make), QString::fromLatin1(raw->imgdata.idata.model)).simplified();
+	describe(*raw, result);
 
 	const QImage preview = embedded(*raw, settings.previewSize);
 	if((qMax(preview.width(), preview.height()) >= settings.previewSize) || stop()) return preview;

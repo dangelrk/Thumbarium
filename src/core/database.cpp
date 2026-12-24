@@ -25,7 +25,13 @@
 
 // "Thmb" in the header of the SQLite file, tells catalogs from other databases
 static const int ApplicationId = 0x54686d62;
-static const int SchemaVersion = 1;
+static const int SchemaVersion = 2;
+
+// Larger pages than usual: over a network every page is a way of its own
+static const int PageSize = 16384;
+
+// tells the size of all pictures without reading them
+static const char *PreviewIndex = "CREATE INDEX IF NOT EXISTS PreviewBytes ON Preview (entry, length(image))";
 
 DataBase::DataBase()
 {
@@ -102,7 +108,12 @@ bool DataBase::open(const QString &password)
 	} else {
 		const Cipher::Result result = mCipher.load(this, password);
 		resetSettings();
-		if((result == Cipher::Ready) && mSettings->load(1)) return true;
+		if((result == Cipher::Ready) && mSettings->load(1)) {
+			if(upgrade()) return true;
+			mError = tr("The catalog was made by an older version of Thumbarium and cannot be converted: %1").arg(mError);
+			close();
+			return false;
+		}
 
 		mNeedsPassword = (result == Cipher::PasswordNeeded) || (result == Cipher::PasswordWrong);
 		if(result == Cipher::PasswordNeeded)	 mError = tr("The catalog is protected with a password.");
@@ -113,6 +124,36 @@ bool DataBase::open(const QString &password)
 
 	close();
 	return false;
+}
+
+// Brings a catalog of an older version up to date, all or nothing
+bool DataBase::upgrade()
+{
+	if(pragma("user_version") >= SchemaVersion) return true;
+
+	QSqlQuery query(mHandle);
+	// At once for writing: another program may be about to do the same
+	if(!query.exec("BEGIN IMMEDIATE")) {
+		mError = query.lastError().text();
+		return false;
+	}
+
+	QStringList statements;
+	if(pragma("user_version") < 2) {
+		const QStringList columns = EntryDetail::additions();
+		for(const QString &column : columns) statements << "ALTER TABLE Detail ADD COLUMN " + column;
+		statements << "DROP INDEX IF EXISTS EntryFingerprint" << PreviewIndex;
+	}
+	statements << QString("PRAGMA user_version = %1").arg(SchemaVersion) << "COMMIT";
+	for(const QString &sql : std::as_const(statements)) {
+		if((pragma("user_version") >= SchemaVersion) && (sql != "COMMIT")) continue;
+		if(query.exec(sql)) continue;
+		mError = query.lastError().text();
+		query.exec("ROLLBACK");
+		return false;
+	}
+
+	return true;
 }
 
 bool DataBase::create(const QString &password)
@@ -194,6 +235,7 @@ bool DataBase::createTables(const QString &password)
 	}
 
 	const QStringList statements = {
+		QString("PRAGMA page_size = %1").arg(PageSize),
 		"PRAGMA auto_vacuum = INCREMENTAL",		// see CompactJob, only works before the first table
 		QString("PRAGMA application_id = %1").arg(ApplicationId),
 		QString("PRAGMA user_version = %1").arg(SchemaVersion),
@@ -206,7 +248,7 @@ bool DataBase::createTables(const QString &password)
 		Cipher::tableDefinition(),
 		// the UNIQUE constraints already index Folder, Entry and Preview by parent
 		"CREATE INDEX EntryStatus ON Entry (status) WHERE status <> 0",
-		"CREATE INDEX EntryFingerprint ON Entry (fingerprint)"
+		PreviewIndex
 	};
 
 	QSqlQuery query(mHandle);

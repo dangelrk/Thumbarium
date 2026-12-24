@@ -18,15 +18,21 @@ const char *EntryDetail::tableDefinition()
 {
 	return "CREATE TABLE Detail (entry INTEGER PRIMARY KEY REFERENCES Entry (id) ON DELETE CASCADE, codec TEXT, width INTEGER, height INTEGER, "
 		   "duration INTEGER, framerate REAL, audio TEXT, subtitles TEXT, taken TEXT, camera TEXT, latitude REAL, longitude REAL, "
-		   "pages INTEGER, pagewidth INTEGER, pageheight INTEGER, title TEXT, author TEXT, sealed BLOB)";
+		   "pages INTEGER, pagewidth INTEGER, pageheight INTEGER, title TEXT, author TEXT, sealed BLOB, "
+		   "album TEXT, bitrate INTEGER, info TEXT, cover INTEGER, coverkey BLOB)";
 }
 
-bool EntryDetail::save(DataBase *db, DataBase::Id entry, const MediaResult &result)
+QStringList EntryDetail::additions()
+{
+	return {"album TEXT", "bitrate INTEGER", "info TEXT", "cover INTEGER", "coverkey BLOB"};
+}
+
+bool EntryDetail::save(DataBase *db, DataBase::Id entry, const MediaResult &result, DataBase::Id cover)
 {
 	QSqlQuery query = db->newQuery();
 
-	query.prepare("INSERT OR REPLACE INTO Detail (entry, codec, width, height, duration, framerate, audio, subtitles, taken, camera, latitude, longitude, pages, pagewidth, pageheight, title, author, sealed) "
-				  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+	query.prepare("INSERT OR REPLACE INTO Detail (entry, codec, width, height, duration, framerate, audio, subtitles, taken, camera, latitude, longitude, pages, pagewidth, pageheight, title, author, sealed, album, info, bitrate, cover, coverkey) "
+				  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 	query.addBindValue(entry);
 	query.addBindValue(result.codec);
 	query.addBindValue(result.width);
@@ -36,7 +42,7 @@ bool EntryDetail::save(DataBase *db, DataBase::Id entry, const MediaResult &resu
 	query.addBindValue(result.audio);
 	query.addBindValue(result.subtitles);
 	query.addBindValue(result.taken);
-	const QList<QVariant> personal = {result.camera, result.latitude ? QVariant(*result.latitude) : QVariant(), result.longitude ? QVariant(*result.longitude) : QVariant(), result.title, result.author};
+	const QList<QVariant> personal = {result.camera, result.latitude ? QVariant(*result.latitude) : QVariant(), result.longitude ? QVariant(*result.longitude) : QVariant(), result.title, result.author, result.album, result.info};
 	const bool			  secret   = db->cipher().isActive();
 	for(int i = 0; i < 3; i++) query.addBindValue(secret ? QVariant() : personal.at(i));
 	query.addBindValue(result.pages);
@@ -51,6 +57,10 @@ bool EntryDetail::save(DataBase *db, DataBase::Id entry, const MediaResult &resu
 		stream << personal;
 	}
 	query.addBindValue(secret ? QVariant(db->cipher().seal(data, context(entry))) : QVariant());
+	for(int i = 5; i < 7; i++) query.addBindValue(secret ? QVariant() : personal.at(i));
+	query.addBindValue(result.bitRate);
+	query.addBindValue((cover != 0) ? QVariant(cover) : QVariant());
+	query.addBindValue(result.coverKey.isEmpty() ? QVariant() : QVariant(db->cipher().hash(result.coverKey)));
 
 	return query.exec();
 }
@@ -60,7 +70,7 @@ bool EntryDetail::load(DataBase *db, DataBase::Id entry)
 	QSqlQuery query = db->newQuery();
 
 	*this = EntryDetail();
-	query.prepare("SELECT codec, width, height, duration, framerate, audio, subtitles, taken, camera, latitude, longitude, pages, pagewidth, pageheight, title, author, sealed FROM Detail WHERE entry = ?");
+	query.prepare("SELECT codec, width, height, duration, framerate, audio, subtitles, taken, camera, latitude, longitude, pages, pagewidth, pageheight, title, author, sealed, album, info, bitrate, cover FROM Detail WHERE entry = ?");
 	query.addBindValue(entry);
 	if(!query.exec() || !query.next()) return false;
 
@@ -80,6 +90,10 @@ bool EntryDetail::load(DataBase *db, DataBase::Id entry)
 	pageHeight = query.value(13).toInt();
 	title	   = query.value(14).toString();
 	author	   = query.value(15).toString();
+	album	   = query.value(17).toString();
+	info	   = query.value(18).toString();
+	bitRate	   = query.value(19).toInt();
+	cover	   = query.value(20).toLongLong();
 
 	if(db->cipher().isActive()) {
 		const QByteArray data = db->cipher().open(query.value(16).toByteArray(), context(entry)).value_or(QByteArray());
@@ -87,12 +101,16 @@ bool EntryDetail::load(DataBase *db, DataBase::Id entry)
 		QList<QVariant>	 personal;
 		stream.setVersion(QDataStream::Qt_6_0);
 		stream >> personal;
-		if(personal.size() == 5) {
+		if(personal.size() >= 5) {
 			camera = personal.at(0).toString();
 			if(personal.at(1).isValid()) latitude  = personal.at(1).toDouble();
 			if(personal.at(2).isValid()) longitude = personal.at(2).toDouble();
 			title  = personal.at(3).toString();
 			author = personal.at(4).toString();
+			if(personal.size() >= 7) {
+				album = personal.at(5).toString();
+				info  = personal.at(6).toString();
+			}
 		} else {
 			damaged = true;
 		}

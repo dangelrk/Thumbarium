@@ -36,7 +36,7 @@ static std::optional<double> coordinate(const Exiv2::ExifData &exif, const char 
 	return text(exif, refKey).startsWith(negative, Qt::CaseInsensitive) ? -value : value;
 }
 
-void PhotoMetadata::read(const QByteArray &data, MediaResult &result)
+void PhotoMetadata::read(const QByteArray &data, MediaResult &result, QByteArray *thumb, int *orientation)
 {
 	static const bool quiet = [] { Exiv2::LogMsg::setLevel(Exiv2::LogMsg::mute); return true; }();
 	Q_UNUSED(quiet)
@@ -46,6 +46,15 @@ void PhotoMetadata::read(const QByteArray &data, MediaResult &result)
 		image->readMetadata();
 		const Exiv2::ExifData &exif = image->exifData();
 		if(exif.empty()) return;
+
+		if(thumb != nullptr) {
+			const Exiv2::DataBuf small = Exiv2::ExifThumbC(exif).copy();
+			*thumb = QByteArray(reinterpret_cast<const char *>(small.c_data()), static_cast<qsizetype>(small.size()));
+		}
+		if(orientation != nullptr) {
+			const auto turned = exif.findKey(Exiv2::ExifKey("Exif.Image.Orientation"));
+			if((turned != exif.end()) && (turned->count() > 0)) *orientation = static_cast<int>(turned->toInt64());
+		}
 
 		// not Exif.Image.DateTime: that is when a program last changed the file
 		for(const char *key : {"Exif.Photo.DateTimeOriginal", "Exif.Image.DateTimeOriginal", "Exif.Photo.DateTimeDigitized"}) {

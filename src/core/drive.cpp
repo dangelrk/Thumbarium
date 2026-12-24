@@ -50,6 +50,17 @@ bool Drive::isRotating(const QString &path)
 #endif
 }
 
+bool Drive::isNetwork(const QString &path)
+{
+	const QStorageInfo volume(path);
+#ifdef Q_OS_WIN
+	return !volume.device().startsWith("\\\\?\\Volume{");
+#else
+	static const QByteArrayList types = {"nfs", "nfs4", "cifs", "smb3", "smbfs", "afpfs", "webdav", "fuse.sshfs"};
+	return types.contains(volume.fileSystemType());
+#endif
+}
+
 StayAwake::StayAwake()
 {
 #if defined(Q_OS_WIN)

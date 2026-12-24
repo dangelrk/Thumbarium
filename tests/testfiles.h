@@ -147,6 +147,63 @@ namespace TestFiles
 		return jpeg.left(2) + "\xff\xe1" + static_cast<char>(length >> 8) + static_cast<char>(length & 0xff) + segment + jpeg.mid(2);
 	}
 
+	// Photo with a small one inside, 160 x 120 with black bars
+	inline QByteArray jpegWithThumb(const QImage &image)
+	{
+		QImage small(160, 120, QImage::Format_RGB32);
+		small.fill(Qt::black);
+		QPainter painter(&small);
+		const QSize size = image.size().scaled(small.size(), Qt::KeepAspectRatio);
+		painter.drawImage(QRect(QPoint((160 - size.width()) / 2, (120 - size.height()) / 2), size), image);
+		painter.end();
+
+		const QByteArray thumb = encoded(small, "JPG");
+		const quint32	 second = 200, thumbAt = 400;
+		QByteArray tiff = "II*" + QByteArray(1, '\0') + number(8);
+		QByteArray first = directory(8, {text(0x0110, "Camera"), word(0x0112, 6)});
+		first.replace(2 + 2 * 12, 4, number(second));		// where the next directory is
+		tiff = (tiff + first).leftJustified(second, '\0') + directory(second, {word(0x0103, 6), number(0x0201, thumbAt), number(0x0202, static_cast<quint32>(thumb.size()))});
+		tiff = tiff.leftJustified(thumbAt, '\0') + thumb;
+
+		const QByteArray jpeg	 = encoded(image, "JPG");
+		const QByteArray segment = QByteArray("Exif\0\0", 6) + tiff;
+		const quint16	 length	 = static_cast<quint16>(segment.size() + 2);
+		return jpeg.left(2) + "\xff\xe1" + static_cast<char>(length >> 8) + static_cast<char>(length & 0xff) + segment + jpeg.mid(2);
+	}
+
+	inline QByteArray bigEndian(quint32 value, int bytes)
+	{
+		QByteArray data;
+		for(int i = bytes - 1; i >= 0; i--) data += static_cast<char>((value >> (8 * i)) & 0xff);
+		return data;
+	}
+
+	// FLAC of 10 seconds, without the sound itself
+	inline QByteArray flac(const QByteArrayList &tags, const QByteArray &cover = QByteArray())
+	{
+		const auto block = [](int type, bool last, const QByteArray &data) { return bigEndian((last ? 0x80 : 0) | type, 1) + bigEndian(static_cast<quint32>(data.size()), 3) + data; };
+		// 44100 Hz, 2 channels, 16 bits, 441000 samples
+		const QByteArray info = bigEndian(4096, 2) + bigEndian(4096, 2) + QByteArray(6, '\0') + bigEndian((44100u << 12) | (1u << 9) | (15u << 4), 4) + bigEndian(441000, 4) + QByteArray(16, 'x');
+		QByteArray		 comment = number(4) + "test" + number(static_cast<quint32>(tags.size()));
+		for(const QByteArray &tag : tags) comment += number(static_cast<quint32>(tag.size())) + tag;
+		const QByteArray mime = "image/jpeg";
+		const QByteArray picture = bigEndian(3, 4) + bigEndian(static_cast<quint32>(mime.size()), 4) + mime + bigEndian(0, 4) + QByteArray(16, '\0') + bigEndian(static_cast<quint32>(cover.size()), 4) + cover;
+		return "fLaC" + block(0, false, info) + block(4, cover.isEmpty(), comment) + (cover.isEmpty() ? QByteArray() : block(6, true, picture));
+	}
+
+	// ZIP file, not compressed
+	inline QByteArray zip(const QList<QPair<QByteArray, QByteArray>> &files)
+	{
+		QByteArray data, list;
+		for(const auto &file : files) {
+			const QByteArray sizes = QByteArray(4, '\0') + number(static_cast<quint32>(file.second.size())) + number(static_cast<quint32>(file.second.size())) + word(static_cast<quint16>(file.first.size())) + word(0);
+			list += "PK\1\2" + word(20) + word(20) + word(0) + word(0) + QByteArray(4, '\0') + sizes + QByteArray(10, '\0') + number(static_cast<quint32>(data.size())) + file.first;
+			data += "PK\3\4" + word(20) + word(0) + word(0) + QByteArray(4, '\0') + sizes + file.first + file.second;
+		}
+		const quint16 count = static_cast<quint16>(files.size());
+		return data + list + "PK\5\6" + QByteArray(4, '\0') + word(count) + word(count) + number(static_cast<quint32>(list.size())) + number(static_cast<quint32>(data.size())) + word(0);
+	}
+
 	// RAW photo without an embedded preview, turned to portrait
 	inline QByteArray dng(quint16 width, quint16 height)
 	{

@@ -38,6 +38,13 @@ class TestMedia : public QObject
 		void hugeRawHeader();
 		void stopped();
 		void fingerprint();
+		void music();
+		void smallPhotoFirst();
+		void texts_data();
+		void texts();
+		void office();
+		void archives();
+		void damagedArchives();
 
 	private:
 		QTemporaryDir mDir;
@@ -294,9 +301,129 @@ void TestMedia::fingerprint()
 	QCOMPARE(first.size(), 20);
 	QCOMPARE(read("b.mp3", data).fingerprint, first);
 	data[data.size() - 1] = 'y';
-	QVERIFY(read("c.mp3", data).fingerprint != first);
+	QCOMPARE(read("c.mp3", data).fingerprint, first);		// the end of large files is not read
+	QVERIFY(read("c.jpg", data).fingerprint != read("a.jpg", QByteArray(300000, 'x')).fingerprint);
 	data.chop(1);
 	QVERIFY(read("d.mp3", data).fingerprint != first);
+}
+
+void TestMedia::music()
+{
+	const QByteArray cover = TestFiles::encoded(TestFiles::picture(500, 500), "JPG");
+	const QByteArray data  = TestFiles::flac({"TITLE=Lied", "ARTIST=K\xc3\xbcnstler", "ALBUM=Platte", "DATE=1999-05-01", "GENRE=Rock"}, cover);
+	const MediaResult result = read("a.flac", data);
+
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.codec, QString("flac"));
+	QCOMPARE(result.durationMs, 10000);
+	QCOMPARE(result.title, QString("Lied"));
+	QCOMPARE(result.author, QString::fromUtf8("K\xc3\xbcnstler"));
+	QCOMPARE(result.album, QString("Platte"));
+	QCOMPARE(result.info, QString("1999, Rock"));
+	QVERIFY(!result.previews.isEmpty());
+	QCOMPARE(result.previews.constFirst().kind, MediaPreview::Thumb);
+
+	// nobody needs the picture: the key says which one it is
+	ReadOptions options;
+	options.wantCover = [&](const QByteArray &key) { return key != result.coverKey; };
+	const MediaResult second = MediaReader::read(mDir.filePath("a.flac"), FileType::GT_AUDIO, mSettings, [] { return false; }, options);
+	QVERIFY(second.ok);
+	QVERIFY(second.previews.isEmpty());
+	QCOMPARE(second.coverKey, result.coverKey);
+
+	const MediaResult damaged = read("b.flac", TestFiles::flac({"TITLE=x"}, "no picture"));
+	QVERIFY(damaged.ok);
+	QVERIFY(damaged.previews.isEmpty());
+}
+
+void TestMedia::smallPhotoFirst()
+{
+	ReadOptions options;
+	options.quick = true;
+	const auto quick = [&](const QString &name, const QByteArray &data) {
+		TestFiles::write(mDir.filePath(name), data);
+		return MediaReader::read(mDir.filePath(name), FileType::GT_IMAGE, mSettings, [] { return false; }, options);
+	};
+	const QByteArray filler(600 * 1024, '\0');
+
+	const MediaResult result = quick("small.jpg", TestFiles::jpegWithThumb(TestFiles::picture(1600, 800)) + filler);
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QVERIFY(result.partial);
+	QCOMPARE(QSize(result.width, result.height), QSize(800, 1600));
+	QCOMPARE(result.previews.size(), 1);
+	const QImage thumb = QImage::fromData(result.previews.constFirst().jpeg);
+	QCOMPARE(thumb.size(), QSize(80, 160));		// upright and without the bars
+
+	// nothing inside: read as a whole
+	const MediaResult whole = quick("none.jpg", TestFiles::encoded(TestFiles::picture(1600, 800), "JPG") + filler);
+	QVERIFY(whole.ok);
+	QVERIFY(!whole.partial);
+	QCOMPARE(whole.previews.size(), 2);
+}
+
+void TestMedia::texts_data()
+{
+	QTest::addColumn<QString>("name");
+	QTest::addColumn<QByteArray>("data");
+	QTest::addColumn<QString>("info");
+	QTest::newRow("utf-8") << "a.txt" << QByteArray("Gr\xc3\xbc\xc3\x9f" "e\r\nZeile 2") << QString::fromUtf8("Gr\xc3\xbc\xc3\x9f" "e\nZeile 2");
+	QTest::newRow("latin 1") << "a.nfo" << QByteArray("Gr\xfc\xdf" "e") << QString::fromUtf8("Gr\xc3\xbc\xc3\x9f" "e");
+	QTest::newRow("empty") << "a.txt" << QByteArray() << QString();
+	QTest::newRow("cut") << "a.txt" << QByteArray(4095, 'x') + "\xc3\xbc" << QString(1000, 'x');
+	QTest::newRow("m3u") << "a.m3u" << QByteArray("#EXTM3U\nMusik\\eins.mp3\r\n/x/zwei.mp3\n") << QString("2 entry(s)\neins.mp3\nzwei.mp3");
+	QTest::newRow("cue") << "a.cue" << QByteArray("PERFORMER \"A\"\nTITLE \"Platte\"\n  TRACK 01 AUDIO\n    TITLE \"Eins\"\n") << QString("1 entry(s)\nEins");
+}
+
+void TestMedia::texts()
+{
+	QFETCH(QString, name);
+	QFETCH(QByteArray, data);
+	QFETCH(QString, info);
+
+	const MediaResult result = read(name, data);
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.info, info);
+	if(name.endsWith(".cue")) QCOMPARE(result.album, QString("Platte"));
+}
+
+void TestMedia::office()
+{
+	const MediaResult word = read("a.docx", TestFiles::zip({{"docProps/core.xml", "<c xmlns:dc='d'><dc:title>Brief</dc:title><dc:creator>Erika</dc:creator></c>"}, {"docProps/app.xml", "<Properties><Pages>3</Pages></Properties>"}}));
+	QVERIFY2(word.ok, qPrintable(word.error));
+	QCOMPARE(word.title, QString("Brief"));
+	QCOMPARE(word.author, QString("Erika"));
+	QCOMPARE(word.pages, 3);
+
+	const MediaResult book = read("a.epub", TestFiles::zip({{"META-INF/container.xml", "<c><rootfile full-path='x/b.opf'/></c>"}, {"x/b.opf", "<p xmlns:dc='d'><dc:title>Buch</dc:title><dc:creator>A</dc:creator><dc:creator>B</dc:creator></p>"}}));
+	QCOMPARE(book.title, QString("Buch"));
+	QCOMPARE(book.author, QString("A, B"));
+	QVERIFY(!read("b.odt", "nothing").ok);
+}
+
+void TestMedia::archives()
+{
+	const MediaResult zip = read("a.zip", TestFiles::zip({{"ordner/", ""}, {"ordner/a.txt", "x"}, {"b.txt", "y"}}));
+	QVERIFY2(zip.ok, qPrintable(zip.error));
+	QCOMPARE(zip.info, QString("2 file(s)\nordner/a.txt\nb.txt"));
+
+	const auto header = [](const QByteArray &name, const QByteArray &size) { return (name.leftJustified(124, '\0') + size.rightJustified(11, '0') + QByteArray(1, '\0')).leftJustified(156, '\0') + ("0" + QByteArray(100, '\0') + "ustar").leftJustified(512 - 156, '\0'); };
+	const MediaResult tar = read("a.tar", header("eins", "5") + QByteArray(512, 'x') + header("zwei", "0") + QByteArray(1024, '\0'));
+	QVERIFY2(tar.ok, qPrintable(tar.error));
+	QCOMPARE(tar.info, QString("2 file(s)\neins\nzwei"));
+}
+
+// Whatever is in the file, nothing may crash or take long
+void TestMedia::damagedArchives()
+{
+	const QByteArray good = TestFiles::zip({{"docProps/core.xml", "<c><title>Brief</title></c>"}, {"b", "y"}});
+
+	for(qsizetype i = 0; i < good.size(); i++) {
+		QByteArray data = good;
+		data[i] = '\xff';
+		read("d.zip", data);
+		read("d.docx", data);
+		read("e.docx", good.left(i));
+	}
 }
 
 void TestMedia::transportStream()

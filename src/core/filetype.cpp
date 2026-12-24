@@ -19,6 +19,10 @@ static const QHash<QString, FileType::Generic> &extensions()
 		add(FileType::GT_VIDEO, "mkv avi mp4 m4v mov wmv asf mpg mpeg m2v vob ts m2ts mts webm flv f4v 3gp 3g2 ogv ogm divx rm rmvb dv mxf");
 		add(FileType::GT_AUDIO, "mp3 flac wav ogg oga opus m4a aac wma aif aiff ape wv mka");
 		add(FileType::GT_DOCUMENT, "pdf");
+		// no source code and the like: there are too many of them, and nothing to see
+		add(FileType::GT_TEXT, "txt md nfo log srt cue m3u m3u8 pls");
+		add(FileType::GT_OFFICE, "docx xlsx pptx odt ods odp epub");
+		add(FileType::GT_ARCHIVE, "zip cbz tar");
 
 		return res;
 	}();

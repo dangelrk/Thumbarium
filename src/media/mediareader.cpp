@@ -4,6 +4,7 @@
 #include "mediareader.h"
 
 #include "documentreader.h"
+#include "officereader.h"
 #include "photometadata.h"
 #include "rawreader.h"
 #include "videoreader.h"
@@ -13,8 +14,10 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QFile>
+#include <QFileInfo>
 #include <QImageReader>
 #include <QPainter>
+#include <QTransform>
 
 static const qint64 MaxPhotoInMemory = 1024LL * 1024 * 1024;
 
@@ -24,7 +27,7 @@ namespace {
 class Turn
 {
 	public:
-		explicit Turn(const DriveAccess &access) : mAccess(access), mHeld(!access.begin || access.begin()) {}
+		explicit Turn(const ReadOptions &options) : mOptions(options), mHeld(!options.begin || options.begin()) {}
 		~Turn() { release(); }
 
 		Turn(const Turn &) = delete;
@@ -33,12 +36,12 @@ class Turn
 		bool isHeld() const { return mHeld; }
 		void release()
 		{
-			if(mHeld && mAccess.end) mAccess.end();
+			if(mHeld && mOptions.end) mOptions.end();
 			mHeld = false;
 		}
 
 	private:
-		const DriveAccess &mAccess;
+		const ReadOptions &mOptions;
 		bool			   mHeld;
 };
 
@@ -134,7 +137,7 @@ static void addPreviews(QImage image, MediaResult &result, const MediaSettings &
 	result.ok = !large.jpeg.isEmpty();
 }
 
-static void readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+void MediaReader::readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
 {
 	QImageReader reader(device);
 	QImage		 image;
@@ -169,16 +172,59 @@ static void readImage(QIODevice *device, MediaResult &result, const MediaSetting
 	addPreviews(image, result, settings, settings.previewSize);
 }
 
-MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const DriveAccess &access)
+// The small picture in the first part of the file. Not every camera or program
+// stores one, and some only a tiny one.
+static bool readSmall(const QByteArray &start, MediaResult &result, const MediaSettings &settings)
+{
+	QByteArray thumb;
+	int		   orientation = 1;
+	PhotoMetadata::read(start, result, &thumb, &orientation);
+
+	QImage image = QImage::fromData(thumb);
+	if(qMax(image.width(), image.height()) < 120) return false;
+
+	QByteArray	 data = start;
+	QBuffer		 buffer(&data);
+	buffer.open(QIODevice::ReadOnly);
+	QImageReader reader(&buffer);
+	reader.setDecideFormatFromContent(true);
+	QSize size = reader.size();
+	if(!size.isValid()) return false;
+
+	// cameras store 4:3 with black bars, whatever shape the photo has
+	const QSize shape = size.scaled(image.size(), Qt::KeepAspectRatio);
+	if(!shape.isEmpty()) image = image.copy(QRect(QPoint((image.width() - shape.width()) / 2, (image.height() - shape.height()) / 2), shape));
+
+	const bool	mirrored = (orientation == 2) || (orientation == 4) || (orientation == 5) || (orientation == 7);
+	const qreal angle	 = ((orientation == 3) || (orientation == 4)) ? 180.0 : ((orientation == 6) || (orientation == 7)) ? 90.0 : ((orientation == 5) || (orientation == 8)) ? 270.0 : 0.0;
+	if(mirrored) image = image.transformed(QTransform().scale(-1.0, 1.0));
+	if(angle != 0.0) image = image.transformed(QTransform().rotate(angle));
+	if(orientation > 4) size.transpose();
+
+	result.codec	= QString::fromLatin1(reader.format());
+	result.width	= size.width();
+	result.height	= size.height();
+	result.previews = {MediaReader::makePreview(image, MediaPreview::Thumb, settings.thumbSize, settings.quality)};
+	result.partial	= true;
+	result.ok		= true;
+
+	return true;
+}
+
+MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
 {
 	MediaResult result;
 	QFile		file(fileName);
-	Turn		turn(access);
+	Turn		turn(options);
 
 	if(!turn.isHeld()) return result;		// cancelled
 
 	if(!file.open(QIODevice::ReadOnly)) {
 		result.error = file.errorString();
+		return result;
+	}
+	if((file.size() == 0) && (type == FileType::GT_TEXT)) {
+		result.ok = true;		// that is what is in it
 		return result;
 	}
 	if(file.size() == 0) {
@@ -195,12 +241,41 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 		return result;
 	}
 
+	const QString ending = QFileInfo(fileName).suffix().toLower();
+	if(options.quick && (type == FileType::GT_IMAGE)) {
+		const QByteArray head = file.read(256 * 1024);
+		if((file.size() > 512 * 1024) && readSmall(head, result, settings)) {
+			result.fingerprint = QCryptographicHash::hash(QByteArray::number(file.size()) + head.left(64 * 1024), QCryptographicHash::Sha1);
+			return result;
+		}
+		result = MediaResult();
+		file.seek(0);
+	}
+	if(type == FileType::GT_RAWIMAGE) {
+		// nearly all have a good picture inside, a small part of the file
+		const QImage image = RawReader::readEmbedded(fileName, result, settings, stop);
+		if(!image.isNull()) {
+			const QString	 camera = result.camera;
+			const QByteArray head	= file.read(1024 * 1024);
+			turn.release();
+			PhotoMetadata::read(head, result);
+			if(result.camera.isEmpty()) result.camera = camera;
+			result.fingerprint = QCryptographicHash::hash(QByteArray::number(file.size()) + head.left(64 * 1024), QCryptographicHash::Sha1);
+			addPreviews(image, result, settings, settings.previewSize);
+			// the date further back in the file: then all of it is needed
+			if(result.ok && (!result.taken.isEmpty() || (file.size() <= head.size()))) return result;
+		}
+		result = MediaResult();
+		file.seek(0);
+	}
+
 	// Photos are read once from front to back, which suits a CD much better
 	// than jumping around in the file
 	QByteArray data;
 	QBuffer	   buffer(&data);
 	QIODevice *device = &file;
-	if((type != FileType::GT_VIDEO) && (type != FileType::GT_AUDIO) && (file.size() <= MaxPhotoInMemory)) {
+	const bool whole = (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_DOCUMENT);
+	if(whole && (file.size() <= MaxPhotoInMemory)) {
 		// in portions, a CD needs long enough for a large photo to be cancelled
 		data.reserve(file.size());
 		while((data.size() < file.size()) && !stop()) {
@@ -241,6 +316,17 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 			else			   addPreviews(DocumentReader::read(data, result, settings, stop), result, settings, settings.documentSize);
 			break;
 		case FileType::GT_AUDIO:
+			VideoReader::readAudio(device, result, settings, stop, options);
+			break;
+		case FileType::GT_TEXT:
+			OfficeReader::readText(device, ending, result);
+			break;
+		case FileType::GT_OFFICE:
+			OfficeReader::readOffice(device, ending, result, stop);
+			break;
+		case FileType::GT_ARCHIVE:
+			OfficeReader::readArchive(device, ending, result, stop);
+			break;
 		case FileType::GT_UNKNOWN:
 			result.ok = true;
 			break;

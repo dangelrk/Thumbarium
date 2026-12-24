@@ -15,7 +15,10 @@ class FileType
 			GT_RAWIMAGE	= 2,
 			GT_VIDEO	= 3,
 			GT_AUDIO	= 4,
-			GT_DOCUMENT	= 5
+			GT_DOCUMENT	= 5,
+			GT_TEXT		= 6,		// also playlists
+			GT_OFFICE	= 7,		// text, table, slides, e-book
+			GT_ARCHIVE	= 8
 		};
 
 		static Generic fromFileName(const QString &filename);

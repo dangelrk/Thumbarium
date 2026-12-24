@@ -9,5 +9,7 @@
 namespace PhotoMetadata
 {
 	// Missing or damaged data is no error, the fields just stay empty
-	void read(const QByteArray &data, MediaResult &result);
+	// "data" may also be only the start of the file.
+	// "thumb": the small picture that the camera stored, as it is in the file
+	void read(const QByteArray &data, MediaResult &result, QByteArray *thumb = nullptr, int *orientation = nullptr);
 }

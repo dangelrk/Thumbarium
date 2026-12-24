@@ -23,11 +23,16 @@ struct EntryDetail {
 	int		pageWidth  = 0;		// mm
 	int		pageHeight = 0;
 	QString title;
-	QString author;
+	QString author;		// or artist
+	QString album;
+	int		bitRate = 0;	// kbit/s
+	QString info;			// year and genre, first lines of a text, content of an archive
+	DataBase::Id cover = 0;	// the file whose picture this one has as well, often itself
 	bool	damaged	   = false;		// the encrypted part cannot be opened
 
 	static const char *tableDefinition();
+	static QStringList additions();		// since the first version of the catalog
 
-	static bool save(DataBase *db, DataBase::Id entry, const MediaResult &result);
+	static bool save(DataBase *db, DataBase::Id entry, const MediaResult &result, DataBase::Id cover = 0);
 	bool		load(DataBase *db, DataBase::Id entry);
 };

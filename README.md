@@ -7,7 +7,9 @@ shows them even when the disk is not connected. Qt 6, for Windows, macOS
 
 > **Alpha version / Alpha-Version:** zum Ausprobieren, noch nicht für den Alltag.
 > Das Format der Kataloge kann sich bis 1.0 ohne Umwandlung ändern, dann müssen
-> die Medien neu eingelesen werden. Developed with the help of Claude (an AI
+> die Medien neu eingelesen werden. Bisherige Kataloge stellt diese Version beim
+> Öffnen selbst um, ältere Programmversionen können sie danach nicht mehr lesen.
+> Developed with the help of Claude (an AI
 > assistant by Anthropic). Use at your own risk.
 
 Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:

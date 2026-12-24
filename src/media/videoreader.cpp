@@ -6,6 +6,8 @@
 #include <QBuffer>
 #include <QColorSpace>
 #include <QCryptographicHash>
+#include <QFile>
+#include <QFileInfo>
 #include <QPainter>
 #include <QSet>
 #include <QCoreApplication>
@@ -129,7 +131,8 @@ class Film
 
 		// a photo file may hold several pictures, then the main one is wanted
 		bool open(bool photo);
-		bool openFormat(int bufferSize, qint64 probe = 0);		// only the container
+		// only the container; the name helps where the content is ambiguous
+		bool openFormat(int bufferSize, qint64 probe = 0, const QByteArray &name = QByteArray());
 
 		QString			 error() const { return mError; }
 		AVFormatContext *format() const { return mFormat; }
@@ -173,7 +176,7 @@ class Film
 		QImage toRgb(const AVFrame *frame, const QSize &size);
 };
 
-bool Film::openFormat(int bufferSize, qint64 probe)
+bool Film::openFormat(int bufferSize, qint64 probe, const QByteArray &name)
 {
 	uint8_t *buffer = static_cast<uint8_t *>(av_malloc(bufferSize));
 
@@ -194,7 +197,7 @@ bool Film::openFormat(int bufferSize, qint64 probe)
 		mFormat->max_analyze_duration = AV_TIME_BASE;
 	}
 
-	int res = avformat_open_input(&mFormat, nullptr, nullptr, nullptr);
+	int res = avformat_open_input(&mFormat, name.isEmpty() ? nullptr : name.constData(), nullptr, nullptr);
 	if(res < 0) return fail(errorText(res));
 
 	res = avformat_find_stream_info(mFormat, nullptr);
@@ -605,21 +608,53 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 	result.ok = true;
 }
 
-void VideoReader::readAudio(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
+// Without a header with the length FFmpeg concludes it from the first frames. With
+// a variable bit rate that may be off by a factor of ten. Returns bytes per second.
+static double measuredRate(AVFormatContext *format, int index, qint64 size, double assumed)
+{
+	const AVRational base	= format->streams[index]->time_base;
+	AVPacket		*packet = av_packet_alloc();
+	double			 bytes = 0.0, seconds = 0.0;
+
+	for(const double place : {0.5, 0.25, 0.75}) {
+		if((packet == nullptr) || (av_seek_frame(format, -1, static_cast<int64_t>(size * place), AVSEEK_FLAG_BYTE) < 0)) break;
+		double part	  = 0.0;
+		bool   first = true;		// may begin in the middle of a frame
+		while((part < 48 * 1024) && (av_read_frame(format, packet) >= 0)) {
+			if((packet->stream_index == index) && (packet->duration > 0)) {
+				if(!first) {
+					part	+= packet->size;
+					seconds += packet->duration * av_q2d(base);
+				}
+				first = false;
+			}
+			av_packet_unref(packet);
+		}
+		bytes += part;
+		// constant, as in most of these files: one look is enough
+		if((seconds > 0.0) && (std::abs(bytes / seconds - assumed) < assumed * 0.03)) break;
+	}
+	av_packet_free(&packet);
+
+	return (seconds > 0.0) ? bytes / seconds : assumed;
+}
+
+QByteArray VideoReader::readAudio(QIODevice *device, MediaResult &result, const StopFunction &stop, const ReadOptions &options)
 {
 	av_log_set_level(AV_LOG_QUIET);
 
 	Film film(device, stop);
-	if(!film.openFormat(64 * 1024, 256 * 1024)) {
+	const QFile *file = qobject_cast<QFile *>(device);
+	if(!film.openFormat(64 * 1024, 256 * 1024, (file == nullptr) ? QByteArray() : "x." + QFileInfo(*file).suffix().toLatin1())) {
 		result.error = film.error();
-		return;
+		return QByteArray();
 	}
 
 	const AVFormatContext *format = film.format();
 	const int			   index  = av_find_best_stream(film.format(), AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
 	if(index < 0) {
 		result.error = QCoreApplication::translate("MediaReader", "No sound in this file");
-		return;
+		return QByteArray();
 	}
 	const AVStream			*stream = format->streams[index];
 	const AVCodecParameters *par	= stream->codecpar;
@@ -630,6 +665,12 @@ void VideoReader::readAudio(QIODevice *device, MediaResult &result, const MediaS
 	else if(stream->duration > 0) result.durationMs = av_rescale_q(stream->duration, stream->time_base, AVRational{1, 1000});
 	const int64_t rate = (par->bit_rate > 0) ? par->bit_rate : format->bit_rate;
 	result.bitRate = static_cast<int>(qBound(int64_t(0), rate / 1000, int64_t(1000000)));
+
+	if((format->duration_estimation_method == AVFMT_DURATION_FROM_BITRATE) && (format->bit_rate > 0) && (device->size() > 512 * 1024) && !stop()) {
+		const double measured = measuredRate(film.format(), index, device->size(), format->bit_rate / 8.0);
+		result.durationMs	  = qRound64(device->size() / measured * 1000.0);
+		result.bitRate		  = qRound(measured * 8.0 / 1000.0);
+	}
 
 	char layout[64] = "";
 	av_channel_layout_describe(&par->ch_layout, layout, sizeof(layout));
@@ -652,7 +693,8 @@ void VideoReader::readAudio(QIODevice *device, MediaResult &result, const MediaS
 	result.author = tag("artist");
 	if(result.author.isEmpty()) result.author = tag("album_artist");
 	result.album = tag("album");
-	QStringList info = {tag("date").left(4), tag("genre")};
+	const QString year = tag("date").isEmpty() ? tag("WM/Year") : tag("date");
+	QStringList	  info = {year.left(4), tag("genre")};
 	if(!tag("track").isEmpty()) info << QCoreApplication::translate("MediaReader", "Track %1").arg(tag("track"));
 	info.removeAll(QString());
 	result.info = info.join(", ");
@@ -662,19 +704,13 @@ void VideoReader::readAudio(QIODevice *device, MediaResult &result, const MediaS
 		const AVStream *picture = format->streams[i];
 		if(!(picture->disposition & AV_DISPOSITION_ATTACHED_PIC) || (picture->attached_pic.size <= 0)) continue;
 
-		const QByteArray data = QByteArray::fromRawData(reinterpret_cast<const char *>(picture->attached_pic.data), picture->attached_pic.size);
-		result.coverKey = QCryptographicHash::hash(data, QCryptographicHash::Sha1);
+		const QByteArray cover(reinterpret_cast<const char *>(picture->attached_pic.data), picture->attached_pic.size);
+		result.coverKey = QCryptographicHash::hash(cover, QCryptographicHash::Sha1);
 		if(options.wantCover && !options.wantCover(result.coverKey)) break;
-
-		// a damaged picture does not make the music unreadable
-		MediaResult cover;
-		QBuffer		buffer;
-		buffer.setData(data);
-		buffer.open(QIODevice::ReadOnly);
-		MediaReader::readImage(&buffer, cover, settings, stop);
-		if(cover.ok) result.previews = cover.previews;
-		break;
+		return cover;
 	}
+
+	return QByteArray();
 }
 
 QImage VideoReader::readImage(QIODevice *device, QString &codec, const StopFunction &stop)

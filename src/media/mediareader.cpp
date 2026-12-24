@@ -18,8 +18,10 @@
 #include <QImageReader>
 #include <QPainter>
 #include <QTransform>
+#include <QtEndian>
 
 static const qint64 MaxPhotoInMemory = 1024LL * 1024 * 1024;
+static const qint64 MaxCoverPixels	 = 50000000;
 
 namespace {
 
@@ -172,6 +174,24 @@ void MediaReader::readImage(QIODevice *device, MediaResult &result, const MediaS
 	addPreviews(image, result, settings, settings.previewSize);
 }
 
+// A damaged picture does not make the music unreadable
+static void readCover(QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+{
+	MediaResult cover;
+	QBuffer		buffer(&data);
+	buffer.open(QIODevice::ReadOnly);
+
+	// many threads do this at the same time, and a small file may claim a huge picture
+	QImageReader reader(&buffer);
+	reader.setDecideFormatFromContent(true);
+	const QSize size = reader.size();
+	if(!size.isValid() || (static_cast<qint64>(size.width()) * size.height() > MaxCoverPixels)) return;
+
+	buffer.seek(0);
+	MediaReader::readImage(&buffer, cover, settings, stop);
+	if(cover.ok) result.previews = cover.previews;
+}
+
 // The small picture in the first part of the file. Not every camera or program
 // stores one, and some only a tiny one.
 static bool readSmall(const QByteArray &start, MediaResult &result, const MediaSettings &settings)
@@ -244,7 +264,7 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	const QString ending = QFileInfo(fileName).suffix().toLower();
 	if(options.quick && (type == FileType::GT_IMAGE)) {
 		const QByteArray head = file.read(256 * 1024);
-		if((file.size() > 512 * 1024) && readSmall(head, result, settings)) {
+		if((file.size() > 512 * 1024) && (head.size() == 256 * 1024) && readSmall(head, result, settings)) {
 			result.fingerprint = QCryptographicHash::hash(QByteArray::number(file.size()) + head.left(64 * 1024), QCryptographicHash::Sha1);
 			return result;
 		}
@@ -254,16 +274,15 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	if(type == FileType::GT_RAWIMAGE) {
 		// nearly all have a good picture inside, a small part of the file
 		const QImage image = RawReader::readEmbedded(fileName, result, settings, stop);
-		if(!image.isNull()) {
-			const QString	 camera = result.camera;
-			const QByteArray head	= file.read(1024 * 1024);
+		const QByteArray head = image.isNull() ? QByteArray() : file.read(1024 * 1024);
+		if(!head.isEmpty() && (head.size() == qMin<qint64>(file.size(), 1024 * 1024))) {
 			turn.release();
-			PhotoMetadata::read(head, result);
-			if(result.camera.isEmpty()) result.camera = camera;
+			PhotoMetadata::read(head, result);		// replaces what LibRaw found
+			// Fujifilm has it in the picture, whose end is missing here
+			if(head.startsWith("FUJIFILMCCD-RAW") && (head.size() > 88)) PhotoMetadata::read(head.mid(qFromBigEndian<quint32>(head.constData() + 84)), result);
 			result.fingerprint = QCryptographicHash::hash(QByteArray::number(file.size()) + head.left(64 * 1024), QCryptographicHash::Sha1);
 			addPreviews(image, result, settings, settings.previewSize);
-			// the date further back in the file: then all of it is needed
-			if(result.ok && (!result.taken.isEmpty() || (file.size() <= head.size()))) return result;
+			return result;
 		}
 		result = MediaResult();
 		file.seek(0);
@@ -316,7 +335,9 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 			else			   addPreviews(DocumentReader::read(data, result, settings, stop), result, settings, settings.documentSize);
 			break;
 		case FileType::GT_AUDIO:
-			VideoReader::readAudio(device, result, settings, stop, options);
+			data = VideoReader::readAudio(device, result, stop, options);
+			turn.release();
+			if(!data.isEmpty()) readCover(data, result, settings, stop);
 			break;
 		case FileType::GT_TEXT:
 			OfficeReader::readText(device, ending, result);

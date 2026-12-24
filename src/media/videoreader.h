@@ -14,7 +14,8 @@ namespace VideoReader
 	void read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);
 
 	// Music: length, tags and the picture inside
-	void readAudio(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options);
+	// returns the cover, if there is one and it is wanted
+	QByteArray readAudio(QIODevice *device, MediaResult &result, const StopFunction &stop, const ReadOptions &options);
 
 	// decodes the first picture, for image formats Qt does not know
 	QImage readImage(QIODevice *device, QString &codec, const StopFunction &stop);

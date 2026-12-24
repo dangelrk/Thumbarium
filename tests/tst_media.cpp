@@ -13,6 +13,7 @@ class TestMedia : public QObject
 	Q_OBJECT
 
 	private slots:
+		void unusual();
 		void fileTypes();
 		void photo();
 		void smallPhotoIsNotEnlarged();
@@ -471,6 +472,43 @@ void TestMedia::stopped()
 	QVERIFY(!MediaReader::read(path, FileType::GT_IMAGE, mSettings, [&asked] { asked++; return true; }).ok);
 	QVERIFY(asked > 0);
 	QVERIFY(asked < 10);
+}
+
+// Exiv2 reads only the start of a RAW file, LibRaw knows the rest; and what is
+// strange about archives and music
+void TestMedia::unusual()
+{
+	const auto read = [this](const QString &name, const QByteArray &data, FileType::Generic type) {
+		const QString file = mDir.filePath(name);
+		TestFiles::write(file, data);
+		return MediaReader::read(file, type, MediaSettings(), [] { return false; });
+	};
+	const auto header = [](const QByteArray &name, const QByteArray &size, char type) {
+		QByteArray block = name.leftJustified(124, '\0') + size.leftJustified(32, '\0') + type;
+		return block.leftJustified(257, '\0') + QByteArray("ustar\00000", 8).leftJustified(255, '\0');
+	};
+	const QByteArray longName = QByteArray(150, 'n') + ".txt";
+	const QByteArray large	  = QByteArray("\x80\0\0\0\0\0\0\0\0\0\2\0", 12);		// 512
+	const QByteArray tar = header("a.bin", large, '0') + QByteArray(512, 'x') + header("././@LongLink", "233", 'L') + longName.leftJustified(512, '\0') + header("cut", "0", '0') + header("c.txt", "0", '0') + QByteArray(1024, '\0');
+	MediaResult result = read("special.tar", tar, FileType::GT_ARCHIVE);
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.info.section('\n', 1), "a.bin\n" + QString::fromLatin1(longName) + "\nc.txt");
+
+	QCOMPARE(read("dos.nfo", "Gr\x81\xe1" "e \xb0\xb1\xb2\xdb", FileType::GT_TEXT).info, QString::fromUtf8("Grüße ░▒▓█"));
+	QCOMPARE(read("win.txt", "\x84Gr\xf6\xdf" "e\x93 5 \x80", FileType::GT_TEXT).info, QString::fromUtf8("„Größe“ 5 €"));
+	QCOMPARE(read("emoji.txt", "Hallo \xf0\x9f\x98\x80", FileType::GT_TEXT).info, QString::fromUtf8("Hallo 😀"));
+
+	// something in front of the archive
+	const QByteArray zip = TestFiles::zip({{QByteArray("a.txt"), QByteArray("x")}});
+	QVERIFY(read("prefixed.zip", QByteArray(5000, 'M') + zip, FileType::GT_ARCHIVE).info.endsWith("a.txt"));
+
+	// a picture that would need more than a gigabyte
+	QImage huge(9000, 9000, QImage::Format_Mono);
+	huge.fill(0);
+	result = read("huge.flac", TestFiles::flac({"TITLE=x"}, TestFiles::encoded(huge, "PNG")), FileType::GT_AUDIO);
+	QVERIFY(result.ok);
+	QCOMPARE(result.title, "x");
+	QVERIFY(result.previews.isEmpty());
 }
 
 THUMBARIUM_TEST_MAIN(TestMedia)

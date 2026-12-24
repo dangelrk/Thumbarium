@@ -5,12 +5,15 @@
 
 #include <libraw/libraw.h>
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QTransform>
 
 #include <chrono>
+#include <cmath>
+#include <ctime>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -113,6 +116,14 @@ static std::unique_ptr<LibRaw> newRaw(const StopFunction &stop)
 	return raw;
 }
 
+static std::optional<double> coordinate(const float (&parts)[3], bool negative, double limit)
+{
+	const double value = parts[0] + parts[1] / 60.0 + parts[2] / 3600.0;
+	if(!std::isfinite(value) || (value < 0.0) || (value > limit)) return std::nullopt;
+
+	return negative ? -value : value;
+}
+
 static void describe(const LibRaw &raw, MediaResult &result)
 {
 	const libraw_image_sizes_t &sizes = raw.imgdata.sizes;
@@ -123,6 +134,22 @@ static void describe(const LibRaw &raw, MediaResult &result)
 	result.codec = "RAW";
 	// LibRaw knows some cameras whose file format hides the name from Exiv2
 	result.camera = QString("%1 %2").arg(QString::fromLatin1(raw.imgdata.idata.make), QString::fromLatin1(raw.imgdata.idata.model)).simplified();
+
+	// Usually PhotoMetadata replaces these, but it does not find them everywhere.
+	// LibRaw turned the time of the camera into UTC as if it were local.
+	const std::time_t time	= raw.imgdata.other.timestamp;
+	const std::tm	 *local = (time > 0) ? std::localtime(&time) : nullptr;
+	if(local != nullptr) result.taken = QString::asprintf("%04d-%02d-%02dT%02d:%02d:%02d", local->tm_year + 1900, local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min, local->tm_sec);
+
+	const libraw_gps_info_t &gps = raw.imgdata.other.parsed_gps;
+	if(gps.gpsparsed) {
+		const auto latitude	 = coordinate(gps.latitude, gps.latref == 'S', 90.0);
+		const auto longitude = coordinate(gps.longitude, gps.longref == 'W', 180.0);
+		if(latitude && longitude && ((*latitude != 0.0) || (*longitude != 0.0))) {
+			result.latitude	 = latitude;
+			result.longitude = longitude;
+		}
+	}
 }
 
 QImage RawReader::readEmbedded(const QString &fileName, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)

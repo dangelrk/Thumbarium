@@ -43,7 +43,11 @@ void PhotoMetadata::read(const QByteArray &data, MediaResult &result, QByteArray
 
 	try {
 		const auto image = Exiv2::ImageFactory::open(reinterpret_cast<const Exiv2::byte *>(data.constData()), static_cast<size_t>(data.size()));
-		image->readMetadata();
+		try {
+			image->readMetadata();
+		} catch(const std::exception &) {
+			// what came before the damage, or before the end of the part that was read
+		}
 		const Exiv2::ExifData &exif = image->exifData();
 		if(exif.empty()) return;
 

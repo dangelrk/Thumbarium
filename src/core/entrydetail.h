@@ -30,6 +30,9 @@ struct EntryDetail {
 	DataBase::Id cover = 0;	// the file whose picture this one has as well, often itself
 	bool	damaged	   = false;		// the encrypted part cannot be opened
 
+	// title, author and album out of the encrypted part
+	static QStringList names(const DataBase *db, DataBase::Id entry, const QByteArray &sealed);
+
 	static const char *tableDefinition();
 	static QStringList additions();		// since the first version of the catalog
 

@@ -71,7 +71,7 @@ QSize EntryDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIn
 {
 	const QFontMetrics tags(tagFont(option.font));
 
-	return QSize(mSize + 2 * Margin, mSize + 3 * Margin + 2 * option.fontMetrics.height() + tagLines(tags) * (tags.height() + 2));
+	return QSize(mSize + 2 * Margin, mSize + 3 * Margin + 2 * option.fontMetrics.height() + tagLines(tags) * (tags.height() + 2) + (mShowPath ? tags.height() : 0));
 }
 
 void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -105,7 +105,7 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 	} else {
 		QColor		faded = text;
 		const int	size  = qMin(mSize / 2, 64);
-		const QString name = (item.status == EntryRecord::ES_FAILED) ? QString("triangle-alert") : Icons::forFile(item.type);
+		const QString name = item.isFolder ? Icons::forFolder(item.folderType) : (item.status == EntryRecord::ES_FAILED) ? QString("triangle-alert") : Icons::forFile(item.type);
 		const qreal	ratio = painter->device()->devicePixelRatioF();
 		const QString key  = QString("entry-%1-%2-%3-%4").arg(name).arg(size).arg(faded.name()).arg(ratio);
 		QPixmap		symbol;
@@ -113,7 +113,7 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 			symbol = Icons::pixmap(name, size, faded, ratio);
 			QPixmapCache::insert(key, symbol);
 		}
-		painter->setOpacity(0.5);
+		painter->setOpacity(item.isFolder ? 0.8 : 0.5);
 		painter->drawPixmap(box.center() - QPoint(size / 2, size / 2), symbol);
 		painter->setOpacity(1.0);
 	}
@@ -151,6 +151,15 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 	QString name = item.name;
 	if(option.fontMetrics.horizontalAdvance(name) > 2 * mSize - 20) name = option.fontMetrics.elidedText(name, Qt::ElideMiddle, 2 * mSize - 20);
 	painter->drawText(label, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWrapAnywhere, name);
+
+	if(mShowPath) {
+		// the end tells more than the medium
+		const QFontMetrics metrics(small);
+		const QRect		   line(box.x(), label.bottom() + 1, mSize, metrics.height());
+		painter->setFont(small);
+		painter->setOpacity(0.65);
+		painter->drawText(line, Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine, metrics.elidedText(index.data(EntryModel::PathRole).toString(), Qt::ElideLeft, mSize));
+	}
 
 	painter->restore();
 }

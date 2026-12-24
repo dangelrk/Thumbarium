@@ -65,7 +65,10 @@ QString Icons::forFile(FileType::Generic type)
 		case FileType::GT_RAWIMAGE: return "image";
 		case FileType::GT_VIDEO:	return "film";
 		case FileType::GT_AUDIO:	return "music";
-		case FileType::GT_DOCUMENT:	return "file-text";
+		case FileType::GT_DOCUMENT:
+		case FileType::GT_TEXT:
+		case FileType::GT_OFFICE:	return "file-text";
+		case FileType::GT_ARCHIVE:	return "package";
 		default:					return "file";
 	}
 }

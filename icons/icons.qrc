@@ -16,7 +16,7 @@
         <file alias="file.svg">lucide/file.svg</file>
         <file alias="film.svg">lucide/film.svg</file>
         <file alias="folder-open.svg">lucide/folder-open.svg</file>
-        <file alias="folder-tree.svg">lucide/folder-tree.svg</file>
+        <file alias="folder-up.svg">lucide/folder-up.svg</file>
         <file alias="folder.svg">lucide/folder.svg</file>
         <file alias="gallery-thumbnails.svg">lucide/gallery-thumbnails.svg</file>
         <file alias="hard-drive.svg">lucide/hard-drive.svg</file>

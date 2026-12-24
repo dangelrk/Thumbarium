@@ -7,6 +7,7 @@
 
 #include "database.h"
 #include "folderrecord.h"
+#include "scanjob.h"
 
 class QComboBox;
 class QLineEdit;
@@ -23,6 +24,7 @@ class ScanWin : public QDialog
 		QString			   path() const;
 		QString			   name() const;
 		FolderRecord::Type type() const;
+		ScanJob::Photos	   photos() const;
 
 		void accept() override;
 
@@ -37,6 +39,7 @@ class ScanWin : public QDialog
 		QLineEdit	*mPath;
 		QLineEdit	*mName;
 		QComboBox	*mType;
+		QComboBox	*mPhotos;
 		QPushButton *mStart;
 		QString		 mProposedName;
 };

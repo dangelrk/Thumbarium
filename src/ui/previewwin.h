@@ -9,22 +9,27 @@
 #include "previewview.h"
 
 // The stored preview in its own window, arrow keys go through the list
+class QTimer;
+
 class PreviewWin : public QDialog
 {
 	Q_OBJECT
 
 	public:
-		PreviewWin(DataBase *db, const EntryModel *model, int row, const PreviewView::ChooseFunction &choose = nullptr, QWidget *parent = nullptr);
+		PreviewWin(CatalogReader *reader, const EntryModel *model, int row, const PreviewView::ChooseFunction &choose = nullptr, QWidget *parent = nullptr);
 
 		DataBase::Id entry() const { return mEntry; }		// 0 if it was removed
 
 	private:
-		DataBase		 *mDB;
+		CatalogReader	 *mReader;
 		const EntryModel *mModel;
 		PreviewView		 *mView;
 		int				  mRow;
 		DataBase::Id	  mEntry = 0;
 
+		QTimer			 *mClear;		// the picture before stays for a moment
+
 		void go(int row);
+		void step(int step);
 		void modelChanged();
 };

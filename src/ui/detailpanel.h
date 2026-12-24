@@ -5,11 +5,13 @@
 
 #include <QWidget>
 
+#include "entrydetail.h"
 #include "entrymodel.h"
 #include "previewview.h"
 
 class QLabel;
 class QPushButton;
+class QTimer;
 
 // Preview and data of the selected file
 class DetailPanel : public QWidget
@@ -19,7 +21,9 @@ class DetailPanel : public QWidget
 	public:
 		explicit DetailPanel(QWidget *parent = nullptr);
 
-		void showEntry(DataBase *db, const EntryModel::Item &item);
+		// The name at once, the rest as soon as it is read. "tree" tells the place.
+		void showEntry(CatalogReader *reader, const EntryModel::Item &item, const FolderTree &tree);
+		DataBase::Id entry() const { return mEntry; }		// 0: none, or a folder
 		void clear();
 
 		PreviewView *preview() const { return mView; }
@@ -29,11 +33,23 @@ class DetailPanel : public QWidget
 		void openRequested();
 
 	private:
+		struct Data {
+			bool				  known = false;
+			EntryDetail			  detail;
+			PreviewView::Pictures pictures;
+			qint64				  modified = 0;
+			QString				  error;
+		};
+
 		PreviewView *mView;
 		QLabel		*mName;
 		QLabel		*mData;
 		QString		 mRows;
+		QString		 mPlace;		// the first ones
 		QPushButton *mOpen;
+		QTimer		*mClear;		// what was there before stays for a moment
+		DataBase::Id mEntry = 0;
 
+		void showData(const EntryModel::Item &item, const Data &data);
 		void addRow(const QString &label, const QString &text);
 };

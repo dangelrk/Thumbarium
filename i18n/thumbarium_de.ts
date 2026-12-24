@@ -58,6 +58,10 @@
             <translation>Der Katalog stammt von einer neueren Thumbarium-Version.</translation>
         </message>
         <message>
+            <source>The catalog was made by an older version of Thumbarium and cannot be converted: %1</source>
+            <translation>Der Katalog stammt von einer älteren Version von Thumbarium und lässt sich nicht umstellen: %1</translation>
+        </message>
+        <message>
             <source>The catalog is protected with a password.</source>
             <translation>Der Katalog ist mit einem Passwort geschützt.</translation>
         </message>
@@ -121,6 +125,14 @@
             <translation>%1, %2 Bilder/s</translation>
         </message>
         <message>
+            <source>Bit rate:</source>
+            <translation>Bitrate:</translation>
+        </message>
+        <message>
+            <source>%1 kbit/s</source>
+            <translation>%1 kbit/s</translation>
+        </message>
+        <message>
             <source>Pages:</source>
             <translation>Seiten:</translation>
         </message>
@@ -135,6 +147,14 @@
         <message>
             <source>Author:</source>
             <translation>Autor:</translation>
+        </message>
+        <message>
+            <source>Artist:</source>
+            <translation>Interpret:</translation>
+        </message>
+        <message>
+            <source>Album:</source>
+            <translation>Album:</translation>
         </message>
         <message>
             <source>Audio:</source>
@@ -165,6 +185,14 @@
             <translation>Position:</translation>
         </message>
         <message>
+            <source>More:</source>
+            <translation>Weiteres:</translation>
+        </message>
+        <message>
+            <source>Content:</source>
+            <translation>Inhalt:</translation>
+        </message>
+        <message>
             <source>Changed:</source>
             <translation>Geändert:</translation>
         </message>
@@ -177,8 +205,79 @@
             <translation>Vorschau:</translation>
         </message>
         <message>
-            <source>not read yet, use "Refresh"</source>
-            <translation>noch nicht gelesen, bitte „Auffrischen“</translation>
+            <source>small so far, the large one comes later</source>
+            <translation>bisher nur klein, die große folgt später</translation>
+        </message>
+        <message>
+            <source>not read yet</source>
+            <translation>noch nicht gelesen</translation>
+        </message>
+    </context>
+    <context>
+        <name>FolderModel</name>
+        <message>
+            <source>All media</source>
+            <translation>Alle Medien</translation>
+        </message>
+    </context>
+    <context>
+        <name>JobBar</name>
+        <message>
+            <source>Pause</source>
+            <translation>Pause</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Abbrechen</translation>
+        </message>
+        <message>
+            <source>What has been read is kept</source>
+            <translation>Was gelesen ist, bleibt erhalten</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Fortsetzen</translation>
+        </message>
+        <message>
+            <source>Stopping, waiting for the drive ...</source>
+            <translation>Hält an, wartet auf das Laufwerk ...</translation>
+        </message>
+        <message>
+            <source>less than a minute</source>
+            <translation>weniger als eine Minute</translation>
+        </message>
+        <message numerus="yes">
+            <source>about %n minute(s)</source>
+            <translation>
+                <numerusform>etwa %n Minute</numerusform>
+                <numerusform>etwa %n Minuten</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>about %n day(s)</source>
+            <translation>
+                <numerusform>etwa %n Tag</numerusform>
+                <numerusform>etwa %n Tage</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>about %1 h %2 min</source>
+            <translation>etwa %1 h %2 min</translation>
+        </message>
+        <message>
+            <source>%1 of %2</source>
+            <translation>%1 von %2</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n unreadable</source>
+            <translation>
+                <numerusform>%n nicht lesbar</numerusform>
+                <numerusform>%n nicht lesbar</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>%1 left</source>
+            <translation>noch %1</translation>
         </message>
     </context>
     <context>
@@ -256,10 +355,6 @@
             <translation>Or&amp;dner öffnen</translation>
         </message>
         <message>
-            <source>Include &amp;subfolders</source>
-            <translation>Mit &amp;Unterordnern</translation>
-        </message>
-        <message>
             <source>&amp;Descending</source>
             <translation>&amp;Absteigend</translation>
         </message>
@@ -300,10 +395,6 @@
             <translation>Werkzeugleiste</translation>
         </message>
         <message>
-            <source>Search in file names</source>
-            <translation>In Dateinamen suchen</translation>
-        </message>
-        <message>
             <source>Search with a regular expression, e.g. ^IMG_\d+\.jpg$</source>
             <translation>Mit regulärem Ausdruck suchen, z. B. ^IMG_\d+\.jpg$</translation>
         </message>
@@ -334,6 +425,10 @@
         <message>
             <source>Documents</source>
             <translation>Dokumente</translation>
+        </message>
+        <message>
+            <source>Archives</source>
+            <translation>Archive</translation>
         </message>
         <message>
             <source>Date:</source>
@@ -376,7 +471,7 @@
             <translation>Aufsteigend</translation>
         </message>
         <message>
-            <source>Password for "%1":</source>
+            <source>Password for &quot;%1&quot;:</source>
             <translation>Passwort für „%1“:</translation>
         </message>
         <message>
@@ -403,14 +498,6 @@
             <source>Thumbarium catalog (*.thumbarium)</source>
             <translation>Thumbarium-Katalog (*.thumbarium)</translation>
         </message>
-        <message>
-            <source>All media</source>
-            <translation>Alle Medien</translation>
-        </message>
-        <message>
-            <source>The catalog cannot be read.</source>
-            <translation>Der Katalog kann nicht gelesen werden.</translation>
-        </message>
         <message numerus="yes">
             <source>%n file(s)</source>
             <translation>
@@ -419,15 +506,11 @@
             </translation>
         </message>
         <message>
-            <source>%1 of %2 files</source>
-            <translation>%1 von %2 Dateien</translation>
-        </message>
-        <message>
             <source>Create a new catalog or open an existing one.</source>
             <translation>Lege einen neuen Katalog an oder öffne einen vorhandenen.</translation>
         </message>
         <message>
-            <source>The catalog is still empty. "Add medium" reads a CD, a disk or a folder.</source>
+            <source>The catalog is still empty. &quot;Add medium&quot; reads a CD, a disk or a folder.</source>
             <translation>Der Katalog ist noch leer. „Medium hinzufügen“ liest eine CD, eine Festplatte oder einen Ordner ein.</translation>
         </message>
         <message>
@@ -439,10 +522,6 @@
             <translation>Nichts gefunden.</translation>
         </message>
         <message>
-            <source>There are only subfolders here. "Include subfolders" shows their files as well.</source>
-            <translation>Hier gibt es nur Unterordner. „Mit Unterordnern“ zeigt auch deren Dateien.</translation>
-        </message>
-        <message>
             <source>There are no files here.</source>
             <translation>Hier sind keine Dateien.</translation>
         </message>
@@ -451,19 +530,15 @@
             <translation>Als Vorschaubild festlegen</translation>
         </message>
         <message>
-            <source>Please wait until "%1" is finished.</source>
-            <translation>Bitte warte, bis „%1“ fertig ist.</translation>
-        </message>
-        <message>
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
         <message>
-            <source>The catalog does not know yet where "%1" is. Please use "Refresh medium" once and choose its folder.</source>
+            <source>The catalog does not know yet where &quot;%1&quot; is. Please use &quot;Refresh medium&quot; once and choose its folder.</source>
             <translation>Der Katalog weiß noch nicht, wo „%1“ liegt. Bitte einmal „Medium auffrischen“ wählen und den Ordner angeben.</translation>
         </message>
         <message>
-            <source>Please connect the medium "%1".</source>
+            <source>Please connect the medium &quot;%1&quot;.</source>
             <translation>Bitte schließe das Medium „%1“ an.</translation>
         </message>
         <message>
@@ -471,11 +546,11 @@
             <translation>Name des Datenträgers: %1</translation>
         </message>
         <message>
-            <source>It is not certain that %1 belongs to the medium "%2". "Refresh medium" checks it.</source>
+            <source>It is not certain that %1 belongs to the medium &quot;%2&quot;. &quot;Refresh medium&quot; checks it.</source>
             <translation>Es ist nicht sicher, dass %1 zum Medium „%2“ gehört. „Medium auffrischen“ prüft das.</translation>
         </message>
         <message>
-            <source>This is probably not the medium "%1".</source>
+            <source>This is probably not the medium &quot;%1&quot;.</source>
             <translation>Das ist wahrscheinlich nicht das Medium „%1“.</translation>
         </message>
         <message>
@@ -483,7 +558,7 @@
             <translation>Trotzdem auffrischen</translation>
         </message>
         <message>
-            <source>Several connected drives could be the medium "%1".</source>
+            <source>Several connected drives could be the medium &quot;%1&quot;.</source>
             <translation>Mehrere angeschlossene Laufwerke könnten das Medium „%1“ sein.</translation>
         </message>
         <message>
@@ -507,7 +582,7 @@
             <translation>Original öffnen</translation>
         </message>
         <message>
-            <source>%1 no longer exists. "Refresh medium" brings the catalog up to date.</source>
+            <source>%1 no longer exists. &quot;Refresh medium&quot; brings the catalog up to date.</source>
             <translation>%1 gibt es nicht mehr. „Medium auffrischen“ bringt den Katalog auf den neuesten Stand.</translation>
         </message>
         <message>
@@ -519,15 +594,11 @@
             <translation>Der Vorgang läuft noch. Abbrechen und beenden?</translation>
         </message>
         <message>
-            <source>Cancelled. "Refresh medium" continues where it stopped.</source>
-            <translation>Abgebrochen. „Medium auffrischen“ macht an dieser Stelle weiter.</translation>
-        </message>
-        <message>
             <source>The medium has been read.</source>
             <translation>Das Medium wurde eingelesen.</translation>
         </message>
         <message numerus="yes">
-            <source>%n file(s) could not be read. The filter "Unreadable files" shows them.</source>
+            <source>%n file(s) could not be read. The filter &quot;Unreadable files&quot; shows them.</source>
             <translation>
                 <numerusform>%n Datei konnte nicht gelesen werden. Der Filter „Nicht lesbare Dateien“ zeigt sie.</numerusform>
                 <numerusform>%n Dateien konnten nicht gelesen werden. Der Filter „Nicht lesbare Dateien“ zeigt sie.</numerusform>
@@ -578,7 +649,7 @@
             <translation>Weiter</translation>
         </message>
         <message>
-            <source>The medium "%1" is not connected.</source>
+            <source>The medium &quot;%1&quot; is not connected.</source>
             <translation>Das Medium „%1“ ist nicht angeschlossen.</translation>
         </message>
         <message>
@@ -590,7 +661,66 @@
             <translation>Ordner wählen ...</translation>
         </message>
         <message>
-            <source>Is this really the medium "%1"?</source>
+            <source>One folder &amp;up</source>
+            <translation>Ordner nach &amp;oben</translation>
+        </message>
+        <message>
+            <source>Search in names, titles, artists and albums</source>
+            <translation>Suche in Namen, Titeln, Interpreten und Alben</translation>
+        </message>
+        <message>
+            <source>%1: not all names are known yet</source>
+            <translation>%1: noch nicht alle Namen bekannt</translation>
+        </message>
+        <message>
+            <source>%1: %2 files</source>
+            <translation>%1: %2 Dateien</translation>
+        </message>
+        <message>
+            <source>%1 files not read yet</source>
+            <translation>%1 Dateien noch nicht gelesen</translation>
+        </message>
+        <message>
+            <source>A medium is not read to the end</source>
+            <translation>Ein Medium ist nicht zu Ende gelesen</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be reached. Is its drive connected?</source>
+            <translation>Der Katalog ist nicht erreichbar. Ist sein Laufwerk verbunden?</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n folder(s)</source>
+            <translation>
+                <numerusform>%n Ordner</numerusform>
+                <numerusform>%n Ordner</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>The catalog cannot be reached, trying again ...</source>
+            <translation>Der Katalog ist nicht erreichbar, neuer Versuch läuft ...</translation>
+        </message>
+        <message>
+            <source>Searching, %1 % done ...</source>
+            <translation>Suche läuft, %1 % geschafft ...</translation>
+        </message>
+        <message>
+            <source>Only %1 files are shown.</source>
+            <translation>Nur %1 Dateien werden angezeigt.</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>Weitere anzeigen</translation>
+        </message>
+        <message>
+            <source>Not sorted yet, so that nothing moves.</source>
+            <translation>Noch nicht sortiert, damit nichts verrutscht.</translation>
+        </message>
+        <message>
+            <source>Sort now</source>
+            <translation>Jetzt sortieren</translation>
+        </message>
+        <message>
+            <source>Is this really the medium &quot;%1&quot;?</source>
             <translation>Ist das wirklich das Medium „%1“?</translation>
         </message>
         <message>
@@ -598,7 +728,7 @@
             <translation>Von seinen %1 Dateien im Katalog sind hier %2 unverändert vorhanden. %3 sind anders, %4 fehlen, %5 sind neu. Es wurde noch nichts geändert.</translation>
         </message>
         <message>
-            <source>New place of "%1"</source>
+            <source>New place of &quot;%1&quot;</source>
             <translation>Neuer Ort von „%1“</translation>
         </message>
         <message>
@@ -610,7 +740,7 @@
             <translation>Medium entfernen</translation>
         </message>
         <message>
-            <source>Remove "%1" and all its previews from the catalog?</source>
+            <source>Remove &quot;%1&quot; and all its previews from the catalog?</source>
             <translation>„%1“ mit allen Vorschauen aus dem Katalog entfernen?</translation>
         </message>
         <message>
@@ -673,6 +803,14 @@
             <translation>Es konnte kein Bild gelesen werden</translation>
         </message>
         <message>
+            <source>No sound in this file</source>
+            <translation>Kein Ton in dieser Datei</translation>
+        </message>
+        <message>
+            <source>Track %1</source>
+            <translation>Titel %1</translation>
+        </message>
+        <message>
             <source>The PDF is damaged or too complex</source>
             <translation>Die PDF-Datei ist beschädigt oder zu aufwendig</translation>
         </message>
@@ -702,6 +840,34 @@
         <message>
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+    </context>
+    <context>
+        <name>OfficeReader</name>
+        <message numerus="yes">
+            <source>%n entry(s)</source>
+            <translation>
+                <numerusform>%n Eintrag</numerusform>
+                <numerusform>%n Einträge</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>The file is damaged</source>
+            <translation>Die Datei ist beschädigt</translation>
+        </message>
+        <message numerus="yes">
+            <source>more than %n file(s)</source>
+            <translation>
+                <numerusform>mehr als %n Datei</numerusform>
+                <numerusform>mehr als %n Dateien</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s)</source>
+            <translation>
+                <numerusform>%n Datei</numerusform>
+                <numerusform>%n Dateien</numerusform>
+            </translation>
         </message>
     </context>
     <context>
@@ -806,51 +972,6 @@
         </message>
     </context>
     <context>
-        <name>ProgressWin</name>
-        <message>
-            <source>Starting</source>
-            <translation>Start</translation>
-        </message>
-        <message>
-            <source>Cancel</source>
-            <translation>Abbrechen</translation>
-        </message>
-        <message>
-            <source>Cancelling, waiting for the drive ...</source>
-            <translation>Wird abgebrochen, warte auf das Laufwerk ...</translation>
-        </message>
-        <message>
-            <source>less than a minute</source>
-            <translation>weniger als eine Minute</translation>
-        </message>
-        <message numerus="yes">
-            <source>about %n minute(s)</source>
-            <translation>
-                <numerusform>etwa %n Minute</numerusform>
-                <numerusform>etwa %n Minuten</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>about %1 h %2 min</source>
-            <translation>etwa %1 Std. %2 Min.</translation>
-        </message>
-        <message>
-            <source>%1 of %2</source>
-            <translation>%1 von %2</translation>
-        </message>
-        <message numerus="yes">
-            <source>%n unreadable</source>
-            <translation>
-                <numerusform>%n nicht lesbar</numerusform>
-                <numerusform>%n nicht lesbar</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>%1 left</source>
-            <translation>noch %1</translation>
-        </message>
-    </context>
-    <context>
         <name>RemoveJob</name>
         <message>
             <source>Removing entries</source>
@@ -892,7 +1013,27 @@
             <translation>Das Medium ist nicht im Katalog.</translation>
         </message>
         <message>
-            <source>This is not the medium "%1".</source>
+            <source>There is no space left where the catalog is. What has been read is kept.</source>
+            <translation>Am Ort des Katalogs ist kein Platz mehr. Was gelesen ist, bleibt erhalten.</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read or written. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
+            <translation>Der Katalog lässt sich nicht lesen oder schreiben. Was gelesen ist, bleibt erhalten; „Medium auffrischen“ macht dort weiter.</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written, trying again</source>
+            <translation>Der Katalog lässt sich nicht schreiben, neuer Versuch</translation>
+        </message>
+        <message>
+            <source>Waiting for the catalog, it cannot be reached</source>
+            <translation>Wartet auf den Katalog, er ist nicht erreichbar</translation>
+        </message>
+        <message>
+            <source>Waiting for the medium &quot;%1&quot;, please connect it again</source>
+            <translation>Wartet auf das Medium „%1“, bitte wieder anschließen</translation>
+        </message>
+        <message>
+            <source>This is not the medium &quot;%1&quot;.</source>
             <translation>Das ist nicht das Medium „%1“.</translation>
         </message>
         <message>
@@ -904,20 +1045,8 @@
             <translation>Der Ordner %1 kann nicht gelesen werden.</translation>
         </message>
         <message>
-            <source>The medium "%1" can no longer be reached. What has been read is kept, "Refresh medium" continues from there.</source>
+            <source>The medium &quot;%1&quot; can no longer be reached. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
             <translation>Das Medium „%1“ ist nicht mehr erreichbar. Bereits Gelesenes bleibt erhalten, „Medium auffrischen“ macht dort weiter.</translation>
-        </message>
-        <message>
-            <source>Comparing with the catalog</source>
-            <translation>Vergleich mit dem Katalog</translation>
-        </message>
-        <message>
-            <source>The catalog cannot be read.</source>
-            <translation>Der Katalog kann nicht gelesen werden.</translation>
-        </message>
-        <message>
-            <source>The catalog cannot be written.</source>
-            <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
         <message>
             <source>Thumbarium crashed while reading this file, it is skipped</source>
@@ -926,6 +1055,14 @@
         <message>
             <source>Reading files</source>
             <translation>Dateien werden gelesen</translation>
+        </message>
+        <message>
+            <source>Removing missing files</source>
+            <translation>Entfernt fehlende Dateien</translation>
+        </message>
+        <message>
+            <source>Entering changes</source>
+            <translation>Trägt Änderungen ein</translation>
         </message>
         <message>
             <source>Reading took too long</source>
@@ -937,6 +1074,26 @@
         <message>
             <source>Add medium</source>
             <translation>Medium hinzufügen</translation>
+        </message>
+        <message>
+            <source>Automatic</source>
+            <translation>Automatisch</translation>
+        </message>
+        <message>
+            <source>Small pictures first, large ones later</source>
+            <translation>Erst kleine Bilder, große später</translation>
+        </message>
+        <message>
+            <source>Completely at once</source>
+            <translation>Gleich vollständig</translation>
+        </message>
+        <message>
+            <source>On a slow drive with many photos it takes long to read them completely. The small pictures that cameras store in them are there much sooner.</source>
+            <translation>Auf einem langsamen Laufwerk mit vielen Fotos dauert es lange, sie vollständig zu lesen. Die kleinen Bilder, die Kameras darin ablegen, sind viel früher da.</translation>
+        </message>
+        <message>
+            <source>Previews of photos:</source>
+            <translation>Vorschau von Fotos:</translation>
         </message>
         <message>
             <source>Hard disk</source>
@@ -975,7 +1132,7 @@
             <translation>Wählen ...</translation>
         </message>
         <message>
-            <source>The files are only read, never changed. If the medium is already in the catalog, use "Refresh" instead.</source>
+            <source>The files are only read, never changed. If the medium is already in the catalog, use &quot;Refresh&quot; instead.</source>
             <translation>Die Dateien werden nur gelesen, nie verändert. Ist das Medium schon im Katalog, nimm stattdessen „Auffrischen“.</translation>
         </message>
         <message>
@@ -1003,7 +1160,7 @@
             <translation>Diesen Ordner gibt es nicht.</translation>
         </message>
         <message>
-            <source>A medium with the name %1 already exists. Please choose another name or use "Refresh".</source>
+            <source>A medium with the name %1 already exists. Please choose another name or use &quot;Refresh&quot;.</source>
             <translation>Es gibt schon ein Medium mit dem Namen %1. Bitte wähle einen anderen Namen oder nimm „Auffrischen“.</translation>
         </message>
     </context>
@@ -1137,6 +1294,10 @@
             <translation>Bilder im Katalog:</translation>
         </message>
         <message>
+            <source>Archives:</source>
+            <translation>Archive:</translation>
+        </message>
+        <message>
             <source>Overview</source>
             <translation>Übersicht</translation>
         </message>
@@ -1171,6 +1332,10 @@
         <message>
             <source>Resolutions</source>
             <translation>Auflösungen</translation>
+        </message>
+        <message>
+            <source>Counting ... %p %</source>
+            <translation>Zählt ... %p %</translation>
         </message>
         <message>
             <source>The catalog cannot be read.</source>
@@ -1208,7 +1373,7 @@
             <translation>Alle auf Standardfarben</translation>
         </message>
         <message>
-            <source>Colour of "%1"</source>
+            <source>Colour of &quot;%1&quot;</source>
             <translation>Farbe von „%1“</translation>
         </message>
     </context>

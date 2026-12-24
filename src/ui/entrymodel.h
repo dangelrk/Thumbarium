@@ -3,26 +3,33 @@
 
 #pragma once
 
-#include <QRegularExpression>
 #include <QAbstractListModel>
 #include <QCache>
 #include <QDate>
+#include <QHash>
 #include <QPixmap>
+#include <QRegularExpression>
 
-#include "database.h"
+#include "catalogreader.h"
 #include "entryrecord.h"
+#include "foldermodel.h"
 
-// The files of a folder, optionally with everything below it, filtered and
-// sorted. Holds names and data of all files, but loads thumbnails only when
-// they are shown.
+class QTimer;
+
+struct EntrySearch;
+
+// What the list shows: a folder with its subfolders and files, or, as soon as
+// there is a filter, all files below it that match. The catalog is read in the
+// background, a search shows what it has found so far. Thumbnails are loaded
+// when they become visible.
 class EntryModel : public QAbstractListModel
 {
 	Q_OBJECT
 
 	public:
 		struct Item {
-			DataBase::Id		id	   = 0;
-			DataBase::Id		folder = 0;
+			DataBase::Id		id	   = 0;			// of the file, or of the folder if it is one
+			DataBase::Id		folder = 0;			// where the file is; a folder itself
 			QString				name;
 			FileType::Generic	type	 = FileType::GT_UNKNOWN;
 			qint64				size	 = 0;
@@ -32,6 +39,13 @@ class EntryModel : public QAbstractListModel
 			int					height	 = 0;
 			QString				codec;
 			EntryRecord::Status status	 = EntryRecord::ES_OK;
+			DataBase::Id		cover	 = 0;		// the file that has the picture of this one, 0: itself
+			bool				isFolder = false;
+			FolderRecord::Type	folderType = FolderRecord::FR_FOLDER;
+
+			DataBase::Id source() const { return (cover != 0) ? cover : id; }
+			// not read so far, or not to the end
+			bool isWaiting() const { return !isFolder && (status != EntryRecord::ES_OK) && (status != EntryRecord::ES_FAILED); }
 		};
 		enum SortKey {
 			SortName,
@@ -46,7 +60,8 @@ class EntryModel : public QAbstractListModel
 			Photos,
 			Films,
 			Music,
-			Documents,
+			Documents,		// also texts and office files
+			Archives,
 			Unreadable
 		};
 		struct Filter {
@@ -56,9 +71,12 @@ class EntryModel : public QAbstractListModel
 			QString	   fileType;	// like "JPG", empty: all
 			QDate	   from;		// invalid: no limit
 			QDate	   to;
+
+			bool isEmpty() const { return text.trimmed().isEmpty() && (type == AllFiles) && fileType.isEmpty() && !from.isValid() && !to.isValid(); }
 		};
 		enum Role {
-			ItemRole = Qt::UserRole
+			ItemRole = Qt::UserRole,
+			PathRole			// where a found file is
 		};
 
 		// File types in the whole catalog, by name
@@ -68,42 +86,82 @@ class EntryModel : public QAbstractListModel
 		};
 
 		explicit EntryModel(QObject *parent = nullptr);
+		~EntryModel() override;
 
-		static FileTypes fileTypes(DataBase *db);
+		static bool fileTypes(const CatalogReader::Reading &reading, FileTypes &types);
 
-		void setDataBase(DataBase *db);
-		void setFolder(DataBase::Id folder, bool recursive);
-		void setFilter(const Filter &filter);
-		// what is wrong with the regular expression, empty if nothing is
-		QString filterError() const;
-		// asks the catalog only for another folder or if "fresh"
-		bool load(DataBase::Id folder, bool recursive, const Filter &filter, bool fresh);
+		// Both may be null, then the list is empty. They must live longer than their
+		// use here: call it again before they are deleted.
+		void setReaders(CatalogReader *list, CatalogReader *thumbs);
+		void setTree(const FolderTreePointer &tree);
+
+		// "quietly": what is shown stays until everything new is there
+		void load(DataBase::Id folder, const Filter &filter, bool quietly = false);
+		void loadMore();		// if there were too many
+		void loadNew();			// files that are in the catalog only since the search
+		void refresh(int first, int last);		// these rows may have been read meanwhile
 		void setSorting(SortKey key, Qt::SortOrder order);
-		void takeFilter(const Filter &filter);
-		bool reload();		// false if the catalog cannot be read
+		void sort();
+		void setLimit(int limit) { mLimit = limit; }
 
-		const Item &item(int row) const { return mAll.at(mVisible.at(row)); }
-		int			rowOf(DataBase::Id id) const;
+		// what is wrong with the regular expression, empty if nothing is
+		QString filterError() const { return mPattern.isValid() ? QString() : mPattern.errorString(); }
+		bool	isSearch() const { return !mFilter.isEmpty(); }
+		bool	isBusy() const { return mBusy; }
+		bool	isSorted() const { return mSorted; }
+		bool	hasMore() const { return mHasMore; }
+		double	progress() const { return mProgress; }		// 0..1
+
+		const Item &item(int row) const { return mItems.at(row); }
+		int			rowOf(DataBase::Id file) const;
+		int			folderCount() const { return mFolderCount; }
+		int			fileCount() const { return static_cast<int>(mItems.size()) - mFolderCount; }
 		void		thumbChanged(DataBase::Id id);
-		int			totalCount() const { return static_cast<int>(mAll.size()); }
 
 		int		 rowCount(const QModelIndex &parent = QModelIndex()) const override;
 		QVariant data(const QModelIndex &index, int role) const override;
 
-	private:
-		DataBase	 *mDB		= nullptr;
-		DataBase::Id  mFolder	= 0;
-		bool		  mRecursive = false;
-		Filter		  mFilter;
-		QRegularExpression mPattern;
-		SortKey		  mSortKey	 = SortName;
-		Qt::SortOrder mSortOrder = Qt::AscendingOrder;
-		QList<Item>	  mAll;
-		QList<int>	  mVisible;
-		mutable QCache<DataBase::Id, QPixmap> mThumbs;
+	signals:
+		void stateChanged();		// busy, sorted, number of files
+		void loaded(bool quietly);	// everything is there
+		void failed();				// the catalog cannot be read
+		void itemRefreshed(DataBase::Id file);
 
-		void apply();
-		bool matches(const Item &item) const;
+	private:
+		CatalogReader	  *mReader = nullptr;
+		CatalogReader	  *mThumbReader = nullptr;
+		FolderTreePointer  mTree;
+		DataBase::Id	   mFolder	= 0;
+		Filter			   mFilter;
+		QRegularExpression mPattern;
+		SortKey			   mSortKey	 = SortName;
+		Qt::SortOrder	   mSortOrder = Qt::AscendingOrder;
+		int				   mLimit;
+		int				   mShown	= 0;		// files to be shown at most
+		std::shared_ptr<EntrySearch> mSearch;	// may be continued
+		quint64			   mNumber	= 0;		// of the current search
+
+		QList<Item>		   mItems;				// folders first
+		int				   mFolderCount = 0;
+		bool			   mBusy	= false;
+		bool			   mSorted	= true;
+		bool			   mHasMore = false;
+		bool			   mStale	= false;	// still showing what was there before
+		double			   mProgress = 0.0;
+		mutable QHash<DataBase::Id, int> mRows;		// of the files, made when needed
+
+		mutable QCache<DataBase::Id, QPixmap> mThumbs;
+		typedef QPair<DataBase::Id, DataBase::Id> Wanted;		// file and source
+		mutable QList<Wanted> mWanted;		// thumbnails to ask for
+		QList<Wanted>		  mAsked;		// not there yet
+		QTimer *mThumbTimer;
+		QTimer *mStaleTimer;
+
+		QList<Item> folders() const;
+		void start(bool quietly);
+		void receive(QList<Item> items, bool first, bool finished, bool quietly, bool sorted);
+		void replaceItems(const QList<Item> &items);
+		void loadThumbs();
 };
 
 Q_DECLARE_METATYPE(EntryModel::Item)

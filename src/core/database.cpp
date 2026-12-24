@@ -126,6 +126,16 @@ bool DataBase::open(const QString &password)
 	return false;
 }
 
+bool DataBase::revive()
+{
+	{
+		QSqlQuery query(mHandle);
+		if(isOpen() && query.exec("SELECT count(*) FROM Settings") && query.next()) return true;
+	}
+	close();
+	return open();
+}
+
 // Brings a catalog of an older version up to date, all or nothing
 bool DataBase::upgrade()
 {

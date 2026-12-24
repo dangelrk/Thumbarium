@@ -65,6 +65,26 @@ bool EntryDetail::save(DataBase *db, DataBase::Id entry, const MediaResult &resu
 	return query.exec();
 }
 
+static QList<QVariant> unsealed(const DataBase *db, DataBase::Id entry, const QByteArray &sealed)
+{
+	const QByteArray data = db->cipher().open(sealed, context(entry)).value_or(QByteArray());
+	QDataStream		 stream(data);
+	QList<QVariant>	 personal;
+
+	stream.setVersion(QDataStream::Qt_6_0);
+	stream >> personal;
+	return personal;
+}
+
+QStringList EntryDetail::names(const DataBase *db, DataBase::Id entry, const QByteArray &sealed)
+{
+	const QList<QVariant> personal = unsealed(db, entry, sealed);
+	QStringList			  result;
+
+	for(int i : {3, 4, 5}) if(i < personal.size()) result << personal.at(i).toString();
+	return result;
+}
+
 bool EntryDetail::load(DataBase *db, DataBase::Id entry)
 {
 	QSqlQuery query = db->newQuery();
@@ -96,11 +116,7 @@ bool EntryDetail::load(DataBase *db, DataBase::Id entry)
 	cover	   = query.value(20).toLongLong();
 
 	if(db->cipher().isActive()) {
-		const QByteArray data = db->cipher().open(query.value(16).toByteArray(), context(entry)).value_or(QByteArray());
-		QDataStream		 stream(data);
-		QList<QVariant>	 personal;
-		stream.setVersion(QDataStream::Qt_6_0);
-		stream >> personal;
+		const QList<QVariant> personal = unsealed(db, entry, query.value(16).toByteArray());
 		if(personal.size() >= 5) {
 			camera = personal.at(0).toString();
 			if(personal.at(1).isValid()) latitude  = personal.at(1).toDouble();

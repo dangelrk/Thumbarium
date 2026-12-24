@@ -3,12 +3,12 @@
 
 #include "appsettings.h"
 #include "catalogjobs.h"
+#include "jobbar.h"
 #include "mainwin.h"
 #include "mediumwin.h"
 #include "passwordwin.h"
 #include "resample.h"
 #include "previewwin.h"
-#include "progresswin.h"
 #include "scanwin.h"
 #include "settingswin.h"
 #include "statisticswin.h"
@@ -31,6 +31,7 @@
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QTabWidget>
+#include <QTreeWidget>
 #include <QWheelEvent>
 #include <QTimeZone>
 #include <QTimer>
@@ -111,6 +112,15 @@ class TestUi : public QObject
 				if(box != nullptr) box->button(button)->click();
 			});
 		}
+		// the catalog is read in the background
+		static bool ready(const MainWin &win) { return QTest::qWaitFor([&win] { return !win.isLoading(); }, 20000); }
+		static bool open(MainWin &win, const QString &file) { return win.useCatalog(file, false) && ready(win); }
+		// all files of the catalog: every name has a dot
+		static bool findAll(MainWin &win)
+		{
+			win.findChild<QLineEdit *>("search")->setText(".");
+			return QTest::qWaitFor([&win] { return win.entries()->isSearch() && !win.isLoading(); }, 20000);
+		}
 		static void show(MainWin &win)
 		{
 			win.setAttribute(Qt::WA_DontShowOnScreen);
@@ -149,12 +159,14 @@ void TestUi::workflow()
 
 	QTreeView *tree = win.findChild<QTreeView *>();
 	QListView *list = win.findChild<QListView *>("files");
+	QVERIFY(ready(win));
 	const QModelIndex medium = tree->model()->index(0, 0, tree->model()->index(0, 0));
 	QCOMPARE(medium.data().toString(), QString("Fotos"));
 
 	tree->setCurrentIndex(medium);
 	tree->expandAll();
-	QCOMPARE(win.entries()->rowCount(), 14);
+	QTRY_COMPARE(win.entries()->rowCount(), 15);		// with one folder
+	QVERIFY(win.entries()->item(0).isFolder);
 	list->setCurrentIndex(win.entries()->index(1));
 	QTest::qWait(100);
 	shot(&win, "1-folder");
@@ -170,21 +182,33 @@ void TestUi::workflow()
 	QVERIFY(db.init());
 	db.setFile(mDir.filePath("test.thumbarium"));
 	QVERIFY(db.open());
-	PreviewWin preview(&db, win.entries(), 0);
+	CatalogReader reader(db.file());
+	PreviewWin preview(&reader, win.entries(), 0);
 	preview.setAttribute(Qt::WA_DontShowOnScreen);
 	preview.show();
+	QTRY_VERIFY(!preview.findChild<PictureLabel *>()->picture().isNull());
 	shot(&preview, "3-preview");
 	preview.close();
 
 	win.findChild<QLineEdit *>("search")->clear();
-	QTRY_COMPARE(win.entries()->rowCount(), 14);
+	QTRY_COMPARE(win.entries()->rowCount(), 15);
+
+	// into the folder and out again
+	QTRY_VERIFY(win.entries()->item(0).isFolder);
+	list->setCurrentIndex(win.entries()->index(0));
+	QVERIFY(QMetaObject::invokeMethod(&win, "activate"));
+	QCOMPARE(tree->currentIndex().data().toString(), QString("Urlaub 2019"));
+	QTRY_COMPARE(win.entries()->rowCount(), 1);
+	QCOMPARE(win.entries()->item(0).name, QString("Strand"));
+	QVERIFY(QMetaObject::invokeMethod(&win, "goUp"));
+	QTRY_COMPARE(win.entries()->rowCount(), 15);
 }
 
 void TestUi::brokenCatalogKeepsCurrent()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("test.thumbarium")));
 	const int rows = win.entries()->rowCount();
 
 	// closes the error message
@@ -202,8 +226,8 @@ void TestUi::naturalSorting()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
-	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QVERIFY(open(win, mDir.filePath("test.thumbarium")));
+	QVERIFY(findAll(win));
 
 	QStringList names;
 	for(int i = 0; i < 12; i++) names << win.entries()->item(i).name;
@@ -235,8 +259,8 @@ void TestUi::manyFiles()
 	show(win);
 	QElapsedTimer timer;
 	timer.start();
-	QVERIFY(win.useCatalog(file, false));
-	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QVERIFY(open(win, file));
+	QVERIFY(findAll(win));
 	const qint64 load = timer.restart();
 	QCOMPARE(win.entries()->rowCount(), 50000);
 
@@ -268,14 +292,17 @@ void TestUi::cancelAndClose()
 	QVERIFY(win.useCatalog(file, true));
 
 	// the cancel button
+	QVERIFY(ready(win));
 	bool	 done = false;
 	ScanJob *job  = new ScanJob(file, source.path(), "A", FolderRecord::FR_FOLDER);
 	Job::Result result = Job::Succeeded;
 	QVERIFY(win.startJob(job, [&] { done = true; result = job->result(); }));
 	QTest::qWait(400);
-	ProgressWin *progress = win.findChild<ProgressWin *>();
-	QVERIFY(progress != nullptr);
-	shot(progress, "5-progress");
+	JobBar *progress = win.findChild<JobBar *>();
+	QVERIFY(progress->isRunning());
+	QVERIFY(progress->isVisible());
+	QVERIFY(win.entries()->rowCount() > 0);		// the medium is there already
+	shot(&win, "5-progress");
 	QElapsedTimer timer;
 	timer.start();
 	progress->cancelJob();
@@ -283,6 +310,16 @@ void TestUi::cancelAndClose()
 	QVERIFY2(timer.elapsed() < 1000, qPrintable(QString::number(timer.elapsed())));
 	QCOMPARE(result, Job::Cancelled);
 	QVERIFY(win.isVisible());
+
+	// it goes on where it stopped
+	QVERIFY(!progress->isRunning());
+	QTRY_VERIFY(progress->isVisible());
+	shot(&win, "5-unfinished");
+	progress->findChild<QToolButton *>()->click();
+	QVERIFY(progress->isRunning());
+	QTRY_VERIFY_WITH_TIMEOUT(!progress->isRunning(), 60000);
+	QTest::qWait(500);
+	QVERIFY(!progress->isVisible());
 
 	// closing the window asks first, then cancels and closes
 	QVERIFY(win.startJob(new ScanJob(file, source.path(), "B", FolderRecord::FR_FOLDER)));
@@ -407,8 +444,8 @@ void TestUi::chosenThumb()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
-	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QVERIFY(open(win, mDir.filePath("test.thumbarium")));
+	QVERIFY(findAll(win));
 	int row = 0;
 	while(win.entries()->item(row).type != FileType::GT_VIDEO) row++;
 	QListView *list = win.findChild<QListView *>("files");
@@ -417,31 +454,34 @@ void TestUi::chosenThumb()
 	PreviewView *view  = win.findChild<DetailPanel *>()->preview();
 	QListWidget *strip = view->findChild<QListWidget *>();
 	const auto	 thumb = [&] { return win.entries()->index(row).data(Qt::DecorationRole).value<QPixmap>().toImage(); };
+	QTRY_VERIFY(!thumb().isNull());
 	const QImage first = thumb();
-	QVERIFY(view->chooseAction()->isEnabled());
+	QTRY_VERIFY(view->chooseAction()->isEnabled());
 	strip->setCurrentRow(9);
 	view->chooseAction()->trigger();
 	QVERIFY(!view->chooseAction()->isEnabled());
-	QVERIFY(thumb() != first);
+	QTRY_VERIFY(!thumb().isNull() && (thumb() != first));
 	QTest::qWait(50);
 	shot(&win, "10-chosen");
 
 	// still there after opening the catalog again
 	const QImage chosen = thumb();
-	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
-	win.entries()->setFolder(FolderRecord::TopLevel, true);
-	QCOMPARE(thumb(), chosen);
+	QVERIFY(open(win, mDir.filePath("test.thumbarium")));
+	QVERIFY(findAll(win));
+	QTRY_COMPARE(thumb(), chosen);
 	list->setCurrentIndex(win.entries()->index(row));
-	QCOMPARE(strip->currentRow(), 9);
+	QTRY_COMPARE(strip->currentRow(), 9);
 
 	// the large preview with its buttons
 	DataBase db;
 	QVERIFY(db.init());
 	db.setFile(mDir.filePath("test.thumbarium"));
 	QVERIFY(db.open());
-	PreviewWin preview(&db, win.entries(), row, [](DataBase::Id, qint64) { return true; });
+	CatalogReader reader(db.file());
+	PreviewWin preview(&reader, win.entries(), row, [](DataBase::Id, qint64) {});
 	preview.setAttribute(Qt::WA_DontShowOnScreen);
 	preview.show();
+	QTRY_VERIFY(!preview.findChild<PictureLabel *>()->picture().isNull());
 	shot(&preview, "11-zoom");
 	preview.close();
 }
@@ -495,7 +535,7 @@ void TestUi::treeScrolls()
 
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("tree.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("tree.thumbarium")));
 	QTreeView *tree = win.findChild<QTreeView *>();
 	tree->expandAll();
 	QTest::qWait(100);
@@ -519,15 +559,17 @@ void TestUi::statistics()
 	QCOMPARE(data.photos.files, 13);
 	QCOMPARE(data.films.files, 1);
 	QCOMPARE(data.films.duration, 40000);
-	QCOMPARE(data.other.files, 1);
+	QCOMPARE(data.documents.files, 1);		// a text
+	QCOMPARE(data.other.files, 0);
 	QCOMPARE(data.unreadable, 1);
-	QCOMPARE(data.photos.size + data.films.size + data.other.size, data.all.size);
+	QCOMPARE(data.photos.size + data.films.size + data.documents.size, data.all.size);
 	QCOMPARE(data.perMedium.size(), 1);
 	QCOMPARE(data.perMedium.constFirst().sum.files, data.all.files);
 
-	StatisticsWin window(&db);
+	StatisticsWin window(db.file());
 	window.setAttribute(Qt::WA_DontShowOnScreen);
 	window.show();
+	QTRY_COMPARE(window.findChildren<QTreeWidget *>().constFirst()->topLevelItemCount(), 1);
 	shot(&window, "14-statistics");
 	window.findChild<QTabWidget *>()->setCurrentIndex(2);
 	shot(&window, "15-types");
@@ -564,7 +606,7 @@ void TestUi::statisticsOfMedium()
 	QCOMPARE(all.all.files, 3);
 	QCOMPARE(all.previewBytes, 600);
 
-	StatisticsWin window(&db, folder.getParent());
+	StatisticsWin window(db.file(), folder.getParent(), "A");
 	QVERIFY(window.windowTitle().endsWith(": A"));
 	QCOMPARE(window.findChild<QTabWidget *>()->count(), 4);
 	window.setAttribute(Qt::WA_DontShowOnScreen);
@@ -577,7 +619,7 @@ void TestUi::editMedium()
 	const QString file = mDir.filePath("two.thumbarium");
 	MainWin		  win;
 	show(win);
-	QVERIFY(win.useCatalog(file, false));
+	QVERIFY(open(win, file));
 	QTreeView *tree = win.findChild<QTreeView *>();
 	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
 	QCOMPARE(tree->currentIndex().data().toString(), QString("A"));
@@ -615,7 +657,7 @@ void TestUi::editMedium()
 	QVERIFY(edit(" Neuer Name ", FolderRecord::FR_HDD));
 	QCOMPARE(type("Neuer Name"), int(FolderRecord::FR_HDD));
 	QCOMPARE(type("A"), -1);
-	QCOMPARE(tree->currentIndex().data().toString(), QString("Neuer Name"));		// still selected
+	QTRY_COMPARE(tree->currentIndex().data().toString(), QString("Neuer Name"));		// still selected
 	QVERIFY(edit("Neuer Name", FolderRecord::FR_FLASH));							// only the type
 	QCOMPARE(type("Neuer Name"), int(FolderRecord::FR_FLASH));
 }
@@ -624,28 +666,31 @@ void TestUi::fileTypeFilter()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("test.thumbarium")));
 	QComboBox *type = win.findChild<QComboBox *>("type");
-	QVERIFY(type->findData("JPG") > 0);
+	QTRY_VERIFY(type->findData("JPG") > 0);
 	QVERIFY(type->findData("TXT") > type->findData("AVI"));
 
-	// also from the top, without "Include subfolders"
-	QCOMPARE(win.entries()->rowCount(), 0);
+	// a filter also looks into the folders
+	QCOMPARE(win.entries()->rowCount(), 1);
+	QVERIFY(win.entries()->item(0).isFolder);
 	type->setCurrentIndex(type->findData("AVI"));
+	QVERIFY(ready(win));
 	QCOMPARE(win.entries()->rowCount(), 1);
 	QCOMPARE(win.entries()->item(0).type, FileType::GT_VIDEO);
 	type->setCurrentIndex(type->findData("JPG"));
-	QCOMPARE(win.entries()->rowCount(), 13);
+	QTRY_COMPARE(win.entries()->rowCount(), 13);
 	shot(&win, "18-filter");
 
 	// a catalog without this type shows all files again
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
 	QCOMPARE(type->currentData().toString(), QString("JPG"));
-	QVERIFY(type->findData("AVI") < 0);
-	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), false));
+	QTRY_VERIFY(type->findData("AVI") < 0);
+	QVERIFY(open(win, mDir.filePath("test.thumbarium")));
+	QTRY_VERIFY(type->findData("AVI") > 0);
 	type->setCurrentIndex(type->findData("AVI"));
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
-	QCOMPARE(type->currentIndex(), 0);
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
+	QTRY_COMPARE(type->currentIndex(), 0);
 }
 
 void TestUi::documents()
@@ -663,15 +708,16 @@ void TestUi::documents()
 	QVERIFY(win.startJob(new ScanJob(file, source.path(), "Papiere", FolderRecord::FR_FOLDER), [&done] { done = true; }));
 	QTRY_VERIFY(done);
 	QTreeView *tree = win.findChild<QTreeView *>();
+	QVERIFY(ready(win));
 	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
-	QCOMPARE(win.entries()->rowCount(), 2);
+	QTRY_COMPARE(win.entries()->rowCount(), 2);
 
 	QComboBox *type = win.findChild<QComboBox *>("type");
-	QVERIFY(type->findData("PDF") > 0);
+	QTRY_VERIFY(type->findData("PDF") > 0);
 	type->setCurrentIndex(EntryModel::Documents);
-	QCOMPARE(win.entries()->rowCount(), 1);
+	QTRY_COMPARE(win.entries()->rowCount(), 1);
 	QCOMPARE(win.entries()->item(0).name, QString("Rechnung.pdf"));
-	QVERIFY(!win.entries()->index(0).data(Qt::DecorationRole).value<QPixmap>().isNull());
+	QTRY_VERIFY(!win.entries()->index(0).data(Qt::DecorationRole).value<QPixmap>().isNull());
 	win.findChild<QListView *>("files")->setCurrentIndex(win.entries()->index(0));
 	QTest::qWait(100);
 	shot(&win, "19-document");
@@ -712,7 +758,7 @@ void TestUi::password()
 		MainWin win;
 		show(win);
 		QVERIFY(win.useCatalog(file, true, "geheim123"));
-		QVERIFY(win.useCatalog(file, false));		// still known
+		QVERIFY(open(win, file));		// still known
 	}
 
 	// first the wrong one, then the right one
@@ -731,9 +777,9 @@ void TestUi::password()
 		dialog->accept();
 	});
 	typist.start(50);
-	QVERIFY(win.useCatalog(file, false));
+	QVERIFY(open(win, file));
 	QVERIFY(answers.isEmpty());
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
 	QVERIFY(!win.useCatalog(file, false));			// forgotten with closing, and cancelled now
 	QVERIFY(win.windowTitle().startsWith("place"));
 }
@@ -742,7 +788,7 @@ void TestUi::regexSearch()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
 	QTreeView *tree = win.findChild<QTreeView *>();
 	tree->setCurrentIndex(tree->model()->index(0, 0));
 	QLineEdit *search = win.findChild<QLineEdit *>("search");
@@ -752,7 +798,8 @@ void TestUi::regexSearch()
 	// "Bild 1.jpg" to "Bild 500.jpg"
 	const QString pattern = "^bild [1-3]\\d\\.JPG$";
 	search->setText(pattern);
-	QTRY_COMPARE(win.entries()->rowCount(), 0);		// as plain text
+	QTRY_VERIFY(win.entries()->isSearch() && !win.isLoading());
+	QCOMPARE(win.entries()->rowCount(), 0);		// as plain text
 	regex->setChecked(true);
 	QTRY_COMPARE(win.entries()->rowCount(), 30);
 	shot(&win, "21-regex");
@@ -760,8 +807,8 @@ void TestUi::regexSearch()
 	QTRY_COMPARE(win.entries()->rowCount(), 2);
 
 	search->setText("bild (1");		// not finished yet
-	QTRY_COMPARE(win.entries()->rowCount(), 0);
-	QVERIFY(!win.entries()->filterError().isEmpty());
+	QTRY_VERIFY(!win.entries()->filterError().isEmpty());
+	QCOMPARE(win.entries()->rowCount(), 0);
 	QVERIFY(!hint->isHidden());
 	QVERIFY2(hint->text().contains(win.entries()->filterError()), qPrintable(hint->text()));
 	search->setText(" ");
@@ -778,8 +825,8 @@ void TestUi::sortOrder()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
-	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
+	QVERIFY(findAll(win));
 	QToolButton	 *order	 = win.findChild<QToolButton *>("order");
 	const QString before = order->text();
 	QCOMPARE(win.entries()->item(0).name, QString("Bild 1.jpg"));
@@ -877,7 +924,7 @@ void TestUi::closeQuestionOutlivesJob()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
 
 	QVERIFY(win.startJob(new WaitJob(200)));
 	answer(600, QMessageBox::Yes);
@@ -890,7 +937,7 @@ void TestUi::closeQuestionOutlivesJob()
 	answer(100, QMessageBox::No);
 	win.close();
 	QVERIFY(win.isVisible());
-	QTRY_VERIFY(win.findChild<ProgressWin *>() == nullptr);
+	QTRY_VERIFY(!win.findChild<JobBar *>()->isRunning());
 	QVERIFY(win.isVisible());
 }
 
@@ -898,17 +945,17 @@ void TestUi::quitWhileRunning()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
 	WaitJob *job = new WaitJob(3000);
 	QVERIFY(win.startJob(job));
 
 	// what closing all windows does if this one comes first
 	answer(200, QMessageBox::No);
-	win.findChild<ProgressWin *>()->close();
+	win.close();
 	QTest::qWait(400);
 	QVERIFY(!job->isCancelled());
 	answer(200, QMessageBox::Yes);
-	win.findChild<ProgressWin *>()->close();
+	win.close();
 	QTRY_VERIFY(!win.isVisible());
 }
 
@@ -925,9 +972,10 @@ void TestUi::refreshQuestion()
 	bool done = false;
 	QVERIFY(win->startJob(new ScanJob(file, source.path(), "A", FolderRecord::FR_FOLDER), [&done] { done = true; }));
 	QTRY_VERIFY(done);
+	QVERIFY(ready(*win));
 	QTreeView *tree = win->findChild<QTreeView *>();
 	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
-	QCOMPARE(win->entries()->rowCount(), 3);
+	QTRY_COMPARE(win->entries()->rowCount(), 3);
 
 	QVERIFY(QFile::remove(source.filePath("1.jpg")));
 	QTimer clicker;
@@ -942,7 +990,7 @@ void TestUi::refreshQuestion()
 	QVERIFY(QMetaObject::invokeMethod(win, "refreshMedium"));
 	QTRY_COMPARE(win->entries()->rowCount(), 2);
 	clicker.stop();
-	QTRY_VERIFY(win->findChild<ProgressWin *>() == nullptr);
+	QTRY_VERIFY(!win->findChild<JobBar *>()->isRunning());
 
 	// deleted while the job waits for the answer
 	QVERIFY(QFile::remove(source.filePath("2.jpg")));
@@ -965,6 +1013,7 @@ void TestUi::otherSelection()
 		bool done = false;
 		QVERIFY(win.startJob(new ScanJob(file, source.path(), name, FolderRecord::FR_FOLDER), [&done] { done = true; }));
 		QTRY_VERIFY(done);
+		QVERIFY(ready(win));
 	}
 	for(int i = 0; i < 3; i++) QVERIFY(TestFiles::write(mDir.filePath(QString("otherA/%1.jpg").arg(i)), TestFiles::encoded(TestFiles::picture(900 + i, 300, i), "JPG")));
 	QTreeView *tree = win.findChild<QTreeView *>();
@@ -998,12 +1047,12 @@ void TestUi::placeIsKept()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
 	QTreeView *tree = win.findChild<QTreeView *>();
 	QListView *list = win.findChild<QListView *>("files");
 	tree->expandAll();
 	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0, tree->model()->index(0, 0))));
-	QCOMPARE(win.entries()->rowCount(), 500);
+	QTRY_COMPARE(win.entries()->rowCount(), 500);
 	list->setCurrentIndex(win.entries()->index(400));
 	list->scrollTo(win.entries()->index(400));
 	const DataBase::Id id	 = win.entries()->item(400).id;
@@ -1013,6 +1062,7 @@ void TestUi::placeIsKept()
 	bool done = false;
 	QVERIFY(win.startJob(new CompactJob(mDir.filePath("place.thumbarium")), [&done] { done = true; }));
 	QTRY_VERIFY(done);
+	QVERIFY(ready(win));
 	QVERIFY(list->currentIndex().isValid());
 	QCOMPARE(win.entries()->item(list->currentIndex().row()).id, id);
 	QCOMPARE(list->verticalScrollBar()->value(), place);
@@ -1026,14 +1076,15 @@ void TestUi::previewFollowsFile()
 {
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
 	DataBase db;
 	QVERIFY(db.init());
 	db.setFile(mDir.filePath("place.thumbarium"));
 	QVERIFY(db.open());
-	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QVERIFY(findAll(win));
 
-	PreviewWin		   preview(&db, win.entries(), 300);
+	CatalogReader	   reader(db.file());
+	PreviewWin		   preview(&reader, win.entries(), 300);
 	const DataBase::Id id = preview.entry();
 	win.entries()->setSorting(EntryModel::SortName, Qt::DescendingOrder);
 	QCOMPARE(preview.entry(), id);
@@ -1045,8 +1096,8 @@ void TestUi::longNames()
 	MainWin win;
 	show(win);
 	const int empty = win.minimumSizeHint().width();
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
-	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
+	QVERIFY(findAll(win));
 	const int width = win.width(), minimum = win.minimumSizeHint().width();
 
 	EntryModel::Item item = win.entries()->item(0);
@@ -1055,7 +1106,8 @@ void TestUi::longNames()
 	QVERIFY(db.init());
 	db.setFile(mDir.filePath("place.thumbarium"));
 	QVERIFY(db.open());
-	win.findChild<DetailPanel *>()->showEntry(&db, item);
+	CatalogReader reader(db.file());
+	win.findChild<DetailPanel *>()->showEntry(&reader, item, FolderTree());
 	QTest::qWait(100);
 	shot(&win, "8-long");
 	QCOMPARE(minimum, empty);		// the file types of the catalog do not need more room
@@ -1073,8 +1125,8 @@ void TestUi::smallThumbs()
 	}
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(mDir.filePath("place.thumbarium"), false));
-	win.entries()->setFolder(FolderRecord::TopLevel, true);
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
+	QVERIFY(findAll(win));
 	QListView *list = win.findChild<QListView *>("files");
 	QTRY_VERIFY(list->visualRect(win.entries()->index(0)).width() > 0);
 	QVERIFY(list->visualRect(win.entries()->index(0)).width() < 100);

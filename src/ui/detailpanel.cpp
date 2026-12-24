@@ -13,7 +13,9 @@
 #include <QDateTime>
 #include <QLabel>
 #include <QLocale>
+#include <QPointer>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 
 // Lets a long name break where people would break it
@@ -79,6 +81,11 @@ DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 	mData->setTextFormat(Qt::RichText);
 	mData->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
+	mClear = new QTimer(this);
+	mClear->setSingleShot(true);
+	mClear->setInterval(200);
+	connect(mClear, &QTimer::timeout, mView, &PreviewView::clear);
+
 	QVBoxLayout *layout = new QVBoxLayout(this);
 	layout->addWidget(mView, 1);
 	layout->addWidget(mName);
@@ -92,6 +99,8 @@ DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 
 void DetailPanel::clear()
 {
+	mEntry = 0;
+	mClear->stop();
 	mView->clear();
 	mName->clear();
 	mOpen->setEnabled(false);
@@ -101,38 +110,72 @@ void DetailPanel::clear()
 
 void DetailPanel::addRow(const QString &label, const QString &text)
 {
-	if(!text.isEmpty()) mRows += QString("<tr><td style=\"padding-right: 10px\">%1</td><td>%2</td></tr>").arg(label.toHtmlEscaped(), breakable(text).toHtmlEscaped());
+	if(!text.isEmpty()) mRows += QString("<tr><td style=\"padding-right: 10px\">%1</td><td>%2</td></tr>").arg(label.toHtmlEscaped(), breakable(text).toHtmlEscaped().replace('\n', "<br>"));
 }
 
-void DetailPanel::showEntry(DataBase *db, const EntryModel::Item &item)
+void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item, const FolderTree &tree)
 {
-	const QLocale locale;
-	EntryRecord	  record(db);
-	EntryDetail	  detail;
+	const bool same = (item.id == mEntry) && !item.isFolder;
 
-	clear();
-	mView->showEntry(db, item.id);
+	mEntry = item.isFolder ? 0 : item.id;
 	mName->setText(breakable(item.name));
 	mOpen->setIcon(Icons::get("external-link"));
-	mOpen->setEnabled(item.type != FileType::GT_UNKNOWN);
-
-	// medium and folders
-	QString		 place;
-	DataBase::Id id = item.folder;
-	for(FolderRecord folder(db); (id != FolderRecord::TopLevel) && folder.load(id); id = folder.getParent()) {
-		place = place.isEmpty() ? folder.getName() : folder.getName() + " / " + place;
+	mOpen->setEnabled(!item.isFolder && (item.type != FileType::GT_UNKNOWN));
+	mRows.clear();
+	addRow(tr("Place:"), tree.path(item.folder));
+	mPlace = mRows;
+	if(item.isFolder || (reader == nullptr)) {
+		mClear->stop();
+		mView->clear();
+		mData->setText("<table>" + mPlace + "</table>");
+		return;
 	}
-	addRow(tr("Place:"), place);
-	addRow(tr("Size:"), locale.formattedDataSize(item.size));
 
-	if(detail.load(db, item.id)) {
+	addRow(tr("Size:"), QLocale().formattedDataSize(item.size));
+	mPlace = mRows;
+	if(!same) {
+		mData->setText("<table>" + mPlace + "</table>");
+		mClear->start();
+	}
+	const QPointer<DetailPanel> self(this);
+	reader->replace([self, item](const CatalogReader::Reading &reading) {
+		Data	  data;
+		QSqlQuery query = reading.db.newQuery();
+		query.prepare("SELECT mtime, error FROM Entry WHERE id = ?");
+		query.addBindValue(item.id);
+		if(!query.exec()) return false;
+		if(query.next()) {
+			data.modified = query.value(0).toLongLong();
+			data.error	  = query.value(1).toString();
+		}
+		query.finish();
+		data.known = data.detail.load(&reading.db, item.id);
+		if(!data.pictures.load(&reading.db, item.source())) return false;
+		reading.deliver([self, item, data] { if((self != nullptr) && (self->mEntry == item.id)) self->showData(item, data); });
+		return true;
+	});
+}
+
+void DetailPanel::showData(const EntryModel::Item &item, const Data &data)
+{
+	const QLocale	   locale;
+	const EntryDetail &detail = data.detail;
+
+	mClear->stop();
+	mView->showPictures(item.id, data.pictures);
+	mRows = mPlace;
+
+	if(data.known) {
+		const bool music = (item.type == FileType::GT_AUDIO) || !detail.album.isEmpty();
 		if(detail.width > 0) addRow(tr("Resolution:"), QString("%1 x %2").arg(detail.width).arg(detail.height));
 		if(detail.durationMs > 0) addRow(tr("Length:"), EntryDelegate::formatDuration(detail.durationMs));
 		addRow(tr("Format:"), (detail.frameRate > 0.0) ? tr("%1, %2 pictures/s").arg(Tags::codecName(detail.codec), locale.toString(detail.frameRate, 'g', 4)) : Tags::codecName(detail.codec));
+		if(detail.bitRate > 0) addRow(tr("Bit rate:"), tr("%1 kbit/s").arg(locale.toString(detail.bitRate)));
 		if(detail.pages > 0) addRow(tr("Pages:"), locale.toString(detail.pages));
 		addRow(tr("Page size:"), pageFormat(detail.pageWidth, detail.pageHeight));
 		addRow(tr("Title:"), detail.title);
-		addRow(tr("Author:"), detail.author);
+		addRow(music ? tr("Artist:") : tr("Author:"), detail.author);
+		addRow(tr("Album:"), detail.album);
 		addRow(tr("Audio:"), detail.audio);
 		addRow(tr("Subtitles:"), detail.subtitles);
 		const QDateTime taken = QDateTime::fromString(detail.taken, Qt::ISODate);
@@ -140,13 +183,13 @@ void DetailPanel::showEntry(DataBase *db, const EntryModel::Item &item)
 		addRow(tr("Camera:"), detail.camera);
 		if(detail.damaged) addRow(tr("Encrypted details:"), tr("damaged"));
 		if(detail.latitude && detail.longitude) addRow(tr("Position:"), QString("%1, %2").arg(*detail.latitude, 0, 'f', 5).arg(*detail.longitude, 0, 'f', 5));
+		addRow((item.type == FileType::GT_AUDIO) ? tr("More:") : tr("Content:"), detail.info);
 	}
 
-	if(record.load(item.id)) {
-		if(record.getModified() > 0) addRow(tr("Changed:"), locale.toString(QDateTime::fromSecsSinceEpoch(record.getModified()), QLocale::ShortFormat));
-		if(record.getStatus() == EntryRecord::ES_FAILED) addRow(tr("Unreadable:"), record.getError());
-		if((record.getStatus() != EntryRecord::ES_OK) && (record.getStatus() != EntryRecord::ES_FAILED)) addRow(tr("Preview:"), tr("not read yet, use \"Refresh\""));
-	}
+	if(data.modified > 0) addRow(tr("Changed:"), locale.toString(QDateTime::fromSecsSinceEpoch(data.modified), QLocale::ShortFormat));
+	if(item.status == EntryRecord::ES_FAILED)		addRow(tr("Unreadable:"), data.error);
+	else if(item.status == EntryRecord::ES_PARTIAL) addRow(tr("Preview:"), tr("small so far, the large one comes later"));
+	else if(item.isWaiting())						addRow(tr("Preview:"), tr("not read yet"));
 
 	mData->setText("<table>" + mRows + "</table>");
 }

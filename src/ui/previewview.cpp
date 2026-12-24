@@ -15,6 +15,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QSqlError>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -308,40 +309,47 @@ void PreviewView::clear()
 	updateHeight();
 }
 
-void PreviewView::showEntry(DataBase *db, DataBase::Id entry)
+bool PreviewView::Pictures::load(DataBase *db, DataBase::Id source)
 {
-	clear();
-	mEntry = entry;
-
 	QSqlQuery query = db->newQuery();
-	QPixmap	  photo;
-	qint64	  chosen = 0;
 
-	ThumbnailRecord::prepareFullSelectQueryByEntry(query, entry);
-	query.exec();
+	*this = Pictures();
+	ThumbnailRecord::prepareFullSelectQueryByEntry(query, source);
+	if(!query.exec()) return false;
 	while(query.next()) {
 		ThumbnailRecord record(db);
 		record.setFromQuery(query);
 		const MediaPreview &preview = record.getPreview();
-
-		QPixmap pixmap;
-		pixmap.loadFromData(preview.jpeg);
+		const QImage		image	= QImage::fromData(preview.jpeg);
 		if(preview.kind == MediaPreview::Frame) {
-			mFrames.append(pixmap);
-			mTimes.append(preview.timeMs);
-			mStrip->addItem(new QListWidgetItem(QIcon(pixmap), QString()));
+			frames.append(image);
+			times.append(preview.timeMs);
 		} else {
 			if(preview.kind == MediaPreview::Thumb) chosen = preview.timeMs;
-			photo = pixmap;		// the large one comes last
+			photo = image;		// the large one comes last
 		}
 	}
 
+	return !query.lastError().isValid();
+}
+
+void PreviewView::showPictures(DataBase::Id entry, const Pictures &pictures)
+{
+	clear();
+	mEntry = entry;
+
+	for(qsizetype i = 0; i < pictures.frames.size(); i++) {
+		mFrames.append(QPixmap::fromImage(pictures.frames.at(i)));
+		mTimes.append(pictures.times.at(i));
+		mStrip->addItem(new QListWidgetItem(QIcon(mFrames.constLast()), QString()));
+	}
 	if(mFrames.isEmpty()) {
-		mPicture->setPicture(photo, tr("No preview"));
+		mPicture->setPicture(QPixmap::fromImage(pictures.photo), tr("No preview"));
 		updateHeight();
 		return;
 	}
 
+	const qint64 chosen = pictures.chosen;
 	if(chosen > 0) mTitle = ThumbnailRecord::nearest(mTimes, chosen);
 	mStrip->show();
 	mUse->setIcon(Icons::get("image"));
@@ -371,9 +379,10 @@ void PreviewView::useFrame()
 {
 	const int row = mStrip->currentRow();
 
-	if((row < 0) || (mChoose == nullptr) || !mChoose(mEntry, mTimes.at(row))) return;
+	if((row < 0) || (mChoose == nullptr)) return;
 	mTitle = row;
 	updateTitle();
+	mChoose(mEntry, mTimes.at(row));
 }
 
 void PreviewView::resizeEvent(QResizeEvent *event)

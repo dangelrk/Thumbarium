@@ -46,6 +46,8 @@ class DataBase
 		Cipher::Result changePassword(const QString &from, const QString &to);
 
 		void close();
+		// opens it again if the connection was lost, e.g. to a network drive
+		bool revive();
 
 		bool beginTransaction();
 		bool commit();

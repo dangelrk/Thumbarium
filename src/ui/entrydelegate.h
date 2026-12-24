@@ -18,6 +18,8 @@ class EntryDelegate : public QStyledItemDelegate
 		void setThumbSize(int size) { mSize = size; }
 		int	 thumbSize() const { return mSize; }
 		void setShowTags(bool show) { mShowTags = show; }
+		void setShowPath(bool show) { mShowPath = show; }		// of the found files
+		bool showsPath() const { return mShowPath; }
 
 		void  paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 		QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
@@ -27,6 +29,7 @@ class EntryDelegate : public QStyledItemDelegate
 	private:
 		int	 mSize	   = 160;
 		bool mShowTags = true;
+		bool mShowPath = false;
 
 		static QFont tagFont(const QFont &font);
 		int			 tagLines(const QFontMetrics &metrics) const;

@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "database.h"
+#include "mediareader.h"
 
 class QAction;
 class QLabel;
@@ -80,12 +81,22 @@ class PreviewView : public QWidget
 	Q_OBJECT
 
 	public:
-		// stores the picture of a film at this time as its thumbnail
-		typedef std::function<bool(DataBase::Id entry, qint64 ms)> ChooseFunction;
+		// wants the picture of a film at this time as its thumbnail
+		typedef std::function<void(DataBase::Id entry, qint64 ms)> ChooseFunction;
+
+		// everything that is stored for a file, can be loaded in any thread
+		struct Pictures {
+			QImage		  photo;		// or thumbnail
+			QList<QImage> frames;
+			QList<qint64> times;
+			qint64		  chosen = 0;
+
+			bool load(DataBase *db, DataBase::Id source);
+		};
 
 		explicit PreviewView(QWidget *parent = nullptr);
 
-		void showEntry(DataBase *db, DataBase::Id entry);
+		void showPictures(DataBase::Id entry, const Pictures &pictures);
 		void clear();
 		void setChooser(const ChooseFunction &choose) { mChoose = choose; }
 		void setEnlarge(bool enlarge);

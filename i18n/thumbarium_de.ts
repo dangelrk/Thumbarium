@@ -579,7 +579,7 @@
         </message>
         <message>
             <source>Compact catalog</source>
-            <translation>Katalog verdichten</translation>
+            <translation>Katalog komprimieren</translation>
         </message>
         <message>
             <source>This catalog comes from an older version. Shall it be written anew? On a network drive searching is several times faster then.</source>
@@ -595,7 +595,7 @@
         </message>
         <message>
             <source>Only compact</source>
-            <translation>Nur verdichten</translation>
+            <translation>Nur komprimieren</translation>
         </message>
         <message>
             <source>Alpha version: for trying out, not for the only copy of anything.</source>

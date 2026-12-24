@@ -25,10 +25,13 @@
 
 // "Thmb" in the header of the SQLite file, tells catalogs from other databases
 static const int ApplicationId = 0x54686d62;
-static const int SchemaVersion = 2;
+static const int SchemaVersion = 3;
 
 // tells the size of all pictures without reading them
 static const char *PreviewIndex = "CREATE INDEX IF NOT EXISTS PreviewBytes ON Preview (entry, length(image))";
+
+// the files that show the picture of another one
+static const char *CoverIndex = "CREATE INDEX IF NOT EXISTS DetailCover ON Detail (cover) WHERE cover <> entry";
 
 DataBase::DataBase()
 {
@@ -133,6 +136,18 @@ bool DataBase::revive()
 	return open();
 }
 
+// The lower eight bits tell the kind: SQLITE_BUSY, SQLITE_LOCKED
+static bool isBusyCode(const QString &code)
+{
+	const int kind = code.toInt() & 0xff;
+	return (kind == 5) || (kind == 6);
+}
+
+static bool isReadOnlyCode(const QString &code)
+{
+	return (code.toInt() & 0xff) == 8;		// SQLITE_READONLY
+}
+
 // Brings a catalog of an older version up to date, all or nothing
 bool DataBase::upgrade()
 {
@@ -141,7 +156,8 @@ bool DataBase::upgrade()
 	QSqlQuery query(mHandle);
 	// At once for writing: another program may be about to do the same
 	if(!query.exec("BEGIN IMMEDIATE")) {
-		mError = query.lastError().text();
+		const QString code = query.lastError().nativeErrorCode();
+		mError = isBusyCode(code) ? tr("The catalog is in use by another program.") : isReadOnlyCode(code) ? tr("It is write-protected. Copy it to a place where it can be written.") : query.lastError().text();
 		return false;
 	}
 
@@ -151,11 +167,12 @@ bool DataBase::upgrade()
 		for(const QString &column : columns) statements << "ALTER TABLE Detail ADD COLUMN " + column;
 		statements << "DROP INDEX IF EXISTS EntryFingerprint" << PreviewIndex;
 	}
+	if(pragma("user_version") < 3) statements << "ALTER TABLE Folder ADD COLUMN token TEXT" << CoverIndex;
 	statements << QString("PRAGMA user_version = %1").arg(SchemaVersion) << "COMMIT";
 	for(const QString &sql : std::as_const(statements)) {
 		if((pragma("user_version") >= SchemaVersion) && (sql != "COMMIT")) continue;
 		if(query.exec(sql)) continue;
-		mError = query.lastError().text();
+		mError = isReadOnlyCode(query.lastError().nativeErrorCode()) ? tr("It is write-protected. Copy it to a place where it can be written.") : query.lastError().text();
 		query.exec("ROLLBACK");
 		return false;
 	}
@@ -255,7 +272,8 @@ bool DataBase::createTables(const QString &password)
 		Cipher::tableDefinition(),
 		// the UNIQUE constraints already index Folder, Entry and Preview by parent
 		"CREATE INDEX EntryStatus ON Entry (status) WHERE status <> 0",
-		PreviewIndex
+		PreviewIndex,
+		CoverIndex
 	};
 
 	QSqlQuery query(mHandle);
@@ -293,8 +311,7 @@ int DataBase::pragma(const QString &name)
 	QSqlQuery query(mHandle);
 
 	if(query.exec("PRAGMA " + name) && query.next()) return query.value(0).toInt();
-	const QString code = query.lastError().nativeErrorCode();
-	if((code == "5") || (code == "6")) mError = tr("The catalog is in use by another program.");		// SQLITE_BUSY, SQLITE_LOCKED
+	if(isBusyCode(query.lastError().nativeErrorCode())) mError = tr("The catalog is in use by another program.");
 	return -1;
 }
 
@@ -308,11 +325,20 @@ void DataBase::close()
 	mActiveTransaction = false;
 }
 
+bool DataBase::execute(const char *sql)
+{
+	QSqlQuery query(mHandle);
+
+	const bool ok = query.exec(sql);
+	mBusy = !ok && isBusyCode(query.lastError().nativeErrorCode());
+	return ok;
+}
+
 bool DataBase::beginTransaction()
 {
 	if(mActiveTransaction)	   return false;
 	if(!isOpen())			   return false;
-	if(!mHandle.transaction()) return false;
+	if(!execute("BEGIN IMMEDIATE")) return false;
 
 	mActiveTransaction = true;
 
@@ -323,7 +349,7 @@ bool DataBase::commit()
 {
 	if(!mActiveTransaction) return false;
 	if(!isOpen())			return false;
-	if(!mHandle.commit())	return false;
+	if(!execute("COMMIT"))	return false;
 
 	mActiveTransaction = false;
 
@@ -337,7 +363,7 @@ bool DataBase::rollback()
 
 	// after some errors SQLite has already done it by itself
 	mActiveTransaction = false;
-	return mHandle.rollback();
+	return QSqlQuery(mHandle).exec("ROLLBACK");
 }
 
 DataBase::Id DataBase::getFolderID(const QString &name, Id parent)

@@ -93,11 +93,12 @@ FolderListing FolderListing::read(const QString &path, const std::function<bool(
 
 	if(folder == nullptr) return result;
 
+	int errors = 0;		// a damaged entry does not hide the others, but the list is not complete
 	while(!stop()) {
 		errno = 0;
 		const dirent *entry = readdir(folder);
 		if(entry == nullptr) {
-			result.complete = (errno == 0);
+			result.complete = (errno == 0) && (errors == 0);
 			break;
 		}
 
@@ -107,7 +108,8 @@ FolderListing FolderListing::read(const QString &path, const std::function<bool(
 		struct stat info;
 		if(fstatat(dirfd(folder), entry->d_name, &info, AT_SYMLINK_NOFOLLOW) != 0) {
 			if(errno == ENOENT) continue;		// deleted at this moment
-			break;
+			if(++errors > 10) break;
+			continue;
 		}
 		if(S_ISDIR(info.st_mode)) {
 			result.folders << name;

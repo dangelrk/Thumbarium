@@ -80,6 +80,7 @@ struct MediaResult {
 	QByteArray			 coverKey;		// the same for the same picture
 
 	bool				 partial = false;	// only the small picture, see ReadOptions
+	bool				 unread = false;	// the drive did not deliver everything, the file may be fine
 };
 
 // returns true as soon as reading should stop (cancelled or timed out)

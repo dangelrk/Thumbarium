@@ -142,9 +142,16 @@ Job::Result CompactJob::work()
 		// a copy is made among the temporary files, then the old content is saved
 		// next to the catalog in case something happens
 		const qint64 size = QFileInfo(mCatalog).size();
-		for(const QString &place : {QDir::tempPath(), QFileInfo(mCatalog).absolutePath()}) {
+#ifdef Q_OS_WIN
+		const QString temporary = QDir::tempPath();
+#else
+		const QString temporary = qEnvironmentVariable("SQLITE_TMPDIR", "/var/tmp");		// where SQLite looks first
+#endif
+		const QString folder = QFileInfo(mCatalog).absolutePath();
+		const bool	  both	 = (QStorageInfo(temporary) == QStorageInfo(folder));
+		for(const QString &place : {temporary, folder}) {
 			const QStorageInfo volume(place);
-			if(volume.isValid() && (volume.bytesAvailable() < size + size / 10)) return fail(tr("There is not enough space in %1.").arg(QDir::toNativeSeparators(place)));
+			if(volume.isValid() && (volume.bytesAvailable() < (size + size / 10) * (both ? 2 : 1))) return fail(tr("There is not enough space in %1.").arg(QDir::toNativeSeparators(place)));
 		}
 		JobProgress state;
 		state.step = tr("Writing the catalog anew, this cannot be interrupted");

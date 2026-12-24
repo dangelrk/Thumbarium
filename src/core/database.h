@@ -52,7 +52,10 @@ class DataBase
 		// opens it again if the connection was lost, e.g. to a network drive
 		bool revive();
 
+		// At once for writing: two programs that both read first could not go on
 		bool beginTransaction();
+		// The last transaction failed because another program holds the catalog
+		bool isBusy() const { return mBusy; }
 		bool commit();
 		bool rollback();
 
@@ -67,6 +70,7 @@ class DataBase
 		QString			 mConnName;
 		QSqlDatabase	 mHandle;
 		bool			 mActiveTransaction;
+		bool			 mBusy = false;
 		SettingsRecord	*mSettings;
 
 		Cipher	mCipher;
@@ -79,6 +83,7 @@ class DataBase
 		bool	prepareConnection();
 		bool	upgrade();
 		int		pragma(const QString &name);
+		bool	execute(const char *sql);
 		Id		getFolderID(const QString &name, Id parent);
 
 };

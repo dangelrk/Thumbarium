@@ -117,10 +117,19 @@ class ScanJob final : public Job
 		struct NewName {
 			DataBase::Id id = 0;
 			QString		 name;
+			QString		 before;
+		};
+		// Numbers may be given again after another program removed something, hence
+		// what else belongs to them
+		struct Missing {
+			DataBase::Id id		= 0;
+			DataBase::Id folder = 0;	// above it
+			QString		 name;
 		};
 		struct Task {
 			DataBase::Id	  id	 = 0;
 			DataBase::Id	  folder = 0;
+			QString			  name;			// in the catalog
 			QString			  path;			// relative to the medium, which may move
 			FileType::Generic type	 = FileType::GT_UNKNOWN;
 			int				  status = 0;	// before, to be restored if it is not read
@@ -146,8 +155,8 @@ class ScanJob final : public Job
 		QList<QPair<DataBase::Id, FileType::Generic>> mUnread;	// unchanged, but there is more to know now
 		QList<NewName>	   mFileNames;		// only spelled differently
 		QList<NewName>	   mFolderNames;
-		QList<DataBase::Id> mMissingFiles;
-		QList<DataBase::Id> mMissingFolders;	// with everything below
+		QList<Missing>	   mMissingFiles;
+		QList<Missing>	   mMissingFolders;	// with everything below
 		bool			   mHiddenFiles = false;	// known files in unreadable folders
 
 		MediumRecord	   mRecord;			// what the catalog knows of it
@@ -156,8 +165,12 @@ class ScanJob final : public Job
 		MediaSettings	   mSettings;
 		bool			   mOptical	 = false;
 		bool			   mRotating = false;
+		bool			   mNetwork	 = false;
 		QMutex			   mDrive;			// one reader at a time on a rotating disk
 		bool			   mInCatalog = false;	// the medium is there for certain
+		QString			   mToken;				// tells it from another medium with the same number
+		bool			   mGone = false;		// another program removed it from the catalog
+		bool			   mBusy = false;		// another program did not let this one write
 		Photos			   mPhotos		= Automatic;
 		bool			   mContentOnly = false;
 		bool			   mPatient		= false;
@@ -175,6 +188,7 @@ class ScanJob final : public Job
 		// connection, so a step must be able to run twice
 		bool attempt(DataBase &db, bool writing, const Step &step);
 		bool reconnect(DataBase &db);
+		bool isStillThere(DataBase &db);
 		void announce(const QString &step);
 
 		Result listFolders(DataBase &db);

@@ -47,6 +47,26 @@ class Turn
 		bool			   mHeld;
 };
 
+// Notices if the drive fails in between. The readers may go on with what they have.
+class Original final : public QFile
+{
+	public:
+		using QFile::QFile;
+
+		bool hasFailed() const { return mFailed; }
+
+	protected:
+		qint64 readData(char *data, qint64 size) override
+		{
+			const qint64 count = QFile::readData(data, size);
+			mFailed			   = mFailed || (count < 0);
+			return count;
+		}
+
+	private:
+		bool mFailed = false;
+};
+
 } // namespace
 
 // Short fingerprint: SHA-1 over the size and the first 64 KiB, of photos and
@@ -231,18 +251,11 @@ static bool readSmall(const QByteArray &start, MediaResult &result, const MediaS
 	return true;
 }
 
-MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
+static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
 {
-	MediaResult result;
-	QFile		file(fileName);
-	Turn		turn(options);
+	const QString fileName = file.fileName();
+	MediaResult	  result;
 
-	if(!turn.isHeld()) return result;		// cancelled
-
-	if(!file.open(QIODevice::ReadOnly)) {
-		result.error = file.errorString();
-		return result;
-	}
 	if((file.size() == 0) && (type == FileType::GT_TEXT)) {
 		result.ok = true;		// that is what is in it
 		return result;
@@ -316,7 +329,7 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 
 	switch(type) {
 		case FileType::GT_IMAGE:
-			readImage(device, result, settings, stop);
+			MediaReader::readImage(device, result, settings, stop);
 			PhotoMetadata::read(data, result);
 			break;
 		case FileType::GT_VIDEO:
@@ -354,6 +367,25 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	}
 
 	if(!result.ok && result.error.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The file could not be read");
+
+	return result;
+}
+
+MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
+{
+	Original	file(fileName);
+	Turn		turn(options);
+	MediaResult result;
+
+	if(!turn.isHeld()) return result;		// cancelled
+
+	if(!file.open(QIODevice::ReadOnly)) {
+		result.error  = file.errorString();
+		result.unread = true;
+		return result;
+	}
+	result		  = readFile(file, turn, type, settings, stop, options);
+	result.unread = file.hasFailed();
 
 	return result;
 }

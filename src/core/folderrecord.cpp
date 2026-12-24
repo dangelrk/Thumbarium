@@ -9,7 +9,7 @@
 #include <QVariant>
 #include <QSqlQuery>
 
-const QString FolderRecord::mTableDefinition = "CREATE TABLE Folder (id INTEGER PRIMARY KEY, name TEXT NOT NULL ON CONFLICT FAIL, parent INTEGER DEFAULT NULL REFERENCES Folder (id) ON DELETE CASCADE ON UPDATE CASCADE, type INTEGER DEFAULT 0, UNIQUE (parent, name))";
+const QString FolderRecord::mTableDefinition = "CREATE TABLE Folder (id INTEGER PRIMARY KEY, name TEXT NOT NULL ON CONFLICT FAIL, parent INTEGER DEFAULT NULL REFERENCES Folder (id) ON DELETE CASCADE ON UPDATE CASCADE, type INTEGER DEFAULT 0, token TEXT, UNIQUE (parent, name))";
 const DataBase::Id FolderRecord::TopLevel = 0;
 
 void FolderRecord::prepareFields(QSqlQuery &query) const

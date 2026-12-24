@@ -19,6 +19,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <thread>
+
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -86,6 +88,11 @@ class TestCatalog : public QObject
 		void remove();
 		void removeCancelled();
 		void removeInPortions();
+		void shortDropout();
+		void keepsWhatIsKnown();
+		void numbersGivenAgain();
+		void removedMeanwhile();
+		void coverOfSuspect();
 		void convertPages();
 		void readerSurvives();
 		void readerIsReplaced();
@@ -316,13 +323,15 @@ void TestCatalog::olderCatalog()
 	addPhoto("a.jpg");
 	QVERIFY(scanSource() != 0);
 	count("DROP INDEX PreviewBytes");
+	count("DROP INDEX DetailCover");
+	count("ALTER TABLE Folder DROP COLUMN token");
 	for(const char *column : {"album", "bitrate", "info", "cover", "coverkey"}) count(QString("ALTER TABLE Detail DROP COLUMN %1").arg(column));
 	count("CREATE INDEX EntryFingerprint ON Entry (fingerprint)");
 	count("PRAGMA user_version = 1");
 	mDB->close();
 
 	QVERIFY2(mDB->open(), qPrintable(mDB->errorText()));
-	QCOMPARE(count("PRAGMA user_version"), 2);
+	QCOMPARE(count("PRAGMA user_version"), 3);
 	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
 	QCOMPARE(count("SELECT count(*) FROM Detail WHERE album IS NULL AND cover IS NULL"), 1);
 	QCOMPARE(count("SELECT count(*) FROM sqlite_master WHERE name = 'EntryFingerprint'"), 0);
@@ -1340,6 +1349,109 @@ void TestCatalog::remove()
 	QCOMPARE(state(), before);
 	for(const char *table : {"Folder", "Entry", "Preview", "Detail", "Medium"}) QCOMPARE(count(QString("SELECT count(*) FROM %1").arg(table)), 0);
 	QVERIFY(QFileInfo(mFile).size() < size / 4);
+}
+
+// A drive that is back after a moment: its files are not damaged
+void TestCatalog::shortDropout()
+{
+	addPhoto("a.jpg");
+	const DataBase::Id medium = scanSource();
+	count("UPDATE Entry SET status = 5");
+
+	const QString file = mSource.filePath("a.jpg");
+	QVERIFY(QFile::rename(file, file + ".away"));
+	ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+	job.setContentOnly(true);
+	std::thread back([file] {
+		QThread::msleep(250);
+		QFile::rename(file + ".away", file);
+	});
+	const Job::Result result = run(job);
+	back.join();
+	QCOMPARE(result, Job::Succeeded);
+	QCOMPARE(job.failedFiles(), 0);
+	QCOMPARE(count("SELECT status FROM Entry"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+}
+
+// The file is gone, but not its pictures
+void TestCatalog::keepsWhatIsKnown()
+{
+	addPhoto("a.jpg");
+	const DataBase::Id medium = scanSource();
+	count("UPDATE Entry SET status = 5");
+	QVERIFY(QFile::remove(mSource.filePath("a.jpg")));
+	addPhoto("b.jpg");
+
+	for(int i = 0; i < 2; i++) {
+		QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+		QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'a.jpg'"), 3);
+		QCOMPARE(count("SELECT count(*) FROM Preview JOIN Entry e ON e.id = entry WHERE filename = 'a.jpg'"), 2);
+		QCOMPARE(count("SELECT count(*) FROM Detail JOIN Entry e ON e.id = entry WHERE filename = 'a.jpg'"), 1);
+	}
+}
+
+// While a question is open, another program removes the medium and reads in another
+// one: it gets the same numbers
+void TestCatalog::numbersGivenAgain()
+{
+	addPhoto("sub/a.jpg");
+	addPhoto("b.jpg");
+	const DataBase::Id medium = scanSource();
+	QVERIFY(QDir(mSource.filePath("sub")).removeRecursively());
+
+	ScanJob job(mFile, mSource.path(), medium, [&](const ScanJob::Summary &) {
+		DataBase other;
+		other.setFile(mFile);
+		if(!other.init() || !other.open()) return ScanJob::Cancel;
+		QSqlQuery query = other.newQuery();
+		for(const char *sql : {"CREATE TEMP TABLE F AS SELECT * FROM Folder", "CREATE TEMP TABLE E AS SELECT * FROM Entry", "DELETE FROM Folder", "UPDATE F SET token = 'other'",
+							   "INSERT INTO Folder SELECT * FROM F", "INSERT INTO Entry SELECT * FROM E"}) if(!query.exec(sql)) return ScanJob::Cancel;
+		return ScanJob::RemoveMissing;
+	});
+	QCOMPARE(run(job), Job::Failed);
+	QVERIFY2(job.errorText().contains("no longer in the catalog"), qPrintable(job.errorText()));
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Medium"), 0);
+}
+
+// One file is removed by another program just while it is read
+void TestCatalog::removedMeanwhile()
+{
+	for(int i = 0; i < 100; i++) addPhoto(QString("%1.jpg").arg(i), i);
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	bool	removed = false;
+	connect(&job, &ScanJob::stored, &job, [&] {
+		if(removed) return;
+		removed = true;
+		DataBase other;
+		other.setFile(mFile);
+		if(!other.init() || !other.open()) return;
+		other.newQuery().exec("DELETE FROM Entry WHERE status <> 0");
+	}, Qt::DirectConnection);
+	QCOMPARE(run(job), Job::Succeeded);
+	QVERIFY(removed);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status <> 0"), 0);
+}
+
+// The file with the picture of the album is read last, after a crash
+void TestCatalog::coverOfSuspect()
+{
+	const auto song = [this](int i, const QImage &cover) { return TestFiles::write(mSource.filePath(QString("%1.flac").arg(i)), TestFiles::flac({"TITLE=" + QByteArray::number(i)}, TestFiles::encoded(cover, "JPG"))); };
+	const QImage first = TestFiles::picture(300, 300);
+	for(int i = 0; i < 10; i++) QVERIFY(song(i, first));
+	const DataBase::Id medium = scanSource();
+	const int owner = count("SELECT entry FROM Detail WHERE cover = entry");
+	QCOMPARE(count("SELECT count(*) FROM Detail WHERE cover = entry"), 1);
+
+	QVERIFY(song(count(QString("SELECT CAST(filename AS INTEGER) FROM Entry WHERE id = %1").arg(owner)), TestFiles::picture(300, 300, 3)));
+	count(QString("UPDATE Entry SET status = 2 WHERE id = %1").arg(owner));
+	ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+	job.setContentOnly(true);
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 10);
+	QCOMPARE(count("SELECT count(*) FROM Detail WHERE cover = entry"), 2);
 }
 
 void TestCatalog::removeInPortions()

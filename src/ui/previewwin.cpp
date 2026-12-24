@@ -49,6 +49,12 @@ PreviewWin::PreviewWin(CatalogReader *reader, const EntryModel *model, int row, 
 	mClear->setInterval(200);
 	connect(mClear, &QTimer::timeout, mView, &PreviewView::clear);
 
+	mAgain = new QTimer(this);
+	mAgain->setSingleShot(true);
+	mAgain->setInterval(3000);
+	connect(mAgain, &QTimer::timeout, this, &PreviewWin::load);
+
+	connect(model, &EntryModel::itemRefreshed, this, [this](DataBase::Id file) { if(file == mEntry) modelChanged(); });
 	connect(model, &QAbstractItemModel::modelReset, this, &PreviewWin::modelChanged);
 
 	go(row);
@@ -75,15 +81,25 @@ void PreviewWin::go(int row)
 	if((row < 0) || (row >= mModel->rowCount())) return;
 
 	const DataBase::Id before = mEntry;
+	const size_t	   stamp  = mStamp;
 
 	mRow   = row;
 	mEntry = mModel->item(row).id;
+	mStamp = EntryModel::stamp(mModel->item(row));
 	setWindowTitle(tr("%1 (%2 of %3)").arg(mModel->item(row).name).arg(row + 1 - mModel->folderCount()).arg(mModel->fileCount()));
-	if(mEntry == before) return;		// only its row has changed
+	if((mEntry == before) && (mStamp == stamp)) return;		// only its row has changed
+	if(mEntry != before) mClear->start();
+	load();
+}
+
+void PreviewWin::load()
+{
+	const int row = mModel->rowOf(mEntry);
+	if(row < 0) return;
 
 	const DataBase::Id entry = mEntry, source = mModel->item(row).source();
 	const QPointer<PreviewWin> self(this);
-	mClear->start();
+	mAgain->stop();
 	mReader->replace([self, entry, source](const CatalogReader::Reading &reading) {
 		PreviewView::Pictures pictures;
 		if(!pictures.load(&reading.db, source)) return false;
@@ -93,5 +109,7 @@ void PreviewWin::go(int row)
 			self->mView->showPictures(entry, pictures);
 		});
 		return true;
+	}, [self] {
+		if(self != nullptr) self->mAgain->start();
 	});
 }

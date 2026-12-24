@@ -2,6 +2,7 @@
 // Copyright (C) 2015-2026 Ronny Krueger
 
 #include "appsettings.h"
+#include "background.h"
 #include "documentreader.h"
 #include "icons.h"
 #include "mainwin.h"
@@ -12,6 +13,8 @@
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QTranslator>
+
+#include <memory>
 
 extern const char BuildTime[];		// made by scripts/buildtime.cmake
 
@@ -44,8 +47,12 @@ int main(int argc, char *argv[])
 	// a catalog given on the command line, or the last one
 	const QStringList arguments = QApplication::arguments();
 	const QString	  last		= AppSettings().value("lastCatalog").toString();
-	if(arguments.size() > 1)		  win.useCatalog(arguments.at(1), false);
-	else if(QFileInfo::exists(last)) win.useCatalog(last, false);
+	if(arguments.size() > 1) {
+		win.useCatalog(arguments.at(1), false);
+	} else if(!last.isEmpty()) {
+		const auto there = std::make_shared<bool>(false);
+		if(Background::run(&win, MainWin::tr("Opening the catalog ..."), [there, last] { *there = QFileInfo::exists(last); }) && *there) win.useCatalog(last, false);
+	}
 
 	return app.exec();
 }

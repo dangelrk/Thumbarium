@@ -56,6 +56,9 @@ class DataBase
 		bool beginTransaction();
 		// The last transaction failed because another program holds the catalog
 		bool isBusy() const { return mBusy; }
+		bool checkBusy();		// whether it does right now
+		// How long to wait for another program, before open(). Nothing can be cancelled meanwhile.
+		void setPatience(int ms) { mPatience = ms; }
 		bool commit();
 		bool rollback();
 
@@ -71,6 +74,7 @@ class DataBase
 		QSqlDatabase	 mHandle;
 		bool			 mActiveTransaction;
 		bool			 mBusy = false;
+		int				 mPatience = 30000;
 		SettingsRecord	*mSettings;
 
 		Cipher	mCipher;

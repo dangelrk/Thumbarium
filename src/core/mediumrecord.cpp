@@ -196,7 +196,7 @@ void MediumRecord::addSerials(const MediumRecord &other)
 
 // Network and subst drives of Windows show the number of the disk behind them, so
 // the same disk can seem to be there several times
-static bool isRealVolume(const QString &path)
+bool MediumRecord::isReal(const QString &path)
 {
 #ifdef Q_OS_WIN
 	return QStorageInfo(path).device().startsWith("\\\\?\\Volume{");
@@ -209,7 +209,7 @@ static bool isRealVolume(const QString &path)
 QList<MediumRecord::Place> MediumRecord::locate(bool quick) const
 {
 	// still where it was; otherwise all drives are asked, which can take a while
-	if(!path.isEmpty() && (quick || !isRealVolume(path)) && QDir(path).exists() && (match(fromPath(path)) == Same)) return {Place{path, Same}};
+	if(!path.isEmpty() && (quick || !isReal(path)) && QDir(path).exists() && (match(fromPath(path)) == Same)) return {Place{path, Same}};
 
 	QList<Place> certain, unsure, indirect;
 	QStringList	 seen, devices;
@@ -233,7 +233,7 @@ QList<MediumRecord::Place> MediumRecord::locate(bool quick) const
 
 		// one volume can be mounted at several places
 		const QString device = QString::fromUtf8(QStorageInfo(candidate).device());
-		if(!isRealVolume(candidate)) {
+		if(!isReal(candidate)) {
 			indirect << Place{candidate, Same};
 			continue;
 		}

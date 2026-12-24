@@ -86,6 +86,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>It is write-protected. Copy it to a place where it can be written.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The existing file cannot be replaced.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -479,6 +483,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Opening the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Password for &quot;%1&quot;:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -543,6 +551,10 @@
         </message>
         <message>
             <source>The catalog does not know yet where &quot;%1&quot; is. Please use &quot;Refresh medium&quot; once and choose its folder.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Looking for the medium ...</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1000,6 +1012,13 @@
         </message>
     </context>
     <context>
+        <name>QProgressDialog</name>
+        <message>
+            <source>Cancel</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>RemoveJob</name>
         <message>
             <source>Removing entries</source>
@@ -1041,11 +1060,23 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The medium &quot;%1&quot; is no longer in the catalog, another program has removed it.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Another program is using the catalog and did not let this one write. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>There is no space left where the catalog is. What has been read is kept.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>The catalog cannot be read or written. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Another program is writing to the catalog, waiting for it</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1090,6 +1121,10 @@
         </message>
         <message>
             <source>Entering changes</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Only a part of the file could be read</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1181,6 +1216,10 @@
         </message>
         <message>
             <source>Drive or folder</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Looking at the drive ...</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

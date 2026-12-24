@@ -16,7 +16,6 @@
 #include <QVariant>
 
 #include <algorithm>
-#include <limits>
 #include <numeric>
 
 static const int ShownFiles = 50000;		// at once, more on demand
@@ -24,6 +23,7 @@ static const int Page		= 20000;		// files looked at with one query, a scan has t
 static const int FirstBatch = 100;			// ms; whatever is ready by then comes sorted in one go
 static const int NextBatch	= 300;			// ms
 static const int MostThumbs = 400;			// asked for at once
+static const int LaterThumbs = 2000;		// a large screen shows this many small ones
 
 static const char *Columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken, d.width, d.height, d.codec, d.cover";
 
@@ -40,6 +40,8 @@ struct EntrySearch {
 	qsizetype		   next	   = 0;		// in "folders"
 	DataBase::Id	   last	   = 0;		// file
 	DataBase::Id	   highest = -1;	// in the catalog when the search began
+	bool			   complete = false;	// up to "highest"
+	QList<EntryModel::Item> found;		// not delivered yet
 	QHash<QString, QString> codecs;		// a few names for thousands of files
 
 	bool matches(const DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const;
@@ -57,7 +59,7 @@ static QString plainPart(const QString &text)
 	QString best, run;
 
 	for(const QChar c : text) {
-		if((c.unicode() < 128) && (c != 'k') && (c != 'K') && (c != 's') && (c != 'S')) run += c;		// these two have relatives, see Unicode case folding
+		if((c.unicode() < 128) && (c != 'k') && (c != 'K') && (c != 's') && (c != 'S') && (c != ';') && (c != '`')) run += c;		// these have relatives, see Unicode case folding
 		else																					 run.clear();
 		if(run.size() > best.size()) best = run;
 	}
@@ -207,7 +209,7 @@ static void sortItems(QList<EntryModel::Item> &items, EntryModel::SortKey key, Q
 
 EntryModel::EntryModel(QObject *parent) : QAbstractListModel(parent), mTree(std::make_shared<FolderTree>()), mLimit(ShownFiles)
 {
-	mThumbs.setMaxCost(96 * 1024);		// KiB
+	mThumbs.setMaxCost(256 * 1024);		// KiB, all that fit on a large screen
 
 	// what is painted together is asked for together
 	mThumbTimer = new QTimer(this);
@@ -271,6 +273,8 @@ void EntryModel::setReaders(CatalogReader *list, CatalogReader *thumbs)
 	mNumber++;
 	mSearch.reset();
 	mAsked.clear();
+	mLater.clear();
+	mRestart = false;
 	mThumbs.clear();
 	mBusy	 = false;
 	mHasMore = false;
@@ -313,13 +317,16 @@ void EntryModel::load(DataBase::Id folder, const Filter &filter, bool quietly)
 	mPattern	 = filter.regex ? QRegularExpression(mFilter.text, QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption) : QRegularExpression();
 	mShown		 = quietly ? qMax(mShown, mLimit) : mLimit;
 
+	mRestart	 = false;
+
 	mSearch			 = std::make_shared<EntrySearch>();
 	mSearch->folder	 = folder;
 	mSearch->filter	 = mFilter;
 	mSearch->pattern = mPattern;
 	mSearch->whole	 = isSearch();
 	if(mSearch->whole && (folder != FolderRecord::TopLevel)) {
-		mSearch->below = mTree->below(folder);
+		mSearch->below	 = mTree->below(folder);
+		mSearch->highest = mTree->highestFile();		// later ones may be in folders that are not in the tree yet
 		// a small part of the catalog: no need to look at all the rest
 		if((mSearch->below.size() < 5000) && (mSearch->below.size() < mTree->nodes().size() / 10 + 2)) {
 			mSearch->byFolder = true;
@@ -362,11 +369,18 @@ void EntryModel::loadNew()
 		return;
 	}
 
+	// not to the end because of an error: go on there
+	if(!mSearch->complete) {
+		if(mRestart) load(mFolder, mFilter, true);
+		else		 start(false);
+		return;
+	}
+
 	// everything new has a higher number
 	if(mFolder != FolderRecord::TopLevel) mSearch->below = mTree->below(mFolder);
 	mSearch->byFolder = false;
 	mSearch->last	  = qMax(mSearch->last, mSearch->highest);
-	mSearch->highest  = -1;
+	mSearch->highest  = (mFolder == FolderRecord::TopLevel) ? -1 : qMax(mSearch->last, mTree->highestFile());
 	start(false);
 }
 
@@ -375,20 +389,20 @@ void EntryModel::start(bool quietly)
 {
 	const quint64 number = ++mNumber;
 	const auto	  search = mSearch;
-	const auto	  found	 = std::make_shared<QList<Item>>();		// kept if the connection has to be made again
 	const auto	  began	 = std::make_shared<bool>(false);		// something was delivered already
 	const bool	  fresh	 = mStale || quietly;					// replaces what is shown
 	const qsizetype room = mShown - (fresh ? 0 : fileCount());
-	const auto	  taken	 = std::make_shared<qsizetype>(0);
+	const auto	  taken	 = std::make_shared<qsizetype>(search->found.size());
 	const SortKey		key	  = mSortKey;
 	const Qt::SortOrder order = mSortOrder;
 
+	search->complete = false;
 	mBusy	  = true;
 	mHasMore  = false;
 	mProgress = 0.0;
 	emit stateChanged();
 
-	mReader->replace([this, number, search, found, began, fresh, room, taken, key, order, quietly](const CatalogReader::Reading &reading) {
+	mReader->replace([this, number, search, began, fresh, room, taken, key, order, quietly](const CatalogReader::Reading &reading) {
 		QSqlQuery	  query = reading.db.newQuery();
 		QElapsedTimer timer;
 		timer.start();
@@ -403,15 +417,16 @@ void EntryModel::start(bool quietly)
 		const auto send = [&](bool finished, bool more) {
 			const double progress = finished ? 1.0 : search->byFolder ? static_cast<double>(search->next) / qMax<qsizetype>(1, search->folders.size()) : static_cast<double>(search->last) / qMax<DataBase::Id>(1, search->highest);
 			const bool	 first	  = !*began;
-			if(finished && first && fresh) sortItems(*found, key, order);
-			reading.deliver([this, number, items = *found, first = first && fresh, finished, quietly, progress, more, key, order] {
+			if(finished && first && fresh) sortItems(search->found, key, order);
+			search->complete = finished && !more;
+			reading.deliver([this, number, items = search->found, first = first && fresh, finished, quietly, progress, more, key, order] {
 				if(number != mNumber) return;
 				mProgress = progress;
 				if(finished) mHasMore = more;
 				receive(items, first, finished, quietly, finished && (key == mSortKey) && (order == mSortOrder));
 			});
 			*began = true;
-			found->clear();
+			search->found.clear();
 			timer.restart();
 		};
 
@@ -424,7 +439,7 @@ void EntryModel::start(bool quietly)
 		const NaturalOrder natural;
 		while(search->byFolder ? (search->next < search->folders.size()) : (search->last < search->highest)) {
 			if(reading.isStopped()) return false;
-			const DataBase::Id until = search->byFolder ? std::numeric_limits<DataBase::Id>::max() : qMin(search->last + Page, search->highest);
+			const DataBase::Id until = search->byFolder ? search->highest : qMin(search->last + Page, search->highest);
 			int bound = 0;
 			if(search->byFolder) query.bindValue(bound++, search->folders.at(search->next));
 			query.bindValue(bound++, search->last);
@@ -448,7 +463,7 @@ void EntryModel::start(bool quietly)
 				}
 				(*taken)++;
 				item.key = natural.key(item.name);
-				found->append(item);
+				search->found.append(item);
 				if(!quietly && ((count & 255) == 0) && (timer.elapsed() > (*began ? NextBatch : FirstBatch))) send(false, false);
 			}
 			if(query.lastError().isValid()) return false;
@@ -463,9 +478,10 @@ void EntryModel::start(bool quietly)
 		}
 		send(true, false);
 		return true;
-	}, [this, number] {
+	}, [this, number, quietly, began] {
 		if(number != mNumber) return;
-		mBusy = false;
+		mBusy	 = false;
+		mRestart = quietly && !*began;
 		if(mStale) replaceItems(folders());
 		emit stateChanged();
 		emit failed();
@@ -479,6 +495,7 @@ void EntryModel::replaceItems(const QList<Item> &items)
 	mFolderCount = static_cast<int>(std::count_if(mItems.cbegin(), mItems.cend(), [](const Item &item) { return item.isFolder; }));
 	mRows.clear();
 	mWanted.clear();
+	mLater.clear();
 	mStale	= false;
 	mSorted = true;
 	endResetModel();
@@ -487,10 +504,17 @@ void EntryModel::replaceItems(const QList<Item> &items)
 void EntryModel::receive(QList<Item> items, bool first, bool finished, bool quietly, bool sorted)
 {
 	if(first) {
-		// pictures of files that are read now may be new
-		if(quietly) for(const Item &item : std::as_const(mItems)) if(item.isWaiting()) mThumbs.remove(item.id);
 		if(!sorted) sortItems(items, mSortKey, mSortOrder);
-		replaceItems(folders() + items);
+		if(quietly && !mSorted && isSearch()) {
+			// Somebody looks at hits in the order they were found: it stays, new ones follow
+			QList<Item> known, added;
+			for(const Item &item : std::as_const(items)) ((rowOf(item.id) >= 0) ? known : added) << item;
+			std::sort(known.begin(), known.end(), [this](const Item &a, const Item &b) { return rowOf(a.id) < rowOf(b.id); });
+			replaceItems(known + added);
+			mSorted = false;
+		} else {
+			replaceItems(folders() + items);
+		}
 	} else if(!items.isEmpty()) {
 		beginInsertRows(QModelIndex(), static_cast<int>(mItems.size()), static_cast<int>(mItems.size() + items.size() - 1));
 		mItems += items;
@@ -545,9 +569,8 @@ void EntryModel::refresh(int first, int last)
 		reading.deliver([this, items] {
 			for(const Item &item : items) {
 				const int row = rowOf(item.id);
-				if((row < 0) || (mItems.at(row).status == item.status)) continue;
+				if((row < 0) || (stamp(mItems.at(row)) == stamp(item))) continue;
 				mItems[row] = item;
-				mThumbs.remove(item.id);
 				emit dataChanged(index(row), index(row));
 				emit itemRefreshed(item.id);
 			}
@@ -572,6 +595,17 @@ int EntryModel::rowOf(DataBase::Id file) const
 		for(int row = mFolderCount; row < mItems.size(); row++) mRows.insert(mItems.at(row).id, row);
 	}
 	return mRows.value(file, -1);
+}
+
+int EntryModel::rowOfFolder(DataBase::Id folder) const
+{
+	for(int row = 0; row < mFolderCount; row++) if(mItems.at(row).id == folder) return row;
+	return -1;
+}
+
+size_t EntryModel::stamp(const Item &item)
+{
+	return qHashMulti(0, item.name, item.size, item.time, static_cast<int>(item.status), item.cover);
 }
 
 int EntryModel::rowCount(const QModelIndex &parent) const
@@ -600,10 +634,11 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 		case Qt::DecorationRole: {
 			// these have none
 			if(entry.isFolder || (entry.type == FileType::GT_UNKNOWN) || (entry.status == EntryRecord::ES_PENDING)) return QPixmap();
-			const QPixmap *thumb = mThumbs.object(entry.id);
-			if(thumb != nullptr) return *thumb;
+			const size_t now   = stamp(entry);
+			const Thumb *thumb = mThumbs.object(entry.id);
+			if((thumb != nullptr) && (thumb->stamp == now)) return thumb->picture;
 			if(mThumbReader != nullptr) {
-				mWanted.append({entry.id, entry.source()});
+				mWanted.append({entry.id, entry.source(), now});
 				if(!mThumbTimer->isActive()) mThumbTimer->start();
 			}
 			return QPixmap();
@@ -613,55 +648,77 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 	}
 }
 
+void EntryModel::retryThumbs()
+{
+	if(!mAsked.isEmpty()) loadThumbs();
+}
+
 // What was painted last comes first
 void EntryModel::loadThumbs()
 {
-	QList<Wanted> wanted;
-	QSet<Wanted>  seen;
+	QList<Wanted>	   wanted, later;
+	QSet<DataBase::Id> seen;
 
-	for(const QList<Wanted> &list : {mWanted, mAsked}) {
+	for(const QList<Wanted> &list : {mWanted, mAsked, mLater}) {
 		for(const Wanted &one : list) {
-			if((wanted.size() >= MostThumbs) || seen.contains(one)) continue;
-			seen << one;
-			wanted << one;
+			if(seen.contains(one.file) || (later.size() >= LaterThumbs)) continue;
+			seen << one.file;
+			((wanted.size() < MostThumbs) ? wanted : later) << one;
 		}
 	}
 	mWanted.clear();
 	mAsked = wanted;
+	mLater = later;
 	if(wanted.isEmpty() || (mThumbReader == nullptr)) return;
 
 	const auto next = std::make_shared<qsizetype>(0);
 	mThumbReader->replace([this, wanted, next](const CatalogReader::Reading &reading) {
-		typedef QPair<DataBase::Id, QImage> Picture;
-		QList<Picture> pictures;
-		QElapsedTimer  timer;
-		QSqlQuery	   query = reading.db.newQuery();
+		QList<QImage> pictures;
+		QElapsedTimer timer;
+		QSqlQuery	  query = reading.db.newQuery();
+		const auto	  send	= [&] {
+			timer.restart();
+			if(pictures.isEmpty()) return;
+			reading.deliver([this, pictures] {
+				mThumbFailures = 0;
+				// they are read in this order
+				for(const QImage &picture : pictures) {
+					if(mAsked.isEmpty()) break;
+					const Wanted one = mAsked.takeFirst();
+					mThumbs.insert(one.file, new Thumb{QPixmap::fromImage(picture), one.stamp}, 1 + picture.width() * picture.height() / 256);
+					const int row = rowOf(one.file);
+					if(row >= 0) emit dataChanged(index(row), index(row), {Qt::DecorationRole});
+				}
+				if(mAsked.isEmpty() && !mLater.isEmpty() && !mThumbTimer->isActive()) mThumbTimer->start();
+			});
+			pictures.clear();
+		};
 
 		timer.start();
 		query.prepare("SELECT image, position FROM Preview WHERE entry = ? AND kind = 0 LIMIT 1");
 		while((*next < wanted.size()) && !reading.isStopped()) {
-			const DataBase::Id source = wanted.at(*next).second;
+			const DataBase::Id source = wanted.at(*next).source;
 			query.bindValue(0, source);
-			if(!query.exec()) return false;
+			if(!query.exec()) {
+				send();
+				return false;
+			}
 			QImage image;
 			if(query.next()) image.loadFromData(ThumbnailRecord::jpeg(&reading.db, source, MediaPreview::Thumb, query.value(1).toInt(), query.value(0).toByteArray()));
 			query.finish();
-			pictures << Picture(wanted.at(*next).first, image);
+			pictures << image;
 			(*next)++;
-
-			if((timer.elapsed() < 40) && (*next < wanted.size())) continue;
-			timer.restart();
-			reading.deliver([this, pictures] {
-				// they are read in this order
-				mAsked.remove(0, qMin(pictures.size(), mAsked.size()));
-				for(const Picture &picture : pictures) {
-					mThumbs.insert(picture.first, new QPixmap(QPixmap::fromImage(picture.second)), 1 + picture.second.width() * picture.second.height() / 256);
-					const int row = rowOf(picture.first);
-					if(row >= 0) emit dataChanged(index(row), index(row), {Qt::DecorationRole});
-				}
-			});
-			pictures.clear();
+			if(timer.elapsed() >= 40) send();
 		}
+		send();
 		return true;
+	}, [this] {
+		// one that can never be read must not hold up the others
+		if((++mThumbFailures > 2) && !mAsked.isEmpty()) {
+			const Wanted one = mAsked.takeFirst();
+			mThumbs.insert(one.file, new Thumb{QPixmap(), one.stamp}, 1);
+			mThumbFailures = 0;
+		}
+		emit failed();
 	});
 }

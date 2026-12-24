@@ -90,15 +90,16 @@ bool DataBase::open(const QString &password)
 	}
 
 	mHandle.setDatabaseName(mFileName);
-	mHandle.setConnectOptions("QSQLITE_BUSY_TIMEOUT=30000");
+	mHandle.setConnectOptions(QString("QSQLITE_BUSY_TIMEOUT=%1").arg(mPatience));
 	if(!mHandle.open()) {
 		mError = mHandle.lastError().text();
 		return false;
 	}
 
 	const int application = pragma("application_id");
+	mBusy = false;
 	if((application < 0) && !mError.isEmpty()) {
-		// in use, nobody knows what it is
+		mBusy = true;		// nobody knows what it is
 	} else if(application != ApplicationId) {
 		mError = tr("This is not a Thumbarium catalog.");
 	} else if(pragma("user_version") > SchemaVersion) {
@@ -252,7 +253,7 @@ bool DataBase::replaceBy(const QString &fileName)
 bool DataBase::createTables(const QString &password)
 {
 	mHandle.setDatabaseName(mFileName);
-	mHandle.setConnectOptions("QSQLITE_BUSY_TIMEOUT=30000");
+	mHandle.setConnectOptions(QString("QSQLITE_BUSY_TIMEOUT=%1").arg(mPatience));
 	if(!mHandle.open()) {
 		mError = mHandle.lastError().text();
 		return false;
@@ -332,6 +333,11 @@ bool DataBase::execute(const char *sql)
 	const bool ok = query.exec(sql);
 	mBusy = !ok && isBusyCode(query.lastError().nativeErrorCode());
 	return ok;
+}
+
+bool DataBase::checkBusy()
+{
+	return isOpen() && !execute("SELECT count(*) FROM sqlite_master") && mBusy;
 }
 
 bool DataBase::beginTransaction()

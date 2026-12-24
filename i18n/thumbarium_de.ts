@@ -86,6 +86,10 @@
             <translation>Der Katalog ist beschädigt.</translation>
         </message>
         <message>
+            <source>It is write-protected. Copy it to a place where it can be written.</source>
+            <translation>Er ist schreibgeschützt. Bitte dorthin kopieren, wo geschrieben werden kann.</translation>
+        </message>
+        <message>
             <source>The existing file cannot be replaced.</source>
             <translation>Die vorhandene Datei kann nicht ersetzt werden.</translation>
         </message>
@@ -479,6 +483,10 @@
             <translation>Aufsteigend</translation>
         </message>
         <message>
+            <source>Opening the catalog ...</source>
+            <translation>Öffnet den Katalog ...</translation>
+        </message>
+        <message>
             <source>Password for &quot;%1&quot;:</source>
             <translation>Passwort für „%1“:</translation>
         </message>
@@ -544,6 +552,10 @@
         <message>
             <source>The catalog does not know yet where &quot;%1&quot; is. Please use &quot;Refresh medium&quot; once and choose its folder.</source>
             <translation>Der Katalog weiß noch nicht, wo „%1“ liegt. Bitte einmal „Medium auffrischen“ wählen und den Ordner angeben.</translation>
+        </message>
+        <message>
+            <source>Looking for the medium ...</source>
+            <translation>Sucht das Medium ...</translation>
         </message>
         <message>
             <source>Please connect the medium &quot;%1&quot;.</source>
@@ -1000,6 +1012,13 @@
         </message>
     </context>
     <context>
+        <name>QProgressDialog</name>
+        <message>
+            <source>Cancel</source>
+            <translation>Abbrechen</translation>
+        </message>
+    </context>
+    <context>
         <name>RemoveJob</name>
         <message>
             <source>Removing entries</source>
@@ -1041,12 +1060,24 @@
             <translation>Das Medium ist nicht im Katalog.</translation>
         </message>
         <message>
+            <source>The medium &quot;%1&quot; is no longer in the catalog, another program has removed it.</source>
+            <translation>Das Medium „%1“ ist nicht mehr im Katalog, ein anderes Programm hat es entfernt.</translation>
+        </message>
+        <message>
+            <source>Another program is using the catalog and did not let this one write. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
+            <translation>Ein anderes Programm benutzt den Katalog und hat dieses nicht schreiben lassen. Was gelesen wurde, bleibt erhalten, „Medium auffrischen“ macht dort weiter.</translation>
+        </message>
+        <message>
             <source>There is no space left where the catalog is. What has been read is kept.</source>
             <translation>Am Ort des Katalogs ist kein Platz mehr. Was gelesen ist, bleibt erhalten.</translation>
         </message>
         <message>
             <source>The catalog cannot be read or written. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
             <translation>Der Katalog lässt sich nicht lesen oder schreiben. Was gelesen ist, bleibt erhalten; „Medium auffrischen“ macht dort weiter.</translation>
+        </message>
+        <message>
+            <source>Another program is writing to the catalog, waiting for it</source>
+            <translation>Ein anderes Programm schreibt in den Katalog, wartet darauf</translation>
         </message>
         <message>
             <source>The catalog cannot be written, trying again</source>
@@ -1091,6 +1122,10 @@
         <message>
             <source>Entering changes</source>
             <translation>Trägt Änderungen ein</translation>
+        </message>
+        <message>
+            <source>Only a part of the file could be read</source>
+            <translation>Nur ein Teil der Datei war lesbar</translation>
         </message>
         <message>
             <source>Reading took too long</source>
@@ -1182,6 +1217,10 @@
         <message>
             <source>Drive or folder</source>
             <translation>Laufwerk oder Ordner</translation>
+        </message>
+        <message>
+            <source>Looking at the drive ...</source>
+            <translation>Sieht sich das Laufwerk an ...</translation>
         </message>
         <message>
             <source>This folder does not exist.</source>

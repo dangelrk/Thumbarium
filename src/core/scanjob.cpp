@@ -35,6 +35,9 @@ static const int NamePortion = 5000;
 // from this size on the small pictures come first on a slow drive, see ScanJob::Photos
 static const qint64 ManyPhotos = 5LL * 1024 * 1024 * 1024;
 
+static const int BusyStep	= 2000;			// ms, for another program that writes; then it looks whether to stop
+static const int BusyLimit	= 30000;		// ms, if it is not to wait forever
+
 static const double SmallEffort = 0.2;		// also a photo of which only the start is read
 
 // rough effort of a file compared to a photo, for the progress bar
@@ -113,7 +116,8 @@ Job::Result ScanJob::work()
 	const StayAwake awake;
 
 	db.setFile(mCatalog);
-	if(!db.init() || !db.open()) return fail(db.errorText());
+	db.setPatience(BusyStep);
+	if(!db.init() || !openCatalog(db)) return isCancelled() ? Cancelled : fail(db.errorText());
 	mSettings = db.getSettings()->values();
 
 	const QString root = QDir(mPath).canonicalPath();
@@ -148,6 +152,7 @@ Job::Result ScanJob::work()
 	mOptical  = mVolume.isOptical();
 	mRotating = !mOptical && Drive::isRotating(mPath);
 	mNetwork  = Drive::isNetwork(mPath);
+	mReal	  = MediumRecord::isReal(mPath);
 
 	// Without the names of all files there is nothing to continue with, and it
 	// must be this medium for certain
@@ -192,6 +197,7 @@ Job::Result ScanJob::catalogError()
 	if(isCancelled()) return Cancelled;
 
 	if(mGone) return fail(tr("The medium \"%1\" is no longer in the catalog, another program has removed it.").arg(mName));
+	if(mTaken) return fail(tr("A medium with the name %1 already exists.").arg(mName));
 	if(mBusy) return fail(tr("Another program is using the catalog and did not let this one write. What has been read is kept, \"Refresh medium\" continues from there."));
 
 	const QStorageInfo volume(QFileInfo(mCatalog).absolutePath());
@@ -201,16 +207,18 @@ Job::Result ScanJob::catalogError()
 
 bool ScanJob::attempt(DataBase &db, bool writing, const Step &step)
 {
+	QElapsedTimer waiting;
 	for(int tries = 1;; tries++) {
 		if((!writing || (db.beginTransaction() && isStillThere(db))) && step() && (!writing || db.commit())) {
 			mBusy = false;
 			return true;
 		}
-		mBusy = writing && db.isBusy();
+		mBusy = (writing && db.isBusy()) || (!db.transactionActive() && db.checkBusy());
 
 		if(db.transactionActive()) db.rollback();
-		if(mGone) return false;
-		if(mBusy && mPatient && !isCancelled()) {		// nothing is broken, only slow
+		if(mGone || mTaken) return false;
+		if(mBusy && !waiting.isValid()) waiting.start();
+		if(mBusy && !isCancelled() && (mPatient || (waiting.elapsed() < BusyLimit))) {		// nothing is broken, only slow
 			announce(tr("Another program is writing to the catalog, waiting for it"));
 			for(int i = 0; (i < 10) && !isCancelled(); i++) msleep(100);
 			tries = 0;
@@ -225,6 +233,19 @@ bool ScanJob::attempt(DataBase &db, bool writing, const Step &step)
 		}
 		if(!reconnect(db)) return false;
 	}
+}
+
+// Also waits if another program holds it, e.g. to compact it
+bool ScanJob::openCatalog(DataBase &db)
+{
+	QElapsedTimer waiting;
+
+	waiting.start();
+	while(!db.open()) {
+		if(!db.isBusy() || isCancelled() || (!mPatient && (waiting.elapsed() > BusyLimit))) return false;
+		announce(tr("Another program is writing to the catalog, waiting for it"));
+	}
+	return true;
 }
 
 // Another program may have removed the medium, and its number may already belong to
@@ -248,7 +269,7 @@ bool ScanJob::reconnect(DataBase &db)
 
 	for(int opened = 0; !isCancelled();) {
 		if(QFile::exists(mCatalog)) {
-			if(db.open()) {
+			if(openCatalog(db)) {
 				// it must still be the same one
 				if(isStillThere(db)) return true;
 				if(mGone) return false;
@@ -286,6 +307,7 @@ bool ScanJob::waitForMedium()
 		if(isCancelled()) break;
 		if(isMediumThere()) return true;
 
+		if(!mReal) continue;		// others with the same number are not the same folder
 		const QList<MediumRecord::Place> places = mVolume.locate(true);
 		if((places.size() != 1) || (places.constFirst().match != MediumRecord::Same)) continue;
 		const QString path = QDir(places.constFirst().path).canonicalPath();
@@ -777,6 +799,12 @@ Job::Result ScanJob::enterNew(DataBase &db)
 				}
 				again = true;
 				if(id == 0) {
+					query.prepare("SELECT 1 FROM Folder WHERE parent IS NULL AND name = ?");
+					query.addBindValue(mName);
+					if(!query.exec()) return false;
+					mTaken = query.next();
+					query.finish();
+					if(mTaken) return false;
 					FolderRecord root(&db);
 					root.setName(mName);
 					root.setParent(FolderRecord::TopLevel);
@@ -904,9 +932,12 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	QSqlQuery query = db.newQuery();
 
 	query.prepare("UPDATE Entry SET status = ?, error = ?, fingerprint = ?, generictype = ? WHERE id = ? AND folder = ? AND filename = ?");
-	query.addBindValue(!result.ok ? EntryRecord::ES_FAILED : result.partial ? EntryRecord::ES_PARTIAL : EntryRecord::ES_OK);
-	query.addBindValue(result.ok ? QVariant() : QVariant(result.error));
-	query.addBindValue((result.fingerprint.isEmpty() || (result.unread && !result.ok)) ? QVariant() : QVariant(db.cipher().hash(result.fingerprint)));
+	// A disk that delivers only a part may do better next time: without fingerprint it
+	// is read again then. A CD with scratches does not.
+	const bool partly = result.ok && result.unread && !mOptical;
+	query.addBindValue((!result.ok || partly) ? EntryRecord::ES_FAILED : result.partial ? EntryRecord::ES_PARTIAL : EntryRecord::ES_OK);
+	query.addBindValue(partly ? QVariant(tr("Only a part of the file could be read")) : result.ok ? QVariant() : QVariant(result.error));
+	query.addBindValue((result.fingerprint.isEmpty() || partly || (result.unread && !result.ok)) ? QVariant() : QVariant(db.cipher().hash(result.fingerprint)));
 	query.addBindValue(static_cast<int>(result.notMedia ? FileType::GT_UNKNOWN : task.type));
 	query.addBindValue(task.id);
 	query.addBindValue(task.folder);
@@ -917,6 +948,13 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	// Nobody knows what is in it now, so what is known from before stays. The file may
 	// even be gone for good, then nothing else is left of it.
 	if(!result.ok && (result.unread || result.fingerprint.isEmpty())) return true;
+	if(partly) {
+		query.prepare("SELECT 1 FROM Preview WHERE entry = ? LIMIT 1");
+		query.addBindValue(task.id);
+		if(!query.exec()) return false;
+		if(query.next()) return true;
+		query.finish();
+	}
 
 	QList<MediaPreview> previews = result.previews;
 	QList<qint64>		times;
@@ -1022,24 +1060,27 @@ Job::Result ScanJob::readFiles(DataBase &db)
 
 	const bool	 slow = mRotating || mOptical || mNetwork;
 	const double all  = std::numeric_limits<double>::max();
-	QList<Task>	 suspects, failed, crashed;
+	QList<Task>	 suspects, failed, crashed, again;
 	double		 total = 0.0, done = 0.0;
 	bool		 smallFirst = (mPhotos == SmallFirst) || (mPhotos == SmallOnly);
 
 	// Only what is left over from before. A file without fingerprint could not even
 	// be opened, e.g. because another program locked it: that is worth another try,
-	// a damaged one only on demand. An empty fingerprint made the program crash.
+	// a damaged one only on demand. With an empty fingerprint the program ended while
+	// it was read alone. The first time that may have been a power cut.
 	const auto collect = [&](const QString &where, QList<Task> &tasks) {
 		DataBase::Id last = 0;
 		return nextTasks(db, where, last, all, tasks);
 	};
 	const bool ok = collect(mRetryFailed ? "(status = 2 OR (status = 3 AND length(fingerprint) = 0))" : "status = 2", suspects)
 					&& collect(mRetryFailed ? "status = 3 AND ifnull(length(fingerprint), 1) > 0" : "status = 3 AND fingerprint IS NULL", failed)
-					&& collect("status = 4", crashed)
+					&& collect("status = 4 AND length(fingerprint) = 0", crashed)
+					&& collect("status = 4 AND ifnull(length(fingerprint), 1) > 0", again)
 					&& attempt(db, false, [&] {
 		QSqlQuery query = db.newQuery();
 		total		 = 0.0;
-		mState.total = suspects.size() + failed.size();
+		mState.total = suspects.size() + failed.size() + again.size();
+		for(const Task &task : std::as_const(again)) total += effort(task.type);
 		for(const Task &task : std::as_const(suspects)) total += effort(task.type);
 		for(const Task &task : std::as_const(failed)) total += effort(task.type);
 		query.prepare("WITH RECURSIVE Tree (id) AS (SELECT ? UNION ALL SELECT f.id FROM Folder f JOIN Tree t ON f.parent = t.id) "
@@ -1064,6 +1105,21 @@ Job::Result ScanJob::readFiles(DataBase &db)
 	if(isCancelled()) return Cancelled;
 	if(!ok) return catalogError();
 
+	if(!again.isEmpty()) {
+		const bool marked = attempt(db, true, [&] {
+			QSqlQuery mark = db.newQuery();
+			mark.prepare("UPDATE Entry SET status = 2, fingerprint = x'' WHERE id = ? AND folder = ? AND filename = ?");
+			for(const Task &task : std::as_const(again)) {
+				mark.bindValue(0, task.id);
+				mark.bindValue(1, task.folder);
+				mark.bindValue(2, task.name);
+				if(!mark.exec()) return false;
+			}
+			return true;
+		});
+		if(!marked) return catalogError();
+		suspects << again;
+	}
 	if(!crashed.isEmpty()) {
 		const bool marked = attempt(db, true, [&] {
 			QSqlQuery mark = db.newQuery();
@@ -1225,7 +1281,9 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 			options.wantCover = [&, i](const QByteArray &key) {
 				const CoverKey wanted(tasks.at(i).folder, cipher.hash(key));
 				QMutexLocker   lock(&mutex);
-				if(mCovers.contains(wanted) || (claimed.value(wanted, i) != i)) return false;
+				// its own one may be missing, if two programs did this at the same time
+				if(mCovers.value(wanted, tasks.at(i).id) != tasks.at(i).id) return false;
+				if(claimed.value(wanted, i) != i) return false;
 				claimed.insert(wanted, i);
 				return true;
 			};

@@ -41,6 +41,8 @@ class CatalogReader
 		explicit CatalogReader(const QString &catalog);
 		// does not wait forever for a network drive that is gone
 		~CatalogReader();
+		// ends as soon as possible; before several are deleted, so that they do not wait one after the other
+		void quit();
 
 		CatalogReader(const CatalogReader &) = delete;
 		CatalogReader &operator=(const CatalogReader &) = delete;

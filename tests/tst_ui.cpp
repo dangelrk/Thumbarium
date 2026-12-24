@@ -81,6 +81,8 @@ class TestUi : public QObject
 		void moreFiles();
 		void searchWhileReading();
 		void catalogGoesAway();
+		void placeFarDown();
+		void outageInSearch();
 
 	private:
 		QTemporaryDir mDir;
@@ -1236,6 +1238,90 @@ void TestUi::catalogGoesAway()
 	locked.close();
 	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 20, 20000);
 	QTRY_VERIFY(info->isHidden());
+}
+
+namespace {
+// as if a scan was running, without changing anything
+class Idle final : public Job
+{
+	public:
+		~Idle() override { stop(); }
+		QString title() const override { return "Idle"; }
+
+	protected:
+		Result work() override
+		{
+			while(!isCancelled()) msleep(10);
+			return Succeeded;
+		}
+};
+}
+
+// Far down in a long list, also with hits that come later: nothing moves
+void TestUi::placeFarDown()
+{
+	QVERIFY(fill("far.thumbarium", 4000));
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, mDir.filePath("far.thumbarium")));
+	QVERIFY(findAll(win));
+	QListView *list = win.findChild<QListView *>("files");
+	const auto top = [&] {
+		const QModelIndex index = list->indexAt(QPoint(60, 60));
+		return index.isValid() ? win.entries()->item(index.row()).id : 0;
+	};
+	list->setCurrentIndex(win.entries()->index(5));
+	QTRY_VERIFY(list->visualRect(win.entries()->index(3500)).isValid());
+	list->scrollTo(win.entries()->index(3000), QAbstractItemView::PositionAtTop);
+	const DataBase::Id before = top();
+	QVERIFY(before != 0);
+
+	DataBase db;
+	db.setFile(mDir.filePath("far.thumbarium"));
+	QVERIFY(db.init() && db.open());
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("INSERT INTO Entry (filename, folder, generictype, filesize, mtime, status) SELECT 'A new ' || filename, folder, 1, 1, 1, 0 FROM Entry LIMIT 5"));
+	win.entries()->loadNew();
+	QVERIFY(ready(win));
+	QCOMPARE(win.entries()->fileCount(), 4005);
+	QTest::qWait(100);
+	QCOMPARE(top(), before);
+
+	// the end of a job reads everything again, but the order stays as well
+	QVERIFY(win.startJob(new Idle));
+	win.findChild<JobBar *>()->cancelJob();
+	QTRY_VERIFY(!win.isLoading());
+	QTest::qWait(200);
+	QCOMPARE(top(), before);
+	QCOMPARE(win.entries()->item(4000).name.left(5), "A new");
+}
+
+// The catalog is away in the middle of a search: later it goes on, not from the end
+void TestUi::outageInSearch()
+{
+	QVERIFY(fill("gap.thumbarium", 60000));
+	const QString file = mDir.filePath("gap.thumbarium");
+	MainWin		  win;
+	show(win);
+	win.entries()->setLimit(1000000);
+	QVERIFY(open(win, file));
+	QVERIFY(win.startJob(new Idle));
+
+	QFile raw(file);
+	QVERIFY(raw.open(QIODevice::ReadWrite));
+	const QByteArray start = raw.read(100);
+	win.findChild<QLineEdit *>("search")->setText("Bild");
+	QTRY_VERIFY(win.entries()->isSearch() && win.entries()->isBusy());
+	QVERIFY(raw.seek(0) && (raw.write(QByteArray(100, 'x')) == 100) && raw.flush());
+	QTRY_VERIFY_WITH_TIMEOUT(!win.entries()->isBusy(), 20000);
+	QVERIFY(raw.seek(0) && (raw.write(start) == 100) && raw.flush());
+	raw.close();
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->fileCount(), 60000, 30000);
+	QSet<DataBase::Id> files;
+	for(int row = 0; row < win.entries()->rowCount(); row++) files << win.entries()->item(row).id;
+	QCOMPARE(files.size(), 60000);
+	win.findChild<JobBar *>()->cancelJob();
+	QVERIFY(ready(win));
 }
 
 THUMBARIUM_TEST_MAIN(TestUi)

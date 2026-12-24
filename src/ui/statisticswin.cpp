@@ -46,6 +46,7 @@ StatisticsWin::Data StatisticsWin::collect(DataBase *db, DataBase::Id medium, co
 {
 	const DataBase::Id			   page = 20000;
 	Data						   data;
+	data.fileSize = QFileInfo(db->file()).size();
 	QSqlQuery					   query = db->newQuery();
 	QMap<qint64, Row>			   media;
 	QMap<QString, Row>			   types, codecs, resolutions;
@@ -277,7 +278,7 @@ void StatisticsWin::showData(const Data &data)
 
 	if(whole) {
 		values.prepend(locale.toString(data.media));
-		values.insert(values.size() - 1, locale.formattedDataSize(QFileInfo(mReader.catalog()).size()));
+		values.insert(values.size() - 1, locale.formattedDataSize(data.fileSize));
 	}
 	for(qsizetype i = 0; i < values.size(); i++) mValues.at(i)->setText(values.at(i));
 	if(whole) fill(mMedia, data.perMedium, data.all);

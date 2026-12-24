@@ -31,6 +31,7 @@ class DetailPanel : public QWidget
 	signals:
 		void previewRequested();
 		void openRequested();
+		void failed();		// the catalog cannot be read
 
 	private:
 		struct Data {
@@ -49,6 +50,7 @@ class DetailPanel : public QWidget
 		QPushButton *mOpen;
 		QTimer		*mClear;		// what was there before stays for a moment
 		DataBase::Id mEntry = 0;
+		int			 mFailures = 0;		// of this file
 
 		void showData(const EntryModel::Item &item, const Data &data);
 		void addRow(const QString &label, const QString &text);

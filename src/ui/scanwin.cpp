@@ -3,6 +3,7 @@
 
 #include "scanwin.h"
 
+#include "background.h"
 #include "appsettings.h"
 #include "icons.h"
 #include "mediumrecord.h"
@@ -17,6 +18,8 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+
+#include <memory>
 
 ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
 {
@@ -105,7 +108,9 @@ void ScanWin::choosePath()
 	mPath->setText(QDir::toNativeSeparators(chosen));
 
 	// propose name and type
-	const MediumRecord medium = MediumRecord::fromPath(chosen);
+	const auto known = std::make_shared<MediumRecord>();
+	if(!Background::run(this, tr("Looking at the drive ..."), [known, chosen] { *known = MediumRecord::fromPath(chosen); })) return;
+	const MediumRecord medium = *known;
 	const bool		   whole  = (medium.subPath == ".") || medium.subPath.isEmpty();
 	const QString	   name	  = whole ? medium.label : QDir(chosen).dirName();
 	if(!name.isEmpty() && (mName->text().isEmpty() || (mName->text() == mProposedName))) {
@@ -131,7 +136,9 @@ void ScanWin::pathChanged()
 
 void ScanWin::accept()
 {
-	if(!QDir(path()).exists()) {
+	const auto there = std::make_shared<bool>(false);
+	if(!Background::run(this, tr("Looking at the drive ..."), [there, folder = path()] { *there = QDir(folder).exists(); })) return;
+	if(!*there) {
 		QMessageBox::warning(this, windowTitle(), tr("This folder does not exist."));
 		return;
 	}

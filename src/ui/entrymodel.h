@@ -104,6 +104,7 @@ class EntryModel : public QAbstractListModel
 		void loadMore();		// if there were too many
 		void loadNew();			// files that are in the catalog only since the search
 		void refresh(int first, int last);		// these rows may have been read meanwhile
+		void retryThumbs();						// the catalog can be read again
 		void setSorting(SortKey key, Qt::SortOrder order);
 		void sort();
 		void setLimit(int limit) { mLimit = limit; }
@@ -118,6 +119,8 @@ class EntryModel : public QAbstractListModel
 
 		const Item &item(int row) const { return mItems.at(row); }
 		int			rowOf(DataBase::Id file) const;
+		int			rowOfFolder(DataBase::Id folder) const;
+		static size_t stamp(const Item &item);		// another one if the file is not the same any more
 		int			folderCount() const { return mFolderCount; }
 		int			fileCount() const { return static_cast<int>(mItems.size()) - mFolderCount; }
 		void		thumbChanged(DataBase::Id id);
@@ -151,13 +154,24 @@ class EntryModel : public QAbstractListModel
 		bool			   mSorted	= true;
 		bool			   mHasMore = false;
 		bool			   mStale	= false;	// still showing what was there before
+		bool			   mRestart = false;	// failed before it could replace what is shown
 		double			   mProgress = 0.0;
 		mutable QHash<DataBase::Id, int> mRows;		// of the files, made when needed
 
-		mutable QCache<DataBase::Id, QPixmap> mThumbs;
-		typedef QPair<DataBase::Id, DataBase::Id> Wanted;		// file and source
+		struct Thumb {
+			QPixmap picture;
+			size_t	stamp = 0;		// numbers of removed files are given again
+		};
+		struct Wanted {
+			DataBase::Id file	= 0;
+			DataBase::Id source = 0;
+			size_t		 stamp	= 0;
+		};
+		mutable QCache<DataBase::Id, Thumb> mThumbs;
 		mutable QList<Wanted> mWanted;		// thumbnails to ask for
 		QList<Wanted>		  mAsked;		// not there yet
+		QList<Wanted>		  mLater;		// too many for one go
+		int					  mThumbFailures = 0;
 		QTimer *mThumbTimer;
 		QTimer *mStaleTimer;
 

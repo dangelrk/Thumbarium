@@ -170,7 +170,9 @@ class ScanJob final : public Job
 		bool			   mInCatalog = false;	// the medium is there for certain
 		QString			   mToken;				// tells it from another medium with the same number
 		bool			   mGone = false;		// another program removed it from the catalog
-		bool			   mBusy = false;		// another program did not let this one write
+		bool			   mBusy = false;		// another program did not let this one read or write
+		bool			   mTaken = false;		// another program used the name meanwhile
+		bool			   mReal = true;		// the drive is one, and not a folder or a share
 		Photos			   mPhotos		= Automatic;
 		bool			   mContentOnly = false;
 		bool			   mPatient		= false;
@@ -187,6 +189,7 @@ class ScanJob final : public Job
 		// Every access to the catalog goes through this: tried again after a lost
 		// connection, so a step must be able to run twice
 		bool attempt(DataBase &db, bool writing, const Step &step);
+		bool openCatalog(DataBase &db);
 		bool reconnect(DataBase &db);
 		bool isStillThere(DataBase &db);
 		void announce(const QString &step);

@@ -29,7 +29,11 @@ class PreviewWin : public QDialog
 
 		QTimer			 *mClear;		// the picture before stays for a moment
 
+		QTimer			 *mAgain;		// the catalog cannot be read just now
+		size_t			  mStamp = 0;
+
 		void go(int row);
+		void load();
 		void step(int step);
 		void modelChanged();
 };

@@ -4,6 +4,7 @@
 #include "catalogreader.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QMutex>
 #include <QQueue>
 #include <QThread>
@@ -13,7 +14,7 @@
 #include <limits>
 
 static const int Tries = 4;			// with a second in between
-static const int Patience = 1000;	// ms, for the thread to end
+static const int Patience = 200;	// ms, for the thread to end
 
 struct CatalogReader::State {
 	struct Work {
@@ -29,6 +30,7 @@ struct CatalogReader::State {
 	std::atomic<quint64> oldest{0};		// earlier ones are no longer wanted
 	std::atomic<bool>	 quit{false};
 	QThread				*thread = nullptr;
+	QElapsedTimer		 since;		// when it should have ended
 };
 
 bool CatalogReader::Reading::isStopped() const
@@ -50,19 +52,24 @@ CatalogReader::CatalogReader(const QString &catalog) : mCatalog(catalog), mState
 	mState->thread->start();
 }
 
+void CatalogReader::quit()
+{
+	QMutexLocker lock(&mState->mutex);
+
+	if(!mState->quit) mState->since.start();
+	mState->quit = true;
+	mState->queue.clear();
+	mState->wake.wakeAll();
+}
+
 CatalogReader::~CatalogReader()
 {
 	QThread *thread = mState->thread;
 
-	{
-		QMutexLocker lock(&mState->mutex);
-		mState->quit = true;
-		mState->queue.clear();
-		mState->wake.wakeAll();
-	}
+	quit();
 	// It may be stuck in a network drive that is gone. Then it ends some time later
 	// and nobody notices, as it owns everything it uses.
-	if(thread->wait(Patience)) delete thread;
+	if(thread->wait(QDeadlineTimer(qMax<qint64>(0, Patience - mState->since.elapsed())))) delete thread;
 	else					   QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
 }
 

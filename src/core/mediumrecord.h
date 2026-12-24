@@ -55,6 +55,8 @@ struct MediumRecord {
 	// places (a copied disk has the same number), or else all that could be it.
 	// quick: trust the last place if the number is the same, without looking for copies.
 	QList<Place> locate(bool quick = false) const;
+	// not a network drive, and not a letter that only stands for a folder
+	static bool isReal(const QString &path);
 
 	static System thisSystem();
 };

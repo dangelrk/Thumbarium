@@ -88,6 +88,7 @@ class TestCatalog : public QObject
 		void remove();
 		void removeCancelled();
 		void removeInPortions();
+		void catalogInUse();
 		void shortDropout();
 		void keepsWhatIsKnown();
 		void numbersGivenAgain();
@@ -389,13 +390,54 @@ void TestCatalog::crashedFiles()
 	addPhoto("culprit.jpg");
 	const DataBase::Id medium = scanSource();
 	count("UPDATE Entry SET status = 2 WHERE filename = 'harmless.jpg'");
-	count("UPDATE Entry SET status = 4 WHERE filename = 'culprit.jpg'");
+	count("UPDATE Entry SET status = 4, fingerprint = x'' WHERE filename = 'culprit.jpg'");
 
 	ScanJob job(mFile, mSource.path(), medium, nullptr);
 	QCOMPARE(run(job), Job::Succeeded);
 	QCOMPARE(job.failedFiles(), 1);
 	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'harmless.jpg'"), 0);
 	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'culprit.jpg'"), 3);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 4);		// what is known stays
+
+	// the first time it may have been a power cut
+	count("UPDATE Entry SET status = 4, fingerprint = NULL");
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0 AND length(fingerprint) > 0"), 2);
+}
+
+// Another program, or another computer, holds the catalog for a while
+void TestCatalog::catalogInUse()
+{
+	addPhoto("a.jpg");
+	DataBase other;
+	other.setFile(mFile);
+	QVERIFY(other.init() && other.open());
+	QSqlQuery lock = other.newQuery();
+	QVERIFY(lock.exec("BEGIN EXCLUSIVE"));
+	mDB->close();
+
+	// cancelled soon
+	ScanJob first(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	first.setPatient(true);
+	first.start();
+	QTest::qWait(300);
+	QElapsedTimer timer;
+	timer.start();
+	first.cancel();
+	QVERIFY(first.wait(10000));
+	QCOMPARE(first.result(), Job::Cancelled);
+	QVERIFY(timer.elapsed() < 5000);
+
+	// or goes on by itself
+	ScanJob second(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	second.setPatient(true);
+	second.start();
+	QTest::qWait(3000);
+	QVERIFY(lock.exec("COMMIT"));
+	QVERIFY(second.wait(20000));
+	QCOMPARE(second.result(), Job::Succeeded);
+	QVERIFY(mDB->open());
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 1);
 }
 
 void TestCatalog::refresh()

@@ -26,6 +26,9 @@ bool FolderTree::load(const CatalogReader::Reading &reading)
 	*this = FolderTree();
 	QSqlQuery query = reading.db.newQuery();
 	query.setForwardOnly(true);
+	if(!query.exec("SELECT max(id) FROM Entry") || !query.next()) return false;
+	mHighest = query.value(0).toLongLong();
+	query.finish();
 	query.prepare("SELECT id, parent, name, type FROM Folder WHERE id > ? ORDER BY id LIMIT ?");
 	for(int count = Page; count == Page;) {
 		if(reading.isStopped()) return false;

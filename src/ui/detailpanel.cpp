@@ -117,6 +117,7 @@ void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item,
 {
 	const bool same = (item.id == mEntry) && !item.isFolder;
 
+	if(!same) mFailures = 0;
 	mEntry = item.isFolder ? 0 : item.id;
 	mName->setText(breakable(item.name));
 	mOpen->setIcon(Icons::get("external-link"));
@@ -153,6 +154,9 @@ void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item,
 		if(!data.pictures.load(&reading.db, item.source())) return false;
 		reading.deliver([self, item, data] { if((self != nullptr) && (self->mEntry == item.id)) self->showData(item, data); });
 		return true;
+	}, [self] {
+		// a damaged place in the catalog is no reason to try forever
+		if((self != nullptr) && (++self->mFailures <= 3)) emit self->failed();
 	});
 }
 

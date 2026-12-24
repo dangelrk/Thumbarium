@@ -37,10 +37,13 @@ class FolderTree
 		DataBase::Id	   medium(DataBase::Id id) const;		// TopLevel if it is unknown
 		QSet<DataBase::Id> below(DataBase::Id id) const;		// and itself
 		bool			   isSame(const FolderTree &other) const;
+		// All files up to this number are in one of these folders, later ones perhaps not
+		DataBase::Id	   highestFile() const { return mHighest; }
 
 	private:
 		QList<Node>				 mNodes;
 		QHash<DataBase::Id, int> mIndex;
+		DataBase::Id			 mHighest = 0;
 };
 typedef std::shared_ptr<const FolderTree> FolderTreePointer;
 

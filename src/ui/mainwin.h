@@ -89,6 +89,7 @@ class MainWin : public QMainWindow
 		// itself uses mDB only when the user changes something.
 		struct Readers {
 			explicit Readers(const QString &file) : list(file), thumbs(file), detail(file), folders(file), slow(file) {}
+			~Readers() { for(CatalogReader *reader : {&list, &thumbs, &detail, &folders, &slow}) reader->quit(); }
 
 			CatalogReader list, thumbs, detail, folders;
 			CatalogReader slow;		// file types and the like
@@ -147,8 +148,15 @@ class MainWin : public QMainWindow
 		QSet<DataBase::Id>	mExpanded;
 		bool				mAnother	 = false;	// another list comes: forget the place in this one
 		DataBase::Id		mKeepEntry	 = 0;		// to be selected again
+		bool				mKeepFolder	 = false;	// ... which is one
+		bool				mKeepVisible = false;
 		int					mKeepScroll	 = 0;
-		EntryRecord::Status mDetailStatus = EntryRecord::ES_OK;
+		DataBase::Id		mKeepTop	 = 0;		// the first one on the screen
+		bool				mKeepTopFolder = false;
+		int					mKeepOffset	 = 0;
+		bool				mFollow		 = false;	// the user changed the list and wants to see the selected file
+		bool				mReloadLater = false;	// once the search is done
+		size_t				mDetailStamp = 0;
 
 		void		 loadUnfinished();
 		void		 treeLoaded(const FolderTreePointer &tree, bool another);
@@ -156,12 +164,14 @@ class MainWin : public QMainWindow
 		void		 showNews();
 		void		 keepPlace();
 		void		 restorePlace();
+		int			 firstVisible() const;
+		void		 sortNow(const std::function<void()> &sort);
 		void		 listLoaded(bool quietly);
 		void		 unreachable();
 		void		 updateInfo();
 		bool		 checkCatalog();
 		bool		 mChooseFolder = false;		// the user wants another one than the job has
-		bool		 openCatalogFile(DataBase *db, const QString &title);
+		bool		 openCatalogFile(DataBase *db, const QString &title, QString &error);
 		void		 createWidgets();
 		void		 updateIcons();
 		void		 updateActions();
@@ -171,10 +181,10 @@ class MainWin : public QMainWindow
 		void		 loadFileTypes();
 		void		 loadEntries(Loading loading);
 		void		 setThumbSize(int size);
-		void		 chooseThumb(DataBase::Id entry, qint64 ms);
+		void		 chooseThumb(DataBase::Id entry, qint64 ms, bool reload);
 		void		 refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder = false, bool contentOnly = false);
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;
-		QString		 originalPath(const EntryModel::Item &item, bool folderOnly);
+		QString		 originalPath(EntryModel::Item item, bool folderOnly);
 		ScanJob::Decision confirmRefresh(const QString &name, const ScanJob::Summary &summary);
 };

@@ -3,20 +3,26 @@
 
 #pragma once
 
+#include "folderlisting.h"
 #include "folderrecord.h"
 #include "job.h"
 #include "mediareader.h"
 #include "mediumrecord.h"
 
+#include <QElapsedTimer>
 #include <QHash>
+#include <QMutex>
 #include <QStringList>
+
+#include <atomic>
 
 // Reads a medium into the catalog, or brings an existing one up to date.
 //
-// First all names go into the catalog as "pending", then the files are read in
-// portions and stored portion by portion. Cancelling keeps what is done; the
-// next refresh continues with whatever is still pending. The originals are
-// only read.
+// First all names go into the catalog as "pending", so that they can be found at
+// once. Then the content is read: first of files never read before, then of those
+// that have changed. Everything is stored in small portions. Whatever happens in
+// between, a crash, a drive or the catalog that disappears, what is done stays
+// and the next run continues with the rest. The originals are only read.
 class ScanJob final : public Job
 {
 	Q_OBJECT
@@ -55,6 +61,16 @@ class ScanJob final : public Job
 		// read damaged files again, too, e.g. after cleaning a CD
 		void setRetryFailed(bool retry) { mRetryFailed = retry; }
 
+		// only continue with the content, without looking for new files
+		void setContentOnly(bool only) { mContentOnly = only; }
+
+		// Wait until the drive or the catalog is there again, instead of failing
+		void setPatient(bool patient) { mPatient = patient; }
+
+		// The files of this folder are read next, e.g. because somebody looks at
+		// it. From any thread.
+		void prefer(DataBase::Id folder) { mPreferred = folder; }
+
 		QString title() const override;
 
 		// valid once finished
@@ -62,27 +78,42 @@ class ScanJob final : public Job
 		int			   failedFiles() const { return mState.errors; }
 		DataBase::Id   medium() const { return mMedium; }
 
+	signals:
+		void entered();		// more names are in the catalog now
+		void stored();		// more content is in the catalog now
+
 	protected:
 		Result work() override;
 
 	private:
-		struct DiskFile {
-			QString name;
-			qint64	size	 = 0;
-			qint64	modified = 0;
+		// a folder of the medium, parents come before children
+		struct Node {
+			DataBase::Id id		= 0;		// 0: not in the catalog yet
+			int			 parent = -1;		// in mNodes
+			QString		 name;
+			bool		 known	= false;	// was in the catalog before
+			bool		 hidden = false;	// it or a folder above is unreadable: nobody knows what is missing there
 		};
-		struct DiskFolder {
-			QString			name;
-			QString			path;		// relative to the medium, "" is the medium itself
-			int				parent	   = -1;	// in mDisk
-			bool			unreadable = false;
-			QList<DiskFile> files;
+		struct NewFile {
+			int					folder = 0;	// in mNodes
+			FolderListing::File file;
+		};
+		struct ChangedFile {
+			DataBase::Id		id = 0;
+			int					status = 0;	// before
+			FolderListing::File file;
+		};
+		struct NewName {
+			DataBase::Id id = 0;
+			QString		 name;
 		};
 		struct Task {
 			DataBase::Id	  id = 0;
-			QString			  path;
-			FileType::Generic type = FileType::GT_UNKNOWN;
+			QString			  path;			// relative to the medium, which may move
+			FileType::Generic type	 = FileType::GT_UNKNOWN;
+			int				  status = 0;	// before, to be restored if it is not read
 		};
+		typedef std::function<bool()> Step;
 
 		QString			   mCatalog;
 		QString			   mPath;
@@ -96,21 +127,55 @@ class ScanJob final : public Job
 
 		Summary			   mSummary;
 		JobProgress		   mState;
-		QList<DiskFolder>  mDisk;
+		QList<Node>		   mNodes;
+		qsizetype		   mNodesDone = 0;	// in the catalog
+		QList<NewFile>	   mNewFiles;
+		QList<ChangedFile> mChanged;
+		QList<QPair<DataBase::Id, FileType::Generic>> mUnread;	// unchanged, but there is more to know now
+		QList<NewName>	   mFileNames;		// only spelled differently
+		QList<NewName>	   mFolderNames;
+		QList<DataBase::Id> mMissingFiles;
+		QList<DataBase::Id> mMissingFolders;	// with everything below
+		bool			   mHiddenFiles = false;	// known files in unreadable folders
+
 		MediumRecord	   mRecord;			// what the catalog knows of it
 		bool			   mHasRecord = false;
 		MediumRecord	   mVolume;			// where the files are being read from
 		MediaSettings	   mSettings;
-		bool			   mOptical = false;
+		bool			   mOptical	 = false;
+		bool			   mRotating = false;
+		QMutex			   mDrive;			// one reader at a time on a rotating disk
+		bool			   mInCatalog = false;	// the medium is there for certain
+		bool			   mContentOnly = false;
+		bool			   mPatient		= false;
+		bool			   mLost		= false;	// the last portion was not read, as the medium is gone
+		std::atomic<DataBase::Id>	 mPreferred{0};
+		QHash<DataBase::Id, QString> mPaths;	// of all folders, relative to the medium
 
-		Result listFolders();
+		// Every access to the catalog goes through this: tried again after a lost
+		// connection, so a step must be able to run twice
+		bool attempt(DataBase &db, bool writing, const Step &step);
+		bool reconnect(DataBase &db);
+		void announce(const QString &step);
+
+		Result listFolders(DataBase &db);
+		bool   compareFolder(DataBase &db, int node, const FolderListing &listing, const QString &path, QList<QPair<int, QString>> &todo);
+		bool   countBelow(DataBase &db, DataBase::Id folder, int &files);
+		void   forgetListing();
 		Result updateCatalog(DataBase &db);
+		Result removeMissing(DataBase &db);
+		Result enterNew(DataBase &db);
+		Result enterChanges(DataBase &db);
+		Result finishListing(DataBase &db, bool certain);
 		Result readFiles(DataBase &db);
 
+		Result	catalogError();
 		bool	isMediumThere() const;
+		bool	waitForMedium();
 		QString wrongText() const;
 		QString lostText() const;
-		bool   collectTasks(DataBase &db, QList<Task> &tasks, QList<Task> &suspects);
+		bool   loadPaths(DataBase &db);
+		bool   nextTasks(DataBase &db, const QString &where, DataBase::Id &last, double portion, QList<Task> &tasks);
 		bool   setStatus(DataBase &db, const QList<Task> &tasks, int status);
 		bool   store(DataBase &db, const Task &task, const MediaResult &result);
 		Result readPortion(DataBase &db, const QList<Task> &tasks, int threads, bool alone, double &done, double total);

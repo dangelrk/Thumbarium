@@ -256,6 +256,7 @@ void DataBase::close()
 	if(mActiveTransaction) rollback();
 
 	mHandle.close();
+	mActiveTransaction = false;
 }
 
 bool DataBase::beginTransaction()
@@ -284,11 +285,10 @@ bool DataBase::rollback()
 {
 	if(!mActiveTransaction) return false;
 	if(!isOpen())			return false;
-	if(!mHandle.rollback()) return false;
 
+	// after some errors SQLite has already done it by itself
 	mActiveTransaction = false;
-
-	return true;
+	return mHandle.rollback();
 }
 
 DataBase::Id DataBase::getFolderID(const QString &name, Id parent)

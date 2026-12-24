@@ -17,7 +17,8 @@ class EntryRecord : public RecordBase
 			ES_PENDING	= 1,	// known, but not read yet
 			ES_WORKING	= 2,	// being read; left over only after a crash
 			ES_FAILED	= 3,	// unreadable, see error
-			ES_SUSPECT	= 4		// read alone after a crash; left over: this one did it
+			ES_SUSPECT	= 4,	// read alone after a crash; left over: this one did it
+			ES_OUTDATED = 5		// changed since it was read; keeps its previews until it is read again
 		};
 
 		EntryRecord(DataBase *database) : RecordBase(database) {}

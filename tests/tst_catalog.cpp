@@ -59,6 +59,14 @@ class TestCatalog : public QObject
 		void encryptedFilm();
 		void changedPassword();
 		void mediumLost();
+		void mediumComesBack();
+		void catalogBusyForAWhile();
+		void catalogBroken();
+		void cancelledListing();
+		void contentOnly();
+		void newBeforeOutdated();
+		void preferredFolder();
+		void manyFolders();
 		void lockedFileIsReadLater();
 		void cancelledFilm();
 		void otherSpelling_data();
@@ -843,6 +851,166 @@ void TestCatalog::mediumLost()
 	QVERIFY(QDir().rename(away, mSource.path()));
 	QCOMPARE(refreshAll(job.medium(), ScanJob::KeepMissing), Job::Succeeded);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 400);
+}
+
+// A patient job waits for the medium instead of giving up
+void TestCatalog::mediumComesBack()
+{
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(2000, 1500), "JPG");
+	for(int i = 0; i < 400; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1.jpg").arg(i)), jpeg));
+
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	job.setPatient(true);
+	std::atomic<bool> reading{false}, waiting{false};
+	connect(&job, &Job::progress, &job, [&](const JobProgress &state) {
+		if((state.count > 0) && (state.fraction > 0.0)) reading = true;
+		if(state.step.contains("connect")) waiting = true;
+	}, Qt::DirectConnection);
+	job.start();
+	QTRY_VERIFY(reading);
+	const QString away = mDir->filePath("away");
+	bool		  gone = false;
+	while(!gone && job.isRunning()) gone = QDir().rename(mSource.path(), away);
+	QVERIFY(gone);
+	QTRY_VERIFY_WITH_TIMEOUT(waiting, 20000);
+	QTest::qWait(500);
+	QVERIFY(job.isRunning());
+	QVERIFY(QDir().rename(away, mSource.path()));
+	QVERIFY(job.wait(60000));
+	QCOMPARE(job.result(), Job::Succeeded);
+	QCOMPARE(job.failedFiles(), 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 400);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 800);
+}
+
+// Writing fails for a moment, as it does when a network drive has hiccups
+void TestCatalog::catalogBusyForAWhile()
+{
+	for(int i = 0; i < 20; i++) addPhoto(QString("%1/a.jpg").arg(i), i);
+	count("CREATE TRIGGER Hiccup BEFORE INSERT ON Preview BEGIN SELECT RAISE(ABORT, 'test'); END");
+	QCOMPARE(count("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"), 1);
+
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	job.setPatient(true);
+	std::atomic<bool> trouble{false};
+	connect(&job, &Job::progress, &job, [&](const JobProgress &state) { if(state.step.contains("trying again")) trouble = true; }, Qt::DirectConnection);
+	job.start();
+	QTRY_VERIFY(trouble);
+	count("DROP TRIGGER Hiccup");
+	QVERIFY(job.wait(30000));
+	QCOMPARE(job.result(), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 20);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 40);
+}
+
+// It stays impossible: nothing is lost, and the next run goes on
+void TestCatalog::catalogBroken()
+{
+	for(int i = 0; i < 5; i++) addPhoto(QString("%1.jpg").arg(i), i);
+	count("CREATE TRIGGER Hiccup BEFORE INSERT ON Preview BEGIN SELECT RAISE(ABORT, 'test'); END");
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	QCOMPARE(run(job), Job::Failed);
+	QVERIFY(!job.errorText().isEmpty());
+	QVERIFY(job.medium() != 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 5);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status IN (0, 3)"), 0);
+
+	count("DROP TRIGGER Hiccup");
+	QCOMPARE(refreshAll(job.medium(), ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 5);
+}
+
+// Not all names are known yet: the next run finds the others, without doubts
+void TestCatalog::cancelledListing()
+{
+	for(int folder = 0; folder < 60; folder++) {
+		QVERIFY(mSource.mkpath(QString::number(folder)));
+		for(int i = 0; i < 200; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1/%2.txt").arg(folder).arg(i)), "x"));
+	}
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	connect(&job, &ScanJob::entered, &job, [&job] { job.cancel(); }, Qt::DirectConnection);
+	QCOMPARE(run(job), Job::Cancelled);
+	QVERIFY(job.medium() != 0);
+	const int known = count("SELECT count(*) FROM Entry");
+	QVERIFY(known > 0);
+	QVERIFY(known < 12000);
+	QCOMPARE(count("SELECT count(*) FROM Medium WHERE scanned > 0"), 0);
+
+	// "content only" would miss the rest
+	ScanJob second(mFile, mSource.path(), job.medium(), [](const ScanJob::Summary &summary) { return summary.doubtful ? ScanJob::Cancel : ScanJob::KeepMissing; });
+	second.setContentOnly(true);
+	QCOMPARE(run(second), Job::Succeeded);
+	QCOMPARE(second.summary().missing, 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 12000);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 61);
+	QCOMPARE(count("SELECT count(*) FROM Medium WHERE scanned > 0"), 1);
+}
+
+void TestCatalog::contentOnly()
+{
+	addPhoto("a.jpg");
+	const DataBase::Id medium = scanSource();
+	count("UPDATE Entry SET status = 1");
+	addPhoto("b.jpg");
+	ScanJob job(mFile, mSource.path(), medium, nullptr);
+	job.setContentOnly(true);
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), knownVolume() ? 1 : 2);
+}
+
+// Files never read before come first; the others keep their old pictures so long
+void TestCatalog::newBeforeOutdated()
+{
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(2000, 1500), "JPG");
+	for(int i = 0; i < 100; i++) addPhoto(QString("old%1.jpg").arg(i), i);
+	const DataBase::Id medium = scanSource();
+	for(int i = 0; i < 45; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("old%1.jpg").arg(i)), jpeg));
+	for(int i = 0; i < 100; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("new%1.jpg").arg(i)), jpeg));
+
+	ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+	connect(&job, &ScanJob::stored, &job, [&job] { job.cancel(); }, Qt::DirectConnection);
+	QCOMPARE(run(job), Job::Cancelled);
+	QVERIFY(count("SELECT count(*) FROM Entry WHERE status = 0 AND filename LIKE 'new%'") > 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 5"), 45);
+	QCOMPARE(count("SELECT count(*) FROM Preview p JOIN Entry e ON e.id = p.entry WHERE e.filename LIKE 'old%'"), 200);
+
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 200);
+	QCOMPARE(count("SELECT count(*) FROM Detail WHERE width = 2000"), 145);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 400);
+}
+
+void TestCatalog::preferredFolder()
+{
+	for(int i = 0; i < 150; i++) addPhoto(QString("a/%1.jpg").arg(i), i);
+	for(int i = 0; i < 3; i++) addPhoto(QString("z/%1.jpg").arg(i), i);
+	const DataBase::Id medium = scanSource();
+	count("UPDATE Entry SET status = 1");
+	ScanJob job(mFile, mSource.path(), medium, nullptr);
+	job.prefer(count("SELECT id FROM Folder WHERE name = 'z'"));
+	connect(&job, &ScanJob::stored, &job, [&job] { job.cancel(); }, Qt::DirectConnection);
+	QCOMPARE(run(job), Job::Cancelled);
+	QCOMPARE(count("SELECT count(*) FROM Entry e JOIN Folder f ON f.id = e.folder WHERE f.name = 'z' AND e.status = 0"), 3);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 1"), 150);
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 153);
+}
+
+// More folders than fit into one portion, also when most of them vanish
+void TestCatalog::manyFolders()
+{
+	for(int i = 0; i < 6000; i++) QVERIFY(mSource.mkpath(QString("%1/%2").arg(i / 100).arg(i)));
+	for(int i = 0; i < 1200; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("7/%1.txt").arg(i)), "x"));
+	const DataBase::Id medium = scanSource();
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 1 + 60 + 6000);
+	QCOMPARE(count("SELECT count(*) FROM Folder f JOIN Folder p ON p.id = f.parent WHERE p.name = '7' AND CAST(f.name AS INTEGER) / 100 = 7"), 100);
+	for(int i = 5; i < 60; i++) QVERIFY(QDir(mSource.filePath(QString::number(i))).removeRecursively());
+	ScanJob::Summary summary;
+	QVERIFY(TestFiles::write(mSource.filePath("one.txt"), "x"));
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.missing, 1200);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 1 + 5 + 500);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 1);
 }
 
 void TestCatalog::lockedFileIsReadLater()

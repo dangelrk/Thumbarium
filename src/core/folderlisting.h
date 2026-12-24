@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#pragma once
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <functional>
+
+// The content of one folder, read in a single pass. Qt would ask for every file
+// again, and does not tell an empty folder from an unreadable one.
+struct FolderListing {
+	struct File {
+		QString name;
+		qint64	size	 = 0;
+		qint64	modified = 0;		// seconds since 1970, UTC
+	};
+
+	QStringList folders;			// without links, they could lead out of the medium or in circles
+	QList<File> files;
+	bool		complete = false;	// false: unreadable, or the drive gave up in the middle
+
+	static FolderListing read(const QString &path, const std::function<bool()> &stop);
+};

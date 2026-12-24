@@ -75,9 +75,16 @@ struct MediaResult {
 // returns true as soon as reading should stop (cancelled or timed out)
 typedef std::function<bool()> StopFunction;
 
+// On a rotating disk only one file is read at a time. begin() waits for the turn,
+// false if it was cancelled; both may be empty.
+struct DriveAccess {
+	std::function<bool()> begin;
+	std::function<void()> end;
+};
+
 namespace MediaReader
 {
-	MediaResult read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop);
+	MediaResult read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const DriveAccess &access = DriveAccess());
 
 	// shared by the readers
 	QByteArray	 toJpeg(const QImage &image, int quality);

@@ -18,9 +18,37 @@
 
 static const qint64 MaxPhotoInMemory = 1024LL * 1024 * 1024;
 
-// Short fingerprint: SHA-1 over the size and the first and last 64 KiB. Equal
-// fingerprints make two files candidates for being the same, not proof of it.
-static QByteArray fingerprint(QIODevice *device)
+namespace {
+
+// The turn on the drive, given back at the end or as soon as everything is in memory
+class Turn
+{
+	public:
+		explicit Turn(const DriveAccess &access) : mAccess(access), mHeld(!access.begin || access.begin()) {}
+		~Turn() { release(); }
+
+		Turn(const Turn &) = delete;
+		Turn &operator=(const Turn &) = delete;
+
+		bool isHeld() const { return mHeld; }
+		void release()
+		{
+			if(mHeld && mAccess.end) mAccess.end();
+			mHeld = false;
+		}
+
+	private:
+		const DriveAccess &mAccess;
+		bool			   mHeld;
+};
+
+} // namespace
+
+// Short fingerprint: SHA-1 over the size and the first 64 KiB, of photos and
+// documents also the last ones: they are in memory anyway, elsewhere it would be
+// one more way for the head of a disk. Equal fingerprints make two files
+// candidates for being the same, not proof of it.
+static QByteArray fingerprint(QIODevice *device, bool withEnd)
 {
 	const qint64	   block = 64 * 1024;
 	const qint64	   size	 = device->size();
@@ -31,7 +59,7 @@ static QByteArray fingerprint(QIODevice *device)
 	QByteArray part = device->read(block);
 	if(part.size() != qMin(block, size)) return QByteArray();		// not readable, better none than a wrong one
 	hash.addData(part);
-	if(size > block) {
+	if(withEnd && (size > block)) {
 		const qint64 start = qMax(block, size - block);
 		if(!device->seek(start)) return QByteArray();
 		part = device->read(size - start);
@@ -141,10 +169,13 @@ static void readImage(QIODevice *device, MediaResult &result, const MediaSetting
 	addPreviews(image, result, settings, settings.previewSize);
 }
 
-MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop)
+MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const DriveAccess &access)
 {
 	MediaResult result;
 	QFile		file(fileName);
+	Turn		turn(access);
+
+	if(!turn.isHeld()) return result;		// cancelled
 
 	if(!file.open(QIODevice::ReadOnly)) {
 		result.error = file.errorString();
@@ -183,9 +214,10 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 		}
 		buffer.open(QIODevice::ReadOnly);
 		device = &buffer;
+		turn.release();
 	}
 
-	result.fingerprint = fingerprint(device);
+	result.fingerprint = fingerprint(device, device == &buffer);
 	device->seek(0);		// a film with a scratch may still have good pictures
 
 	switch(type) {

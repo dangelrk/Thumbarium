@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Ronny Krueger
 
 #include "catalogjobs.h"
+#include "catalogreader.h"
 #include "cdcatimporter.h"
 #include "database.h"
 #include "entrydetail.h"
@@ -84,6 +85,10 @@ class TestCatalog : public QObject
 		void substDrive();
 		void remove();
 		void removeCancelled();
+		void removeInPortions();
+		void convertPages();
+		void readerSurvives();
+		void readerIsReplaced();
 		void cdCat();
 		void cdCatBroken();
 		void cdCatOddities();
@@ -1335,6 +1340,113 @@ void TestCatalog::remove()
 	QCOMPARE(state(), before);
 	for(const char *table : {"Folder", "Entry", "Preview", "Detail", "Medium"}) QCOMPARE(count(QString("SELECT count(*) FROM %1").arg(table)), 0);
 	QVERIFY(QFileInfo(mFile).size() < size / 4);
+}
+
+void TestCatalog::removeInPortions()
+{
+	for(int i = 0; i < 30; i++) addPhoto(QString("a/%1/x/a.jpg").arg(i), i);
+	const DataBase::Id medium = scanSource();
+
+	RemoveJob job(mFile, medium);
+	job.setPortion(4);
+	QCOMPARE(run(job), Job::Succeeded);
+	for(const char *table : {"Folder", "Entry", "Preview", "Detail", "Medium"}) QCOMPARE(count(QString("SELECT count(*) FROM %1").arg(table)), 0);
+
+	// cancelled in between: what is left is still in order
+	QVERIFY(mSource.mkpath("b"));
+	for(int i = 0; i < 1000; i++) {
+		QVERIFY(mSource.mkpath(QString("b/%1").arg(i)));
+		QVERIFY(TestFiles::write(mSource.filePath(QString("b/%1/a.txt").arg(i)), "x"));
+	}
+	const DataBase::Id again = scanSource();
+	const int files = 1030;
+	RemoveJob second(mFile, again);
+	second.setPortion(1);
+	connect(&second, &Job::progress, &second, [&second](const JobProgress &state) { if(state.count > 0) second.cancel(); }, Qt::DirectConnection);
+	QCOMPARE(run(second), Job::Cancelled);
+	QVERIFY(count("SELECT count(*) FROM Entry") > 0);
+	QVERIFY(count("SELECT count(*) FROM Entry") < files);
+	QCOMPARE(count("SELECT scanned FROM Medium"), 0);
+	QCOMPARE(refreshAll(again, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), files);
+	QVERIFY(count("SELECT scanned FROM Medium") > 0);
+}
+
+void TestCatalog::convertPages()
+{
+	addPhoto("a.jpg");
+	QVERIFY(scanSource() != 0);
+	QVERIFY(!CompactJob::canConvert(*mDB));
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("PRAGMA page_size = 4096") && query.exec("VACUUM"));
+	query.finish();
+	QVERIFY(CompactJob::canConvert(*mDB));
+
+	CompactJob job(mFile);
+	job.setConvert(true);
+	QCOMPARE(run(job), Job::Succeeded);
+	mDB->close();
+	QVERIFY(mDB->open());
+	QCOMPARE(count("PRAGMA page_size"), 16384);
+	QCOMPARE(count("PRAGMA auto_vacuum"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+}
+
+// The drive of the catalog goes away and comes back
+void TestCatalog::readerSurvives()
+{
+	addPhoto("a.jpg");
+	QVERIFY(scanSource() != 0);
+	mDB->close();
+	const QString away = mFile + ".away";
+	CatalogReader reader(mFile);
+	int			  files = -1, failures = 0;
+	const auto	  ask = [&] {
+		reader.add([&files](const CatalogReader::Reading &reading) {
+			QSqlQuery query = reading.db.newQuery();
+			if(!query.exec("SELECT count(*) FROM Entry") || !query.next()) return false;
+			const int result = query.value(0).toInt();
+			reading.deliver([&files, result] { files = result; });
+			return true;
+		}, [&failures] { failures++; });
+	};
+
+	QVERIFY(QFile::rename(mFile, away));
+	ask();
+	QTRY_COMPARE_WITH_TIMEOUT(failures, 1, 10000);
+	QVERIFY(QFile::rename(away, mFile));
+	ask();
+	QTRY_COMPARE(files, 1);
+	QCOMPARE(failures, 1);
+	QVERIFY(mDB->open());
+}
+
+// Nothing of a question that is no longer interesting arrives
+void TestCatalog::readerIsReplaced()
+{
+	QStringList		  arrived;
+	std::atomic<bool> running{false};
+	{
+		CatalogReader reader(mFile);
+		reader.add([&](const CatalogReader::Reading &reading) {
+			reading.deliver([&] { arrived << "old"; });
+			running = true;
+			while(!reading.isStopped()) QThread::msleep(1);
+			reading.deliver([&] { arrived << "old"; });
+			return true;
+		}, [&] { arrived << "failed"; });
+		while(!running) QThread::msleep(1);
+		reader.replace([&](const CatalogReader::Reading &reading) { reading.deliver([&] { arrived << "new"; }); return true; });
+		QTRY_VERIFY(!arrived.isEmpty());
+		QTest::qWait(50);
+		QCOMPARE(arrived, QStringList{"new"});
+
+		running = false;
+		reader.add([&](const CatalogReader::Reading &reading) { reading.deliver([&] { arrived << "late"; }); running = true; return true; });
+		while(!running) QThread::msleep(1);
+	}
+	QTest::qWait(50);
+	QCOMPARE(arrived, QStringList{"new"});
 }
 
 void TestCatalog::removeCancelled()

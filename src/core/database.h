@@ -18,6 +18,9 @@ class DataBase
 	public:
 		typedef qint64 Id;
 
+		// Larger than usual: over a network every page is a way of its own
+		static const int PageSize = 16384;
+
 		DataBase();
 		~DataBase();
 

@@ -27,9 +27,6 @@
 static const int ApplicationId = 0x54686d62;
 static const int SchemaVersion = 2;
 
-// Larger pages than usual: over a network every page is a way of its own
-static const int PageSize = 16384;
-
 // tells the size of all pictures without reading them
 static const char *PreviewIndex = "CREATE INDEX IF NOT EXISTS PreviewBytes ON Preview (entry, length(image))";
 

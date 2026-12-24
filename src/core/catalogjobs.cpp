@@ -4,8 +4,12 @@
 #include "catalogjobs.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QStorageInfo>
 #include <QVariant>
 
+#include <algorithm>
 #include <functional>
 
 typedef std::function<void(const JobProgress &)> ReportFunction;
@@ -72,16 +76,33 @@ Job::Result RemoveJob::work()
 	bool ok = query.exec();
 	while(ok && query.next()) folders << query.value(0).toLongLong();
 	query.finish();
+	// the deepest first: if it stops in between, no folder is without its parent
+	std::reverse(folders.begin(), folders.end());
 
 	// folder by folder, so that it can be cancelled in between
 	QSqlQuery entries = db.newQuery();
 	entries.prepare("DELETE FROM Entry WHERE folder = ?");
 	state.total = folders.size();
+	int  deleted = 0;
+	bool partly  = false;
 	for(qsizetype i = 0; ok && (i < folders.size()) && !isCancelled(); i++) {
 		entries.bindValue(0, folders.at(i));
 		ok = entries.exec();
+		deleted += entries.numRowsAffected();
 		state.count = i + 1;
 		report(state);
+		if(!ok || (deleted < mPortion)) continue;
+
+		// Millions of files at once would need a lot of memory. From now on names are
+		// missing, "Refresh medium" would have to look for them.
+		deleted = 0;
+		if(!partly) {
+			query.prepare("UPDATE Medium SET scanned = 0 WHERE folder = ?");
+			query.addBindValue(mMedium);
+			ok = query.exec();
+		}
+		partly = true;
+		ok	   = ok && db.commit() && db.beginTransaction();
 	}
 
 	if(ok && !isCancelled()) {
@@ -106,12 +127,33 @@ Job::Result RemoveJob::work()
 	return Succeeded;
 }
 
+bool CompactJob::canConvert(DataBase &db)
+{
+	return db.isOpen() && (pragmaValue(db, "page_size") < DataBase::PageSize);
+}
+
 Job::Result CompactJob::work()
 {
 	DataBase db;
 
 	db.setFile(mCatalog);
 	if(!db.init() || !db.open()) return fail(db.errorText());
+	if(mConvert && canConvert(db)) {
+		// a copy is made among the temporary files, then the old content is saved
+		// next to the catalog in case something happens
+		const qint64 size = QFileInfo(mCatalog).size();
+		for(const QString &place : {QDir::tempPath(), QFileInfo(mCatalog).absolutePath()}) {
+			const QStorageInfo volume(place);
+			if(volume.isValid() && (volume.bytesAvailable() < size + size / 10)) return fail(tr("There is not enough space in %1.").arg(QDir::toNativeSeparators(place)));
+		}
+		JobProgress state;
+		state.step = tr("Writing the catalog anew, this cannot be interrupted");
+		report(state, true);
+		QSqlQuery query = db.newQuery();
+		// the changed pages go to the disk before the end, all of them would not fit into memory
+		if(!query.exec("PRAGMA cache_spill = ON") || !query.exec(QString("PRAGMA page_size = %1").arg(DataBase::PageSize)) || !query.exec("VACUUM")) return fail(tr("The catalog cannot be written."));
+		return Succeeded;
+	}
 	if(!releasePages(db, *this, [this](const JobProgress &progress) { report(progress); })) return fail(tr("The catalog cannot be written."));
 
 	return isCancelled() ? Cancelled : Succeeded;

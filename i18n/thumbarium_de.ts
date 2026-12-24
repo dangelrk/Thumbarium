@@ -35,6 +35,14 @@
             <translation>Datei wird verkleinert</translation>
         </message>
         <message>
+            <source>There is not enough space in %1.</source>
+            <translation>In %1 ist nicht genug Platz.</translation>
+        </message>
+        <message>
+            <source>Writing the catalog anew, this cannot be interrupted</source>
+            <translation>Schreibt den Katalog neu, das lässt sich nicht unterbrechen</translation>
+        </message>
+        <message>
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
@@ -568,6 +576,26 @@
         <message>
             <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
             <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen oder erkennt dieser Rechner das Medium nicht, wähle seinen Ordner.</translation>
+        </message>
+        <message>
+            <source>Compact catalog</source>
+            <translation>Katalog verdichten</translation>
+        </message>
+        <message>
+            <source>This catalog comes from an older version. Shall it be written anew? On a network drive searching is several times faster then.</source>
+            <translation>Dieser Katalog stammt aus einer älteren Version. Soll er neu geschrieben werden? Auf einem Netzlaufwerk ist die Suche danach mehrfach schneller.</translation>
+        </message>
+        <message>
+            <source>The whole file (%1) is copied once. This cannot be interrupted, and nobody else may use the catalog meanwhile.</source>
+            <translation>Die ganze Datei (%1) wird einmal kopiert. Das lässt sich nicht unterbrechen, und niemand sonst darf den Katalog währenddessen benutzen.</translation>
+        </message>
+        <message>
+            <source>Write anew</source>
+            <translation>Neu schreiben</translation>
+        </message>
+        <message>
+            <source>Only compact</source>
+            <translation>Nur verdichten</translation>
         </message>
         <message>
             <source>Alpha version: for trying out, not for the only copy of anything.</source>

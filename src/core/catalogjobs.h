@@ -7,7 +7,8 @@
 #include "job.h"
 
 // Removes a medium from the catalog (never from the disk) and gives the space
-// back. Cancelling the removal undoes it completely.
+// back. Cancelling the removal undoes it completely, except for very large media:
+// these are removed in portions, and what is gone by then stays gone.
 class RemoveJob final : public Job
 {
 	Q_OBJECT
@@ -15,6 +16,8 @@ class RemoveJob final : public Job
 	public:
 		RemoveJob(const QString &catalog, DataBase::Id medium, QObject *parent = nullptr) : Job(parent), mCatalog(catalog), mMedium(medium) {}
 		~RemoveJob() override { stop(); }
+
+		void setPortion(int files) { mPortion = files; }
 
 		QString title() const override { return tr("Removing medium"); }
 
@@ -27,9 +30,11 @@ class RemoveJob final : public Job
 	private:
 		QString		 mCatalog;
 		DataBase::Id mMedium;
+		int			 mPortion = 100000;		// files in one transaction
 };
 
-// Shrinks the catalog file. May be cancelled at any time.
+// Shrinks the catalog file. May be cancelled at any time, except while it converts
+// a catalog of an older version to larger pages, see setConvert().
 class CompactJob final : public Job
 {
 	Q_OBJECT
@@ -38,6 +43,11 @@ class CompactJob final : public Job
 		CompactJob(const QString &catalog, QObject *parent = nullptr) : Job(parent), mCatalog(catalog) {}
 		~CompactJob() override { stop(); }
 
+		// Larger pages make a catalog on a network drive several times faster. Writes
+		// the whole file anew.
+		void		setConvert(bool convert) { mConvert = convert; }
+		static bool canConvert(DataBase &db);
+
 		QString title() const override { return tr("Compacting catalog"); }
 
 	protected:
@@ -45,4 +55,5 @@ class CompactJob final : public Job
 
 	private:
 		QString mCatalog;
+		bool	mConvert = false;
 };

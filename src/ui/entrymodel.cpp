@@ -20,7 +20,7 @@
 #include <numeric>
 
 static const int ShownFiles = 50000;		// at once, more on demand
-static const int Page		= 20000;		// files read with one query, a scan has to wait for it
+static const int Page		= 20000;		// files looked at with one query, a scan has to wait for it
 static const int FirstBatch = 100;			// ms; whatever is ready by then comes sorted in one go
 static const int NextBatch	= 300;			// ms
 static const int MostThumbs = 400;			// asked for at once
@@ -44,7 +44,55 @@ struct EntrySearch {
 
 	bool matches(const DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const;
 	EntryModel::Item item(const QSqlQuery &query);
+
+	// Lets SQLite sort out most of the files, that is much faster. May let through
+	// too many, but never too few: matches() decides.
+	QString		condition(const DataBase &db) const;
+	QVariant	likePattern() const;
 };
+
+// The longest part of the text that looks the same however a name is written
+static QString plainPart(const QString &text)
+{
+	QString best, run;
+
+	for(const QChar c : text) {
+		if((c.unicode() < 128) && (c != 'k') && (c != 'K') && (c != 's') && (c != 'S')) run += c;		// these two have relatives, see Unicode case folding
+		else																					 run.clear();
+		if(run.size() > best.size()) best = run;
+	}
+	return best;
+}
+
+QVariant EntrySearch::likePattern() const
+{
+	QString part = filter.regex ? QString() : plainPart(filter.text);
+
+	if(part.isEmpty()) return QVariant();
+	part.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+	return '%' + part + '%';
+}
+
+QString EntrySearch::condition(const DataBase &db) const
+{
+	QString result;
+
+	switch(filter.type) {
+		case EntryModel::AllFiles:		 break;
+		case EntryModel::PhotosAndFilms: result = " AND e.generictype IN (1, 2, 3)"; break;
+		case EntryModel::Photos:		 result = " AND e.generictype IN (1, 2)"; break;
+		case EntryModel::Films:			 result = " AND e.generictype = 3"; break;
+		case EntryModel::Music:			 result = " AND e.generictype = 4"; break;
+		case EntryModel::Documents:		 result = " AND e.generictype IN (5, 6, 7)"; break;
+		case EntryModel::Archives:		 result = " AND e.generictype = 8"; break;
+		case EntryModel::Unreadable:	 result = " AND e.status = 3"; break;
+	}
+	if(likePattern().isValid()) {
+		result += " AND (e.filename LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\' OR d.author LIKE ? ESCAPE '\\' OR d.album LIKE ? ESCAPE '\\'";
+		result += db.cipher().isActive() ? " OR d.sealed IS NOT NULL)" : ")";
+	}
+	return result;
+}
 
 EntryModel::Item EntrySearch::item(const QSqlQuery &query)
 {
@@ -130,7 +178,7 @@ static void sortItems(QList<EntryModel::Item> &items, EntryModel::SortKey key, Q
 	QList<int>					  order(items.size());
 
 	names.reserve(items.size());
-	for(const EntryModel::Item &item : std::as_const(items)) names.push_back(natural.key(item.name));
+	for(const EntryModel::Item &item : std::as_const(items)) names.push_back(item.key ? *item.key : natural.key(item.name));
 	std::iota(order.begin(), order.end(), 0);
 
 	const auto value = [key](const EntryModel::Item &item) -> qint64 {
@@ -318,6 +366,7 @@ void EntryModel::loadNew()
 	if(mFolder != FolderRecord::TopLevel) mSearch->below = mTree->below(mFolder);
 	mSearch->byFolder = false;
 	mSearch->last	  = qMax(mSearch->last, mSearch->highest);
+	mSearch->highest  = -1;
 	start(false);
 }
 
@@ -368,12 +417,19 @@ void EntryModel::start(bool quietly)
 
 		// few columns if there is no text to look for: the others may be long
 		const QString columns = QString(Columns) + (search->filter.text.isEmpty() ? "" : ", d.title, d.author, d.album, d.sealed") + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
-		query.prepare(columns + (search->byFolder ? "WHERE e.folder = ? AND e.id > ? ORDER BY e.id LIMIT ?" : "WHERE e.id > ? ORDER BY e.id LIMIT ?"));
-		while(!search->byFolder || (search->next < search->folders.size())) {
+		const QString ordered = " ORDER BY e.id";
+		const QVariant part	 = search->likePattern();
+		if(!query.prepare(columns + (search->byFolder ? "WHERE e.folder = ? AND e.id > ? AND e.id <= ?" : "WHERE e.id > ? AND e.id <= ?") + search->condition(reading.db) + ordered + (search->byFolder ? " LIMIT 20000" : ""))) return false;
+
+		const NaturalOrder natural;
+		while(search->byFolder ? (search->next < search->folders.size()) : (search->last < search->highest)) {
 			if(reading.isStopped()) return false;
-			if(search->byFolder) query.addBindValue(search->folders.at(search->next));
-			query.addBindValue(search->last);
-			query.addBindValue(Page);
+			const DataBase::Id until = search->byFolder ? std::numeric_limits<DataBase::Id>::max() : qMin(search->last + Page, search->highest);
+			int bound = 0;
+			if(search->byFolder) query.bindValue(bound++, search->folders.at(search->next));
+			query.bindValue(bound++, search->last);
+			query.bindValue(bound++, until);
+			for(int i = 0; part.isValid() && (i < 4); i++) query.bindValue(bound++, part);
 			if(!query.exec()) return false;
 
 			int count = 0;
@@ -391,13 +447,15 @@ void EntryModel::start(bool quietly)
 					return true;
 				}
 				(*taken)++;
+				item.key = natural.key(item.name);
 				found->append(item);
-				if(!quietly && !found->isEmpty() && ((count & 255) == 0) && (timer.elapsed() > (*began ? NextBatch : FirstBatch))) send(false, false);
+				if(!quietly && ((count & 255) == 0) && (timer.elapsed() > (*began ? NextBatch : FirstBatch))) send(false, false);
 			}
 			if(query.lastError().isValid()) return false;
 			query.finish();
-			if(count < Page) {
-				if(!search->byFolder) break;
+			if(!search->byFolder) {
+				search->last = until;
+			} else if(count < 20000) {
 				search->next++;
 				search->last = 0;
 			}
@@ -471,6 +529,7 @@ void EntryModel::refresh(int first, int last)
 	if(files.isEmpty() || (mReader == nullptr)) return;
 
 	mReader->add([this, files](const CatalogReader::Reading &reading) {
+		const NaturalOrder natural;
 		EntrySearch search;
 		QList<Item> items;
 		QSqlQuery	query = reading.db.newQuery();
@@ -478,7 +537,10 @@ void EntryModel::refresh(int first, int last)
 		for(DataBase::Id file : files) {
 			query.bindValue(0, file);
 			if(!query.exec()) return false;
-			if(query.next()) items << search.item(query);
+			if(query.next()) {
+				items << search.item(query);
+				items.last().key = natural.key(items.constLast().name);
+			}
 		}
 		reading.deliver([this, items] {
 			for(const Item &item : items) {

@@ -5,6 +5,7 @@
 
 #include <QAbstractListModel>
 #include <QCache>
+#include <QCollator>
 #include <QDate>
 #include <QHash>
 #include <QPixmap>
@@ -13,6 +14,8 @@
 #include "catalogreader.h"
 #include "entryrecord.h"
 #include "foldermodel.h"
+
+#include <optional>
 
 class QTimer;
 
@@ -42,6 +45,7 @@ class EntryModel : public QAbstractListModel
 			DataBase::Id		cover	 = 0;		// the file that has the picture of this one, 0: itself
 			bool				isFolder = false;
 			FolderRecord::Type	folderType = FolderRecord::FR_FOLDER;
+			std::optional<QCollatorSortKey> key;	// of the name, made in the background
 
 			DataBase::Id source() const { return (cover != 0) ? cover : id; }
 			// not read so far, or not to the end

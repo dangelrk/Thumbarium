@@ -35,6 +35,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>There is not enough space in %1.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Writing the catalog anew, this cannot be interrupted</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The catalog cannot be written.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -567,6 +575,26 @@
         </message>
         <message>
             <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Compact catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This catalog comes from an older version. Shall it be written anew? On a network drive searching is several times faster then.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The whole file (%1) is copied once. This cannot be interrupted, and nobody else may use the catalog meanwhile.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Write anew</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Only compact</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

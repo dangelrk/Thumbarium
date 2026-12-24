@@ -1297,7 +1297,22 @@ void MainWin::importCdCat()
 
 void MainWin::compactCatalog()
 {
-	startJob(new CompactJob(mDB->file()));
+	if(!checkCatalog()) return;
+
+	CompactJob *job = new CompactJob(mDB->file());
+	if(CompactJob::canConvert(*mDB)) {
+		QMessageBox box(QMessageBox::Question, tr("Compact catalog"), tr("This catalog comes from an older version. Shall it be written anew? On a network drive searching is several times faster then."), QMessageBox::Cancel, this);
+		box.setInformativeText(tr("The whole file (%1) is copied once. This cannot be interrupted, and nobody else may use the catalog meanwhile.").arg(QLocale().formattedDataSize(QFileInfo(mDB->file()).size())));
+		QPushButton *convert = box.addButton(tr("Write anew"), QMessageBox::AcceptRole);
+		QPushButton *only	 = box.addButton(tr("Only compact"), QMessageBox::ActionRole);
+		box.exec();
+		if((box.clickedButton() != convert) && (box.clickedButton() != only)) {
+			delete job;
+			return;
+		}
+		job->setConvert(box.clickedButton() == convert);
+	}
+	startJob(job);
 }
 
 void MainWin::editSettings()

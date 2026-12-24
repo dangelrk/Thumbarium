@@ -78,6 +78,9 @@ class TestUi : public QObject
 		void longNames();
 		void smallThumbs();
 		void removeIsFast();
+		void moreFiles();
+		void searchWhileReading();
+		void catalogGoesAway();
 
 	private:
 		QTemporaryDir mDir;
@@ -1157,6 +1160,82 @@ void TestUi::removeIsFast()
 	QVERIFY(timer.elapsed() < 15000);
 	QVERIFY(query.exec("PRAGMA integrity_check") && query.next());
 	QCOMPARE(query.value(0).toString(), QString("ok"));
+}
+
+// A few at first, more on demand
+void TestUi::moreFiles()
+{
+	MainWin win;
+	show(win);
+	win.entries()->setLimit(200);
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
+	QVERIFY(findAll(win));
+	QCOMPARE(win.entries()->fileCount(), 200);
+	QVERIFY(win.entries()->hasMore());
+	QVERIFY(!win.findChild<QLabel *>("info")->isHidden());
+	QSet<DataBase::Id> files;
+	for(int expected : {400, 500}) {
+		emit win.findChild<QLabel *>("info")->linkActivated("more");
+		QVERIFY(ready(win));
+		QCOMPARE(win.entries()->fileCount(), expected);
+	}
+	QVERIFY(!win.entries()->hasMore());
+	for(int row = 0; row < 500; row++) files << win.entries()->item(row).id;
+	QCOMPARE(files.size(), 500);
+}
+
+// New files are found without searching again
+void TestUi::searchWhileReading()
+{
+	const QString file = mDir.filePath("live.thumbarium");
+	QDir		  source(mDir.filePath("live"));
+	QVERIFY(source.mkpath("tief/unten"));
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(1500, 1000), "JPG");
+	for(int i = 0; i < 200; i++) QVERIFY(TestFiles::write(source.filePath(QString("tief/unten/Bild %1.jpg").arg(i)), jpeg));
+
+	MainWin win;
+	show(win);
+	QVERIFY(win.useCatalog(file, true));
+	win.findChild<QLineEdit *>("search")->setText("Bild 7");
+	QTRY_VERIFY(win.entries()->isSearch() && !win.isLoading());
+	QCOMPARE(win.entries()->rowCount(), 0);
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, source.path(), "Live", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY(win.entries()->rowCount() > 0);
+	QVERIFY(!done);
+	QTRY_VERIFY_WITH_TIMEOUT(done, 60000);
+	QVERIFY(ready(win));
+	QCOMPARE(win.entries()->rowCount(), 11);		// 7, 70 to 79
+	for(int row = 0; row < 11; row++) {
+		QCOMPARE(win.entries()->item(row).status, EntryRecord::ES_OK);
+		QCOMPARE(win.entries()->index(row).data(EntryModel::PathRole).toString(), QString("Live / tief / unten"));
+	}
+	QTRY_VERIFY(!win.entries()->index(0).data(Qt::DecorationRole).value<QPixmap>().isNull());
+}
+
+// The window tells it and goes on by itself
+void TestUi::catalogGoesAway()
+{
+	QVERIFY(fill("away.thumbarium", 20));
+	const QString file = mDir.filePath("away.thumbarium");
+	MainWin		  win;
+	show(win);
+	QVERIFY(open(win, file));
+	QTest::qWait(300);
+
+	// what a broken network connection looks like: no connection to it works
+	QFile locked(file);
+	QVERIFY(locked.open(QIODevice::ReadWrite));
+	const QByteArray start = locked.read(100);
+	QVERIFY(locked.seek(0) && (locked.write(QByteArray(100, 'x')) == 100) && locked.flush());
+	win.findChild<QLineEdit *>("search")->setText("Bild");
+	QLabel *info = win.findChild<QLabel *>("info");
+	QTRY_VERIFY_WITH_TIMEOUT(!info->isHidden() && !info->text().contains('%') && !win.entries()->isBusy() && win.entries()->isSearch(), 15000);
+	QCOMPARE(win.entries()->rowCount(), 0);
+	QVERIFY(locked.seek(0) && (locked.write(start) == 100) && locked.flush());
+	locked.close();
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 20, 20000);
+	QTRY_VERIFY(info->isHidden());
 }
 
 THUMBARIUM_TEST_MAIN(TestUi)

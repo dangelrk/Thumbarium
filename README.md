@@ -32,6 +32,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - Dateien vom Amiga: Bilder (ILBM, HAM, EHB, ACBM), Animationen (ANIM), Töne (8SVX,
   16SV, MAUD) und Module (MOD) mit den Namen der Samples; was in einer Datei steckt,
   entscheidet ihr Inhalt, auf Wunsch auch ganz ohne Endung
+- Vorschaubilder eines Films lassen sich einzeln entfernen; ist das Medium
+  angeschlossen, holt Thumbarium neue, aus denen man sich die besten aussucht
 - Größe, Qualität und Zahl der Vorschaubilder lassen sich für jede Art von Datei
   und sogar für einzelne Endungen einstellen
 - eigene Angaben zu jeder Datei (Darsteller, Produktionsjahr, Ort, was immer gebraucht

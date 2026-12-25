@@ -11,7 +11,15 @@ class QIODevice;
 // and seekable.
 namespace VideoReader
 {
-	void read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);
+	// "times": see ReadOptions
+	void read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const QList<qint64> &times = {});
+
+	// More pictures of a film, as far away from the "known" ones as possible. Each is
+	// given to "found" as soon as it is there. Returns an error if there was none.
+	QString readFrames(QIODevice *device, int count, QList<qint64> known, const MediaSettings &settings, const StopFunction &stop, const std::function<void(const MediaPreview &)> &found);
+
+	// which of them makes the best thumbnail, -1 without any
+	int titleFrame(const QList<MediaPreview> &frames, qint64 durationMs);
 
 	// Music: length, tags and the picture inside
 	// returns the cover, if there is one and it is wanted

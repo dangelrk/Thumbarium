@@ -8,6 +8,7 @@
 #include "catalogjobs.h"
 #include "cdcatimporter.h"
 #include "entrydetail.h"
+#include "frameswin.h"
 #include "icons.h"
 #include "mediumwin.h"
 #include "metawin.h"
@@ -135,6 +136,7 @@ void MainWin::createActions()
 	mOpenFolder	  = action(tr("Open &folder"), QKeySequence(), &MainWin::openFolder);
 
 	mDetails	  = action(tr("&Edit details ..."), QKeySequence("Ctrl+E"), &MainWin::editDetails);
+	mFrames		  = action(tr("Pictures of the &film ..."), QKeySequence("Ctrl+B"), &MainWin::editFrames);
 
 	mUp = action(tr("One folder &up"), QKeySequence("Alt+Up"), &MainWin::goUp);
 	mDescending = new QAction(tr("&Descending"), this);
@@ -166,7 +168,7 @@ void MainWin::createActions()
 	view->addSeparator();
 	view->addActions({mShowTags, mTagColors, mEnlarge});
 	view->addSeparator();
-	view->addActions({mPreview, mDetails, mOpenOriginal, mOpenFolder});
+	view->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder});
 	menuBar()->addMenu(tr("&Help"))->addAction(mAbout);
 
 	QToolBar *bar = addToolBar(tr("Toolbar"));
@@ -218,7 +220,7 @@ void MainWin::createWidgets()
 	mList->setMouseTracking(true);
 	mList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 	mList->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mList->addActions({mPreview, mDetails, mOpenOriginal, mOpenFolder});
+	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder});
 	mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateCount);
 	connect(mList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::entryChanged);
@@ -333,6 +335,8 @@ void MainWin::createWidgets()
 
 	mDetail = new DetailPanel;
 	mDetail->preview()->setChooser([this](DataBase::Id entry, qint64 ms) { chooseThumb(entry, ms, false); });
+	mDetail->preview()->setRemover([this](DataBase::Id entry, const QList<qint64> &before, const QList<qint64> &keep) { removeFrames(entry, before, keep); });
+	mDetail->preview()->addStripAction(mFrames);
 	connect(mDetail, &DetailPanel::previewRequested, this, &MainWin::showPreview);
 	connect(mDetail, &DetailPanel::openRequested, this, &MainWin::openOriginal);
 	connect(mDetail, &DetailPanel::editRequested, this, &MainWin::editDetails);
@@ -397,6 +401,7 @@ void MainWin::updateIcons()
 	mOpenOriginal->setIcon(Icons::get("external-link"));
 	mOpenFolder->setIcon(Icons::get("folder"));
 	mDetails->setIcon(Icons::get("pencil"));
+	mFrames->setIcon(Icons::get("film"));
 	updateOrder();
 
 	mFolders->updateIcons();
@@ -445,6 +450,7 @@ void MainWin::updateActions()
 	mOpenOriginal->setEnabled(media);
 	mOpenFolder->setEnabled(chosen);
 	mDetails->setEnabled(entry);
+	mFrames->setEnabled(entry && (mEntries->item(mList->currentIndex().row()).type == FileType::GT_VIDEO));
 	mUp->setEnabled(open && mTree->currentIndex().parent().isValid());
 }
 
@@ -1042,6 +1048,9 @@ void MainWin::showPreview()
 	PreviewWin	  preview(&reader, mEntries, index.row(), [this](DataBase::Id entry, qint64 ms) {
 		chooseThumb(entry, ms, true);
 	}, this);
+	preview.view()->setRemover([this, window = QPointer<PreviewWin>(&preview)](DataBase::Id entry, const QList<qint64> &before, const QList<qint64> &keep) {
+		removeFrames(entry, before, keep, [window] { if(window != nullptr) window->load(); });
+	});
 	preview.exec();
 	const int row = mEntries->rowOf(preview.entry());
 	if(row >= 0) mList->setCurrentIndex(mEntries->index(row));
@@ -1117,6 +1126,72 @@ QList<EntryModel::Item> MainWin::selectedFiles() const
 	std::sort(rows.begin(), rows.end());
 	for(int row : std::as_const(rows)) if(!mEntries->item(row).isFolder) result << mEntries->item(row);
 	return result;
+}
+
+void MainWin::replaceFrames(const EntryRef &entry, const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, const std::function<void(const QString &)> &done)
+{
+	const auto outcome = std::make_shared<ThumbnailRecord::Outcome>(ThumbnailRecord::Changed);
+
+	write([entry, before, keep, added, outcome](DataBase &db) {
+		if(!db.beginTransaction()) return false;
+		if(ThumbnailRecord::replaceFrames(&db, entry, before, keep, added, *outcome) && db.commit()) return true;
+		db.rollback();
+		return false;
+	}, [this, entry, outcome, done](bool ok) {
+		QString error;
+		if(!ok)										error = tr("The catalog cannot be written.");
+		else if(*outcome == ThumbnailRecord::Changed) error = tr("This film is not in the catalog any more as it was shown, it has been read again or removed. Please try again.");
+		else if(*outcome == ThumbnailRecord::Nothing) error = tr("At least one picture has to stay.");
+		if(error.isEmpty()) mEntries->thumbChanged(entry.id);
+		done(error);
+		if(entry.id == mDetail->entry()) entryChanged();
+	});
+}
+
+void MainWin::removeFrames(DataBase::Id entry, const QList<qint64> &before, const QList<qint64> &keep, const std::function<void()> &done)
+{
+	const int row = mEntries->rowOf(entry);
+	if(row < 0) return;
+
+	replaceFrames(mEntries->item(row).ref(), before, keep, {}, [this, done](const QString &error) {
+		if(!error.isEmpty()) QMessageBox::critical(this, tr("Remove picture"), error);
+		if(done) done();
+	});
+}
+
+void MainWin::editFrames()
+{
+	const QModelIndex index = mList->currentIndex();
+	if(!index.isValid() || (mReaders == nullptr) || (mDB == nullptr) || (mEntries->item(index.row()).type != FileType::GT_VIDEO)) return;
+
+	const EntryModel::Item item = mEntries->item(index.row());
+	FramesWin dialog(item.name, mDB->getSettings()->media(item.name, item.type), [this, item] { return originalPath(item, false); }, [this, item](const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, const FramesWin::DoneFunction &done) {
+		replaceFrames(item.ref(), before, keep, added, done);
+	}, this);
+
+	const QPointer<FramesWin> window(&dialog);
+	const auto				  frames = std::make_shared<QList<MediaPreview>>();
+	write([item, frames](DataBase &db) {
+		QSqlQuery query = db.newQuery();
+		frames->clear();
+		ThumbnailRecord::prepareFullSelectQueryByEntry(query, item.id);
+		if(!query.exec()) return false;
+		while(query.next()) {
+			ThumbnailRecord record(&db);
+			record.setFromQuery(query);
+			if(record.getPreview().kind == MediaPreview::Frame) *frames << record.getPreview();
+		}
+		return !query.lastError().isValid();
+	}, [this, window, frames](bool ok) {
+		if(window == nullptr) return;
+		if(ok) {
+			window->setFrames(*frames);
+			return;
+		}
+		QMessageBox::critical(window, window->windowTitle(), tr("The catalog cannot be reached. Is its drive connected?"));
+		window->reject();
+	});
+	dialog.exec();
 }
 
 // What people know about a file

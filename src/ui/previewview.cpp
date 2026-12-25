@@ -229,6 +229,12 @@ PreviewView::PreviewView(QWidget *parent) : QWidget(parent)
 	mUse->setToolTip(tr("Shows this picture in the list from now on, also after refreshing"));
 	mStrip->setContextMenuPolicy(Qt::ActionsContextMenu);
 	mStrip->addAction(mUse);
+	mStrip->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	mRemove = new QAction(tr("Remove picture"), this);
+	mRemove->setToolTip(tr("Removes the selected pictures from the catalog, the film itself is not changed"));
+	mRemove->setShortcut(QKeySequence::Delete);
+	mRemove->setShortcutContext(Qt::WidgetShortcut);		// only in the strip
+	mStrip->addAction(mRemove);
 	QToolButton *use = new QToolButton;
 	use->setDefaultAction(mUse);
 	use->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -274,6 +280,8 @@ PreviewView::PreviewView(QWidget *parent) : QWidget(parent)
 
 	connect(mStrip, &QListWidget::currentRowChanged, this, &PreviewView::showFrame);
 	connect(mUse, &QAction::triggered, this, &PreviewView::useFrame);
+	connect(mRemove, &QAction::triggered, this, &PreviewView::removeFrames);
+	connect(mStrip, &QListWidget::itemSelectionChanged, this, &PreviewView::updateTitle);
 	connect(mPicture, &PictureLabel::doubleClicked, this, &PreviewView::doubleClicked);
 	connect(mPicture, &PictureLabel::zoomChanged, this, [this] { mPercent->setText(mPicture->picture().isNull() ? QString() : QString("%1 %").arg(qRound(mPicture->zoom() * 100.0))); });
 	clear();
@@ -295,17 +303,21 @@ void PreviewView::setEnlarge(bool enlarge)
 
 void PreviewView::clear()
 {
+	{
+		const QSignalBlocker block(mStrip);		// its times are gone before its rows
+		mStrip->clear();
+	}
 	mFrames.clear();
 	mTimes.clear();
 	mTitle = -1;
 	mEntry = 0;
-	mStrip->clear();
 	mStrip->hide();
 	mPicture->fit();
 	mPicture->setPicture(QPixmap());
 	mUseButton->hide();
 	mBar->setVisible(!mZoomBar->isHidden());
 	mUse->setEnabled(false);
+	mRemove->setEnabled(false);
 	updateHeight();
 }
 
@@ -364,6 +376,8 @@ void PreviewView::updateTitle()
 {
 	for(int i = 0; i < mStrip->count(); i++) mStrip->item(i)->setText(((i == mTitle) ? QString(QChar(0x2605)) + ' ' : QString()) + EntryDelegate::formatDuration(mTimes.at(i)));
 	mUse->setEnabled((mChoose != nullptr) && (mStrip->currentRow() >= 0) && (mStrip->currentRow() != mTitle));
+	const qsizetype selected = mStrip->selectedItems().size();
+	mRemove->setEnabled((mRemover != nullptr) && (selected > 0) && (selected < mStrip->count()));		// one has to stay
 }
 
 void PreviewView::showFrame(int row)
@@ -383,6 +397,27 @@ void PreviewView::useFrame()
 	mTitle = row;
 	updateTitle();
 	mChoose(mEntry, mTimes.at(row));
+}
+
+void PreviewView::setRemover(const RemoveFunction &remove)
+{
+	mRemover = remove;
+	mRemove->setVisible(remove != nullptr);
+}
+
+void PreviewView::addStripAction(QAction *action)
+{
+	mStrip->addAction(action);
+}
+
+void PreviewView::removeFrames()
+{
+	QList<qint64> keep;
+
+	if(!mRemove->isEnabled()) return;
+	for(int i = 0; i < mStrip->count(); i++) if(!mStrip->item(i)->isSelected()) keep << mTimes.at(i);
+	mRemove->setEnabled(false);		// until the catalog has done it
+	mRemover(mEntry, mTimes, keep);
 }
 
 void PreviewView::resizeEvent(QResizeEvent *event)

@@ -82,6 +82,7 @@ class MainWin : public QMainWindow
 		void openOriginal();
 		void openFolder();
 		void editDetails();
+		void editFrames();
 		void jobFinished();
 
 	private:
@@ -142,7 +143,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
-		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails;
+		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 
 		void		 createActions();
 		QTimer		*mLive;				// shows what a job has done so far
@@ -193,6 +194,9 @@ class MainWin : public QMainWindow
 		void		 setThumbSize(int size);
 		void		 chooseThumb(DataBase::Id entry, qint64 ms, bool reload);
 		void		 refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder = false, bool contentOnly = false);
+		// other pictures for a film, "done" gets an error or nothing
+		void replaceFrames(const EntryRef &entry, const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, const std::function<void(const QString &)> &done);
+		void removeFrames(DataBase::Id entry, const QList<qint64> &before, const QList<qint64> &keep, const std::function<void()> &done = nullptr);
 		QList<EntryModel::Item> selectedFiles() const;
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;

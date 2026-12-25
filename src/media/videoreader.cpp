@@ -16,6 +16,7 @@
 #include <QStringList>
 #include <QTransform>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -146,6 +147,7 @@ class Film
 		QList<qint64> pictureTimes(qint64 &duration);
 		QTransform upright() const;
 		int64_t	   timestamp() const { return mTimestamp; }		// of the last frame
+		qint64	   timeMs(qint64 asked) const;		// the same as time, or "asked" if it has none
 		qint64 durationMs() const;
 
 		// "exact" decodes up to the given time, otherwise the key frame before it
@@ -273,6 +275,15 @@ qint64 Film::durationMs() const
 	if(mStream->duration > 0) return av_rescale_q(mStream->duration, mStream->time_base, AVRational{1, 1000});
 
 	return 0;
+}
+
+// Rounded down: whoever asks for this time again gets the same picture, not the next
+qint64 Film::timeMs(qint64 asked) const
+{
+	if(mTimestamp == AV_NOPTS_VALUE) return asked;
+
+	const int64_t start = (mStream->start_time != AV_NOPTS_VALUE) ? mStream->start_time : 0;
+	return qMax<qint64>(0, av_rescale_q_rnd(mTimestamp - start, mStream->time_base, AVRational{1, 1000}, AV_ROUND_DOWN));
 }
 
 QImage Film::frameAt(qint64 ms, bool exact, int maxSide)
@@ -560,6 +571,29 @@ double contrast(const QImage &image)
 	return squares / count - (sum / count) * (sum / count);
 }
 
+// The first clear picture in the first half makes the title
+bool isBetterTitle(double value, double best, qint64 ms, qint64 duration)
+{
+	return (best < 400.0) && (value > best) && ((ms * 2 <= duration) || (best < 0.0));
+}
+
+// In the middle of the largest gap between the times that are known
+qint64 farthest(QList<qint64> known, qint64 duration)
+{
+	qint64 best = 0, from = 0, place = duration / 2;
+
+	known << duration;
+	std::sort(known.begin(), known.end());
+	for(const qint64 time : std::as_const(known)) {
+		if((time - from > best) && (time <= duration)) {
+			best  = time - from;
+			place = from + best / 2;
+		}
+		from = qMax(from, time);
+	}
+	return place;
+}
+
 // What people wrote into a file of an Amiga
 void describeIff(const AVFormatContext *format, MediaResult &result)
 {
@@ -574,6 +608,12 @@ void describeIff(const AVFormatContext *format, MediaResult &result)
 	result.author = tag("artist").left(300);
 	result.set("comment", tag("comment"));
 	result.set("copyright", tag("copyright"));
+}
+
+// The picture that is shown at this time
+int pictureAt(const QList<qint64> &starts, qint64 ms)
+{
+	return qMax(0, static_cast<int>(std::upper_bound(starts.cbegin(), starts.cend(), ms) - starts.cbegin()) - 1);
 }
 
 // Every picture of an animation is made from the one before, so there is no way to
@@ -597,7 +637,7 @@ void eachPicture(QIODevice *device, const StopFunction &stop, const QSet<int> &w
 
 } // namespace
 
-void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const QList<qint64> &times)
 {
 	av_log_set_level(AV_LOG_QUIET);
 
@@ -627,9 +667,8 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		preview.timeMs	 = ms;
 		result.previews.append(preview);
 
-		// the first clear frame in the first half makes the title picture
 		const double value = contrast(image);
-		if((titleContrast < 400.0) && (value > titleContrast) && ((ms * 2 <= result.durationMs) || title.isNull())) {
+		if(isBetterTitle(value, titleContrast, ms, result.durationMs)) {
 			title		  = image;
 			titleContrast = value;
 		}
@@ -639,15 +678,28 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 
 	if(film.isIff()) {
 		describeIff(film.format(), result);
-		const QList<qint64> times = film.pictureTimes(result.durationMs);
-		const int			count = static_cast<int>(times.size());
+		const QList<qint64> starts = film.pictureTimes(result.durationMs);
+		const int			count  = static_cast<int>(starts.size());
 		result.width	 = film.stream()->codecpar->width;
 		result.height	 = film.stream()->codecpar->height;
 		result.frameRate = (result.durationMs > 0) ? count * 1000.0 / static_cast<double>(result.durationMs) : 0.0;
 		QSet<int> wanted;
-		for(int i = 1; i <= settings.framesPerVideo; i++) wanted << static_cast<int>(static_cast<qint64>(count) * i / (settings.framesPerVideo + 1));
-		if(count > 0) eachPicture(device, stop, wanted, decodeSize, [&](int i, const QImage &image) { add(image, times.value(i)); });
-	} else if(result.durationMs > 0) {
+		for(const qint64 time : times) if(time <= result.durationMs) wanted << pictureAt(starts, time);
+		const bool chosen = !wanted.isEmpty();
+		for(int i = 1; !chosen && (i <= settings.framesPerVideo); i++) wanted << static_cast<int>(static_cast<qint64>(count) * i / (settings.framesPerVideo + 1));
+		if(count > 0) eachPicture(device, stop, wanted, decodeSize, [&](int i, const QImage &image) { add(image, starts.value(i)); });
+	} else if(!times.isEmpty()) {
+		int64_t last = AV_NOPTS_VALUE;
+		for(const qint64 time : times) {
+			if(stop() || ((result.durationMs > 0) && (time > result.durationMs))) break;
+			const QImage image = film.frameAt(time, true, decodeSize);
+			if(image.isNull() || ((last != AV_NOPTS_VALUE) && (film.timestamp() == last))) continue;
+			last = film.timestamp();
+			add(image, film.timeMs(time));
+		}
+	}
+
+	if(result.previews.isEmpty() && !film.isIff() && (result.durationMs > 0) && !stop()) {
 		// leave out the very first and last moment
 		const qint64 step  = result.durationMs / (settings.framesPerVideo + 1);
 		const bool	 exact = (step < 10000);
@@ -660,7 +712,7 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 			// very short, or few key frames: the same picture once is enough
 			if((last != AV_NOPTS_VALUE) && (film.timestamp() == last)) continue;
 			last = film.timestamp();
-			add(image, step * i);
+			add(image, film.timeMs(step * i));
 		}
 	}
 
@@ -677,6 +729,71 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 
 	result.previews.prepend(MediaReader::makePreview(title, MediaPreview::Thumb, settings.thumbSize, settings.quality));
 	result.ok = true;
+}
+
+int VideoReader::titleFrame(const QList<MediaPreview> &frames, qint64 durationMs)
+{
+	int	   result = -1;
+	double best	  = -1.0;
+
+	for(int i = 0; i < frames.size(); i++) {
+		const QImage image = QImage::fromData(frames.at(i).jpeg);
+		const double value = image.isNull() ? -1.0 : contrast(image);
+		if(!isBetterTitle(value, best, frames.at(i).timeMs, durationMs)) continue;
+		best   = value;
+		result = i;
+	}
+	return (result < 0) ? (frames.isEmpty() ? -1 : 0) : result;
+}
+
+QString VideoReader::readFrames(QIODevice *device, int count, QList<qint64> known, const MediaSettings &settings, const StopFunction &stop, const std::function<void(const MediaPreview &)> &found)
+{
+	av_log_set_level(AV_LOG_QUIET);
+	device->seek(0);
+
+	Film film(device, stop);
+	if(!film.open(false)) return film.error();
+
+	const int	 decodeSize = qMax(settings.frameSize, settings.thumbSize);
+	QSet<qint64> have(known.cbegin(), known.cend());
+	int			 pictures	= 0;
+	const auto	 give		= [&](const QImage &image, qint64 ms) {
+		MediaPreview preview = MediaReader::makePreview(image, MediaPreview::Frame, settings.frameSize, settings.quality);
+		preview.timeMs = ms;
+		have << ms;
+		pictures++;
+		found(preview);
+	};
+
+	if(film.isIff()) {
+		qint64				duration = 0;
+		const QList<qint64> starts	 = film.pictureTimes(duration);
+		QSet<int>			wanted;
+		for(int i = 0; (i < count * 3) && (wanted.size() < count) && !starts.isEmpty(); i++) {
+			const qint64 time  = farthest(known, duration);
+			const int	 place = pictureAt(starts, time);
+			known << time;
+			if(!have.contains(starts.at(place))) wanted << place;
+		}
+		eachPicture(device, stop, wanted, decodeSize, [&](int i, const QImage &image) { give(image, starts.at(i)); });
+	} else {
+		const qint64 duration = film.durationMs();
+		if(duration <= 0) return QCoreApplication::translate("MediaReader", "The film does not say how long it is");
+		QList<qint64> wanted;
+		for(int i = 0; i < count; i++) {
+			wanted << farthest(known, duration);
+			known << wanted.constLast();
+		}
+		std::sort(wanted.begin(), wanted.end());		// the drive goes one way only
+		for(const qint64 time : std::as_const(wanted)) {
+			if(stop()) break;
+			// a key frame is there at once, but often it is one that is known already
+			QImage image = film.frameAt(time, false, decodeSize);
+			if(image.isNull() || have.contains(film.timeMs(time))) image = film.frameAt(time, true, decodeSize);
+			if(!image.isNull() && !have.contains(film.timeMs(time))) give(image, film.timeMs(time));
+		}
+	}
+	return ((pictures > 0) || stop()) ? QString() : QCoreApplication::translate("MediaReader", "There are no other pictures in this film");
 }
 
 // Without a header with the length FFmpeg concludes it from the first frames. With

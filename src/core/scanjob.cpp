@@ -996,14 +996,24 @@ bool ScanJob::loadBefore(DataBase &db, QList<Task> &tasks)
 {
 	return attempt(db, false, [&] {
 		QSqlQuery query = db.newQuery();
-		query.prepare("SELECT fingerprint FROM Entry WHERE id = ? AND folder = ? AND filename = ?");
+		QSqlQuery frames = db.newQuery();
+		query.prepare("SELECT fingerprint, curated FROM Entry WHERE id = ? AND folder = ? AND filename = ?");
+		frames.prepare("SELECT timems FROM Preview WHERE entry = ? AND kind = 2 ORDER BY position");
 		for(Task &task : tasks) {
 			query.bindValue(0, task.id);
 			query.bindValue(1, task.folder);
 			query.bindValue(2, task.name);
 			if(!query.exec()) return false;
-			if(query.next()) task.fingerprint = query.value(0).toByteArray();
+			if(query.next()) {
+				task.fingerprint = query.value(0).toByteArray();
+				task.curated	 = query.value(1).toInt();
+			}
 			query.finish();
+			task.times.clear();
+			if(task.curated == 0) continue;
+			frames.bindValue(0, task.id);
+			if(!frames.exec()) return false;
+			while(frames.next()) task.times << frames.value(0).toLongLong();
 		}
 		return true;
 	});
@@ -1012,6 +1022,19 @@ bool ScanJob::loadBefore(DataBase &db, QList<Task> &tasks)
 bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 {
 	QSqlQuery query = db.newQuery();
+
+	// Somebody has edited its pictures while it was read: these are older than that
+	query.prepare("SELECT 1 FROM Entry WHERE id = ? AND folder = ? AND filename = ? AND curated <> ?");
+	query.addBindValue(task.id);
+	query.addBindValue(task.folder);
+	query.addBindValue(task.name);
+	query.addBindValue(task.curated);
+	if(!query.exec()) return false;
+	if(query.next()) {
+		query.finish();
+		return setStatus(db, {task}, EntryRecord::ES_OUTDATED);
+	}
+	query.finish();
 
 	query.prepare("UPDATE Entry SET status = ?, error = ?, fingerprint = ?, generictype = ? WHERE id = ? AND folder = ? AND filename = ?");
 	// A disk that delivers only a part may do better next time: without fingerprint it
@@ -1040,6 +1063,9 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 
 	// The same file as before, only with other settings: what was there is better than nothing
 	if(!result.ok && !task.fingerprint.isEmpty() && (task.fingerprint == db.cipher().hash(result.fingerprint))) return true;
+
+	// chosen by hand, and nobody could choose again now
+	if(!result.ok && (task.curated > 0)) return true;
 
 	QList<MediaPreview> previews = result.previews;
 	QList<qint64>		times;
@@ -1207,6 +1233,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		suspects << again;
 	}
 	if(!crashed.isEmpty()) {
+		if(!loadBefore(db, crashed)) return catalogError();
 		const bool marked = attempt(db, true, [&] {
 			QSqlQuery mark = db.newQuery();
 			mark.prepare("UPDATE Entry SET fingerprint = x'' WHERE id = ?");
@@ -1364,6 +1391,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			// waiting for the others does not count
 			ReadOptions options;
 			options.quick	  = quick && (waiting(tasks.at(i).status) == EntryRecord::ES_PENDING);		// others have a large one already
+			options.times	  = tasks.at(i).times;
 			options.wantCover = [&, i](const QByteArray &key) {
 				const CoverKey wanted(tasks.at(i).folder, cipher.hash(key));
 				QMutexLocker   lock(&mutex);

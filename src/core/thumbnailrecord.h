@@ -5,6 +5,7 @@
 
 #include "database.h"
 #include "entryrecord.h"
+#include "entryref.h"
 #include "recordbase.h"
 
 #include "mediareader.h"
@@ -47,6 +48,15 @@ class ThumbnailRecord : public RecordBase
 		static int			nearest(const QList<qint64> &times, qint64 ms);
 		static MediaPreview thumbFrom(const MediaPreview &frame, qint64 ms, const MediaSettings &settings);
 		static bool			chooseFrame(DataBase *db, DataBase::Id entry, qint64 ms);
+
+		// Puts other pictures into a film: of the ones it has, whose times are "before",
+		// those at the times "keep" remain. In a transaction. False: the catalog cannot be written.
+		enum Outcome {
+			Replaced,
+			Changed,		// not what the user saw, nothing was done
+			Nothing			// not one picture would remain
+		};
+		static bool replaceFrames(DataBase *db, const EntryRef &entry, const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, Outcome &outcome);
 
 		bool loadByEntry(DataBase::Id entry);
 

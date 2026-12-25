@@ -414,6 +414,69 @@
         </message>
     </context>
     <context>
+        <name>FramesWin</name>
+        <message>
+            <source>Pictures of &quot;%1&quot;</source>
+            <translation>Bilder von „%1“</translation>
+        </message>
+        <message>
+            <source>Ticked pictures stay in the catalog, all others are removed from it. The film itself is not changed.</source>
+            <translation>Angehakte Bilder bleiben im Katalog, alle anderen werden daraus entfernt. Der Film selbst wird nicht geändert.</translation>
+        </message>
+        <message>
+            <source>Tick all</source>
+            <translation>Alle anhaken</translation>
+        </message>
+        <message>
+            <source>Tick none</source>
+            <translation>Keins anhaken</translation>
+        </message>
+        <message>
+            <source>Read more pictures</source>
+            <translation>Weitere Bilder holen</translation>
+        </message>
+        <message>
+            <source>Reads pictures at other places of the film, its medium has to be connected</source>
+            <translation>Liest Bilder an anderen Stellen des Films, dafür muss sein Medium angeschlossen sein</translation>
+        </message>
+        <message>
+            <source>In the catalog</source>
+            <translation>Im Katalog</translation>
+        </message>
+        <message>
+            <source>New from the film</source>
+            <translation>Neu aus dem Film</translation>
+        </message>
+        <message>
+            <source>Reading the catalog ...</source>
+            <translation>Liest den Katalog ...</translation>
+        </message>
+        <message>
+            <source>At least one picture has to stay</source>
+            <translation>Mindestens ein Bild muss bleiben</translation>
+        </message>
+        <message>
+            <source>A film can have up to %1 pictures</source>
+            <translation>Ein Film kann bis zu %1 Bilder haben</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Anhalten</translation>
+        </message>
+        <message>
+            <source>Reading the film ...</source>
+            <translation>Liest den Film ...</translation>
+        </message>
+        <message>
+            <source>Stopping ...</source>
+            <translation>Hält an ...</translation>
+        </message>
+        <message>
+            <source>Writing to the catalog ...</source>
+            <translation>Schreibt in den Katalog ...</translation>
+        </message>
+    </context>
+    <context>
         <name>JobBar</name>
         <message>
             <source>Pause</source>
@@ -550,6 +613,10 @@
         <message>
             <source>&amp;Edit details ...</source>
             <translation>&amp;Angaben bearbeiten ...</translation>
+        </message>
+        <message>
+            <source>Pictures of the &amp;film ...</source>
+            <translation>&amp;Bilder des Films ...</translation>
         </message>
         <message>
             <source>&amp;Descending</source>
@@ -760,6 +827,18 @@
         <message>
             <source>Discard changes</source>
             <translation>Änderungen verwerfen</translation>
+        </message>
+        <message>
+            <source>This film is not in the catalog any more as it was shown, it has been read again or removed. Please try again.</source>
+            <translation>Der Film steht nicht mehr so im Katalog, wie er angezeigt wurde, er wurde neu gelesen oder entfernt. Bitte noch einmal versuchen.</translation>
+        </message>
+        <message>
+            <source>At least one picture has to stay.</source>
+            <translation>Mindestens ein Bild muss bleiben.</translation>
+        </message>
+        <message>
+            <source>Remove picture</source>
+            <translation>Bild entfernen</translation>
         </message>
         <message>
             <source>Details</source>
@@ -1065,6 +1144,14 @@
             <translation>Es konnte kein Bild gelesen werden</translation>
         </message>
         <message>
+            <source>The film does not say how long it is</source>
+            <translation>Der Film verrät seine Länge nicht</translation>
+        </message>
+        <message>
+            <source>There are no other pictures in this film</source>
+            <translation>In diesem Film gibt es keine weiteren Bilder</translation>
+        </message>
+        <message>
             <source>No sound in this file</source>
             <translation>Kein Ton in dieser Datei</translation>
         </message>
@@ -1285,6 +1372,14 @@
         <message>
             <source>Shows this picture in the list from now on, also after refreshing</source>
             <translation>Zeigt ab jetzt dieses Bild in der Liste, auch nach dem Auffrischen</translation>
+        </message>
+        <message>
+            <source>Remove picture</source>
+            <translation>Bild entfernen</translation>
+        </message>
+        <message>
+            <source>Removes the selected pictures from the catalog, the film itself is not changed</source>
+            <translation>Entfernt die ausgewählten Bilder aus dem Katalog, der Film selbst wird nicht geändert</translation>
         </message>
         <message>
             <source>Smaller, also with the mouse wheel</source>

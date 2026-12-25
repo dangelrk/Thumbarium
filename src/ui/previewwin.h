@@ -18,6 +18,9 @@ class PreviewWin : public QDialog
 	public:
 		PreviewWin(CatalogReader *reader, const EntryModel *model, int row, const PreviewView::ChooseFunction &choose = nullptr, QWidget *parent = nullptr);
 
+		PreviewView *view() const { return mView; }
+		void		 load();		// again, its pictures have changed
+
 		DataBase::Id entry() const { return mEntry; }		// 0 if it was removed
 
 	private:
@@ -33,7 +36,6 @@ class PreviewWin : public QDialog
 		size_t			  mStamp = 0;
 
 		void go(int row);
-		void load();
 		void step(int step);
 		void modelChanged();
 };

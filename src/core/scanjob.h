@@ -147,6 +147,8 @@ class ScanJob final : public Job
 			FileType::Generic type	 = FileType::GT_UNKNOWN;
 			int				  status = 0;	// before, to be restored if it is not read
 			QByteArray		  fingerprint = QByteArray();	// before, as in the catalog
+			int				  curated	  = 0;				// how often somebody edited its pictures
+			QList<qint64>	  times		  = {};				// ... and which they are
 		};
 		typedef std::function<bool()> Step;
 

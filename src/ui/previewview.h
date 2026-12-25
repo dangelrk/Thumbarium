@@ -84,6 +84,9 @@ class PreviewView : public QWidget
 		// wants the picture of a film at this time as its thumbnail
 		typedef std::function<void(DataBase::Id entry, qint64 ms)> ChooseFunction;
 
+		// does not want these pictures of a film any more, "before" are all it has
+		typedef std::function<void(DataBase::Id entry, const QList<qint64> &before, const QList<qint64> &keep)> RemoveFunction;
+
 		// everything that is stored for a file, can be loaded in any thread
 		struct Pictures {
 			QImage		  photo;		// or thumbnail
@@ -99,12 +102,15 @@ class PreviewView : public QWidget
 		void showPictures(DataBase::Id entry, const Pictures &pictures);
 		void clear();
 		void setChooser(const ChooseFunction &choose) { mChoose = choose; }
+		void setRemover(const RemoveFunction &remove);
+		void addStripAction(QAction *action);
 		void setEnlarge(bool enlarge);
 		void setCompact(bool compact) { mCompact = compact; }	// the strip directly below the picture
 		void showZoomBar();
 
 		PictureLabel *picture() const { return mPicture; }
 		QAction		 *chooseAction() const { return mUse; }
+		QAction		 *removeAction() const { return mRemove; }
 
 	signals:
 		void doubleClicked();
@@ -115,6 +121,7 @@ class PreviewView : public QWidget
 	private slots:
 		void showFrame(int row);
 		void useFrame();
+		void removeFrames();
 
 	private:
 		PictureLabel   *mPicture;
@@ -124,6 +131,7 @@ class PreviewView : public QWidget
 		QWidget		   *mZoomBar;
 		QLabel		   *mPercent;
 		QAction		   *mUse;
+		QAction		   *mRemove;
 		QList<QPixmap>	mFrames;
 		QList<qint64>	mTimes;
 		int				mTitle = -1;		// row of the chosen thumbnail, -1: automatic
@@ -131,6 +139,7 @@ class PreviewView : public QWidget
 		bool			mCompact = false;
 		bool			mEnlarge = true;
 		ChooseFunction	mChoose;
+		RemoveFunction	mRemover;
 
 		void updateTitle();
 		void updateHeight();

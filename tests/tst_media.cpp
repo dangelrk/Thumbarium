@@ -5,9 +5,11 @@
 #include "mediareader.h"
 #include "photometadata.h"
 #include "testfiles.h"
+#include "videoreader.h"
 
 #include <QElapsedTimer>
 #include <QTemporaryDir>
+#include <QBuffer>
 #include <QtTest>
 
 class TestMedia : public QObject
@@ -21,6 +23,9 @@ class TestMedia : public QObject
 		void smallPhotoIsNotEnlarged();
 		void misnamedPhoto();
 		void exif();
+		void sameFramesAgain();
+		void moreFrames();
+		void bestTitle();
 		void amigaPictures();
 		void amigaAnimation();
 		void amigaSound();
@@ -334,6 +339,94 @@ void TestMedia::installedFonts()
 		for(const MediaPreview &preview : result.previews) TestFiles::write(qEnvironmentVariable("THUMBARIUM_SHOTS") + "/" + name + QString::number(preview.kind) + ".jpg", preview.jpeg);
 	}
 	QCOMPARE(failed, 0);
+}
+
+// What is stored as the time of a picture leads to the same picture again
+void TestMedia::sameFramesAgain()
+{
+	mSettings = MediaSettings();
+	const QString path = mDir.filePath("again.avi");
+	for(const int rate : {5, 24, 25}) {
+		QVERIFY(TestFiles::write(path, TestFiles::avi(320, 240, 700, rate)));
+		MediaResult first = MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; });
+		QVERIFY(first.ok);
+		for(int round = 0; round < 2; round++) {
+			ReadOptions options;
+			for(const MediaPreview &preview : std::as_const(first.previews)) if(preview.kind == MediaPreview::Frame) options.times << preview.timeMs;
+			QVERIFY(options.times.size() > 5);
+			options.times.removeAt(3);
+			const MediaResult second = MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; }, options);
+			QVERIFY(second.ok);
+			QCOMPARE(second.previews.size(), options.times.size() + 1);
+			for(int i = 0; i < options.times.size(); i++) {
+				QCOMPARE(second.previews.at(i + 1).timeMs, options.times.at(i));
+				QCOMPARE(second.previews.at(i + 1).jpeg, first.previews.at((i < 3) ? i + 1 : i + 2).jpeg);
+			}
+			first = second;
+		}
+	}
+
+	// behind the end; and if nothing is left, as usual
+	ReadOptions options;
+	options.times = {1000, 99999999};
+	QCOMPARE(MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; }, options).previews.size(), 2);
+	options.times = {99999999};
+	QCOMPARE(MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; }, options).previews.size(), mSettings.framesPerVideo + 1);
+
+	const QString anim = mDir.filePath("again.anim");
+	QVERIFY(TestFiles::write(anim, TestFiles::anim(60)));
+	options.times = {500, 2000};
+	const MediaResult result = MediaReader::read(anim, FileType::GT_VIDEO, fixed(), [] { return false; }, options);
+	QCOMPARE(result.previews.size(), 3);
+	QVERIFY((result.previews.at(1).timeMs <= 500) && (result.previews.at(1).timeMs > 400));		// when the picture began
+	options.times = {result.previews.at(1).timeMs, result.previews.at(2).timeMs};
+	const MediaResult same = MediaReader::read(anim, FileType::GT_VIDEO, fixed(), [] { return false; }, options);
+	QCOMPARE(same.previews.at(1).timeMs, options.times.at(0));
+	QCOMPARE(same.previews.at(2).jpeg, result.previews.at(2).jpeg);
+}
+
+void TestMedia::moreFrames()
+{
+	mSettings = MediaSettings();
+	for(const auto &[name, data] : {std::make_pair("more.avi", TestFiles::avi(320, 240, 700, 24)), std::make_pair("more.anim", TestFiles::anim(100))}) {
+		const QString path = mDir.filePath(name);
+		QVERIFY(TestFiles::write(path, data));
+		QFile film(path);
+		QVERIFY(film.open(QIODevice::ReadOnly));
+		QList<qint64> known = {0, 1000, 2000};
+		QSet<qint64>  all(known.cbegin(), known.cend());
+		for(int round = 0; round < 3; round++) {
+			int found = 0;
+			const QString error = VideoReader::readFrames(&film, 6, known, mSettings, [] { return false; }, [&](const MediaPreview &frame) {
+				found++;
+				known << frame.timeMs;
+				all << frame.timeMs;
+				QVERIFY(!QImage::fromData(frame.jpeg).isNull());
+			});
+			QVERIFY2(error.isEmpty(), qPrintable(error));
+			QVERIFY(found >= 5);
+		}
+		QCOMPARE(all.size(), known.size());		// never one twice
+	}
+	QBuffer broken;
+	broken.setData("nothing");
+	QVERIFY(broken.open(QIODevice::ReadOnly));
+	QVERIFY(!VideoReader::readFrames(&broken, 6, {}, mSettings, [] { return false; }, [](const MediaPreview &) {}).isEmpty());
+}
+
+void TestMedia::bestTitle()
+{
+	QImage black(100, 80, QImage::Format_RGB32);
+	black.fill(Qt::black);
+	const auto frame = [](const QImage &image, qint64 ms) {
+		MediaPreview preview = MediaReader::makePreview(image, MediaPreview::Frame, 100, 85);
+		preview.timeMs = ms;
+		return preview;
+	};
+	QCOMPARE(VideoReader::titleFrame({}, 1000), -1);
+	QCOMPARE(VideoReader::titleFrame({frame(black, 0)}, 1000), 0);
+	QCOMPARE(VideoReader::titleFrame({frame(black, 0), frame(TestFiles::picture(100, 80), 100), frame(TestFiles::picture(100, 80, 3), 200)}, 1000), 1);
+	QCOMPARE(VideoReader::titleFrame({frame(black, 0), frame(TestFiles::picture(100, 80), 900)}, 1000), 0);
 }
 
 void TestMedia::exif()

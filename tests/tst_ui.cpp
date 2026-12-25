@@ -5,6 +5,7 @@
 #include "catalogjobs.h"
 #include "entrydetail.h"
 #include "entrymeta.h"
+#include "frameswin.h"
 #include "jobbar.h"
 #include "mainwin.h"
 #include "mediumwin.h"
@@ -20,6 +21,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QPushButton>
@@ -72,6 +74,8 @@ class TestUi : public QObject
 		void regexSearch();
 		void settingsChoices();
 		void typeChoices();
+		void framesDialog();
+		void framesInStrip();
 		void detailsDialog();
 		void detailsInWindow();
 		void unwantedQuestion();
@@ -1040,6 +1044,101 @@ void TestUi::detailsInWindow()
 	win.close();
 	QVERIFY(written);
 	QVERIFY(!win.isVisible());
+}
+
+void TestUi::framesDialog()
+{
+	const QString path = mDir.filePath("Film.avi");
+	QVERIFY(TestFiles::write(path, TestFiles::avi(320, 240, 500, 24)));
+	QList<MediaPreview> frames;
+	for(int i = 0; i < 6; i++) {
+		frames << MediaReader::makePreview(TestFiles::picture(320, 240, i), MediaPreview::Frame, 320, 85);
+		frames.last().timeMs = 1000 * i;
+	}
+	QList<qint64>		keep;
+	QList<MediaPreview> added;
+	QString				error = "no", where;
+	int					calls = 0;
+	FramesWin win("Film.avi", MediaSettings(), [&where] { return where; }, [&](const QList<qint64> &before, const QList<qint64> &stay, const QList<MediaPreview> &more, const FramesWin::DoneFunction &done) {
+		QCOMPARE(before.size(), 6);
+		keep  = stay;
+		added = more;
+		calls++;
+		done(error);
+	});
+	win.setAttribute(Qt::WA_DontShowOnScreen);
+	win.show();
+	QListWidget *old = win.findChild<QListWidget *>("oldFrames"), *fresh = win.findChild<QListWidget *>("newFrames");
+	QPushButton *ok	 = win.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+	QVERIFY(!ok->isEnabled());
+	win.setFrames(frames);
+	QCOMPARE(old->count(), 6);
+	QVERIFY(ok->isEnabled());
+	for(int i = 0; i < 6; i++) old->item(i)->setCheckState(Qt::Unchecked);
+	QVERIFY(!ok->isEnabled());		// one has to stay
+	old->item(2)->setCheckState(Qt::Checked);
+
+	win.readMore();
+	QVERIFY(!win.isReading());		// the medium is not there
+	where = path;
+	win.readMore();
+	QVERIFY(win.isReading());
+	QTRY_VERIFY_WITH_TIMEOUT(!win.isReading(), 20000);
+	const int found = fresh->count();
+	QVERIFY(found >= 5);
+	win.readMore();
+	QTRY_VERIFY_WITH_TIMEOUT(!win.isReading(), 20000);
+	QVERIFY(fresh->count() > found);
+	fresh->item(1)->setCheckState(Qt::Checked);
+	shot(&win, "10-frames");
+
+	answer(200, QMessageBox::Ok);
+	win.accept();
+	QVERIFY(win.isVisible());		// not written, nothing is lost
+	QCOMPARE(fresh->item(1)->checkState(), Qt::Checked);
+	error.clear();
+	win.accept();
+	QVERIFY(!win.isVisible());
+	QCOMPARE(calls, 2);
+	QCOMPARE(keep, QList<qint64>({2000}));
+	QCOMPARE(added.size(), 1);
+
+	// closed in the middle of reading
+	{
+		FramesWin other("Film.avi", MediaSettings(), [&where] { return where; }, nullptr);
+		other.setFrames(frames);
+		other.readMore();
+	}
+	QTest::qWait(300);
+}
+
+void TestUi::framesInStrip()
+{
+	const QString file = mDir.filePath("strip.thumbarium");
+	QDir		  source(mDir.filePath("strip"));
+	QVERIFY(source.mkpath("."));
+	QVERIFY(TestFiles::write(source.filePath("a.avi"), TestFiles::avi(320, 240, 500, 24)));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, source.path(), "CD", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+	QVERIFY(ready(win));
+	QVERIFY(findAll(win));
+	win.findChild<QListView *>("files")->setCurrentIndex(win.entries()->index(0));
+	PreviewView *view  = win.findChild<DetailPanel *>()->preview();
+	QListWidget *strip = view->findChild<QListWidget *>();
+	QTRY_VERIFY(strip->count() >= 8);
+	const int before = strip->count();
+	strip->clearSelection();
+	strip->setCurrentRow(1);
+	strip->item(3)->setSelected(true);
+	QVERIFY(view->removeAction()->isEnabled());
+	view->removeAction()->trigger();
+	QTRY_COMPARE(strip->count(), before - 2);
+	strip->selectAll();
+	QVERIFY(!view->removeAction()->isEnabled());		// never all of them
 }
 
 void TestUi::typeChoices()

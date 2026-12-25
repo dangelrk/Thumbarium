@@ -4,6 +4,9 @@
 #include "thumbnailrecord.h"
 
 #include "catalogsettings.h"
+#include "videoreader.h"
+
+#include <algorithm>
 
 #include <QString>
 #include <QVariant>
@@ -146,6 +149,77 @@ MediaPreview ThumbnailRecord::thumbFrom(const MediaPreview &frame, qint64 ms, co
 	thumb.timeMs = qMax<qint64>(1, ms);
 
 	return thumb;
+}
+
+bool ThumbnailRecord::replaceFrames(DataBase *db, const EntryRef &entry, const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, Outcome &outcome)
+{
+	CatalogSettings		settings;
+	QList<MediaPreview> frames;
+	QList<qint64>		times;
+	qint64				chosen = 0;
+	bool				same   = false;
+	QSqlQuery			query  = db->newQuery();
+
+	outcome = Changed;
+	if(!settings.load(db) || !entry.check(db, same)) return false;
+	if(!same) return true;
+
+	prepareFullSelectQueryByEntry(query, entry.id);
+	if(!query.exec()) return false;
+	while(query.next()) {
+		ThumbnailRecord record(db);
+		record.setFromQuery(query);
+		const MediaPreview &preview = record.getPreview();
+		if(preview.kind == MediaPreview::Thumb) chosen = preview.timeMs;
+		if(preview.kind != MediaPreview::Frame) continue;
+		times << preview.timeMs;
+		if(keep.contains(preview.timeMs) && !preview.jpeg.isEmpty()) frames << preview;
+	}
+	if(times != before) return true;
+
+	const qint64 title = ((chosen > 0) && !times.isEmpty()) ? times.at(nearest(times, chosen)) : -1;
+	for(const MediaPreview &preview : added) {
+		if(std::none_of(frames.cbegin(), frames.cend(), [&preview](const MediaPreview &frame) { return frame.timeMs == preview.timeMs; })) frames << preview;
+	}
+	if(frames.isEmpty()) {
+		outcome = Nothing;
+		return true;
+	}
+	std::sort(frames.begin(), frames.end(), [](const MediaPreview &a, const MediaPreview &b) { return a.timeMs < b.timeMs; });
+
+	query.prepare("SELECT e.filename, e.generictype, d.duration FROM Entry e LEFT JOIN Detail d ON d.entry = e.id WHERE e.id = ?");
+	query.addBindValue(entry.id);
+	if(!query.exec() || !query.next()) return false;
+	const MediaSettings values	 = settings.media(query.value(0).toString(), static_cast<FileType::Generic>(query.value(1).toInt()));
+	const qint64		duration = query.value(2).toLongLong();
+	query.finish();
+
+	// Nobody knows from which picture an automatic one was made, so it is made again.
+	// One that was chosen stays as long as its picture does.
+	const bool stays = (title >= 0) && std::any_of(frames.cbegin(), frames.cend(), [title](const MediaPreview &frame) { return frame.timeMs == title; });
+	query.prepare(stays ? "DELETE FROM Preview WHERE entry = ? AND kind = 2" : "DELETE FROM Preview WHERE entry = ? AND kind IN (0, 2)");
+	query.addBindValue(entry.id);
+	if(!query.exec()) return false;
+	if(!stays) {
+		MediaPreview thumb = thumbFrom(frames.at(VideoReader::titleFrame(frames, duration)), 0, values);
+		thumb.timeMs = 0;
+		frames.prepend(thumb);
+	}
+
+	int position = 0;		// it is part of the encryption
+	for(MediaPreview &frame : frames) {
+		if(frame.kind == MediaPreview::Frame) frame.position = position++;
+		ThumbnailRecord record(db);
+		record.setEntry(entry.id);
+		record.setPreview(frame);
+		if(!record.save()) return false;
+	}
+
+	query.prepare("UPDATE Entry SET curated = curated + 1 WHERE id = ?");
+	query.addBindValue(entry.id);
+	if(!query.exec()) return false;
+	outcome = Replaced;
+	return true;
 }
 
 bool ThumbnailRecord::chooseFrame(DataBase *db, DataBase::Id entry, qint64 ms)

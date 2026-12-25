@@ -108,6 +108,10 @@ struct ReadOptions {
 	// Music: whether the picture with this key is needed, an album has it in every
 	// file. Empty: always.
 	std::function<bool(const QByteArray &key)> wantCover;
+
+	// Films: exactly these pictures, because somebody has chosen them. What is behind
+	// the end is left out; if nothing remains, they are chosen as usual.
+	QList<qint64> times;
 };
 
 namespace MediaReader

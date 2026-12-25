@@ -414,6 +414,69 @@
         </message>
     </context>
     <context>
+        <name>FramesWin</name>
+        <message>
+            <source>Pictures of &quot;%1&quot;</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Ticked pictures stay in the catalog, all others are removed from it. The film itself is not changed.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Tick all</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Tick none</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Read more pictures</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Reads pictures at other places of the film, its medium has to be connected</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>In the catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>New from the film</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Reading the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>At least one picture has to stay</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>A film can have up to %1 pictures</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Reading the film ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Stopping ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Writing to the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>JobBar</name>
         <message>
             <source>Pause</source>
@@ -549,6 +612,10 @@
         </message>
         <message>
             <source>&amp;Edit details ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Pictures of the &amp;film ...</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -759,6 +826,18 @@
         </message>
         <message>
             <source>Discard changes</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This film is not in the catalog any more as it was shown, it has been read again or removed. Please try again.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>At least one picture has to stay.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Remove picture</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1065,6 +1144,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The film does not say how long it is</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There are no other pictures in this film</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>No sound in this file</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1284,6 +1371,14 @@
         </message>
         <message>
             <source>Shows this picture in the list from now on, also after refreshing</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Remove picture</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Removes the selected pictures from the catalog, the film itself is not changed</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

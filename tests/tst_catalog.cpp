@@ -46,6 +46,9 @@ class TestCatalog : public QObject
 		void settingsByType();
 		void otherSettings();
 		void nothingByDefault();
+		void editedFrames();
+		void framesEditedWhileReading();
+		void framesInSecret();
 		void withoutSuffix();
 		void ownDetails();
 		void ownDetailsOfMany();
@@ -587,6 +590,172 @@ void TestCatalog::withoutSuffix()
 	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'Bild'"), 4);
 	QCOMPARE(count("SELECT count(*) FROM Preview p JOIN Entry e ON e.id = p.entry WHERE filename = 'Bild'"), 0);
 	QCOMPARE(text("SELECT title FROM Detail d JOIN Entry e ON e.id = d.entry WHERE filename = 'Bild'"), QString("Neu"));
+}
+
+static QList<MediaPreview> framesOf(DataBase *db, DataBase::Id entry, qint64 *thumb = nullptr, QByteArray *thumbJpeg = nullptr)
+{
+	QList<MediaPreview> result;
+	QSqlQuery			query = db->newQuery();
+
+	ThumbnailRecord::prepareFullSelectQueryByEntry(query, entry);
+	if(query.exec()) while(query.next()) {
+		ThumbnailRecord record(db);
+		record.setFromQuery(query);
+		if(record.getPreview().kind == MediaPreview::Frame) result << record.getPreview();
+		if((record.getPreview().kind == MediaPreview::Thumb) && (thumb != nullptr)) *thumb = record.getPreview().timeMs;
+		if((record.getPreview().kind == MediaPreview::Thumb) && (thumbJpeg != nullptr)) *thumbJpeg = record.getPreview().jpeg;
+	}
+	return result;
+}
+
+static QList<qint64> timesOf(const QList<MediaPreview> &frames)
+{
+	QList<qint64> result;
+	for(const MediaPreview &frame : frames) result << frame.timeMs;
+	return result;
+}
+
+static bool replaceNow(DataBase *db, const EntryRef &file, const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, ThumbnailRecord::Outcome &outcome)
+{
+	return db->beginTransaction() && ThumbnailRecord::replaceFrames(db, file, before, keep, added, outcome) && db->commit();
+}
+
+void TestCatalog::editedFrames()
+{
+	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 700, 24)));
+	const DataBase::Id medium = scanSource();
+	const EntryRef	   file{count("SELECT id FROM Entry"), count("SELECT folder FROM Entry"), "a.avi"};
+	const QList<MediaPreview> first = framesOf(mDB, file.id);
+	QList<qint64>			  times = timesOf(first);
+	QVERIFY(times.size() >= 8);
+
+	// fewer, numbered without gaps
+	ThumbnailRecord::Outcome outcome;
+	QList<qint64> keep = {times.at(1), times.at(4), times.at(6)};
+	QVERIFY(replaceNow(mDB, file, times, keep, {}, outcome));
+	QCOMPARE(outcome, ThumbnailRecord::Replaced);
+	QList<MediaPreview> now = framesOf(mDB, file.id);
+	QCOMPARE(timesOf(now), keep);
+	for(int i = 0; i < now.size(); i++) QCOMPARE(now.at(i).position, i);
+	QCOMPARE(now.at(1).jpeg, first.at(4).jpeg);
+	QCOMPARE(count("SELECT curated FROM Entry"), 1);
+	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 0"), 1);
+
+	// not what the catalog has any more, not this file, nothing left
+	QVERIFY(replaceNow(mDB, file, times, {times.at(1)}, {}, outcome));
+	QCOMPARE(outcome, ThumbnailRecord::Changed);
+	QVERIFY(replaceNow(mDB, {file.id, file.folder, "b.avi"}, keep, {times.at(1)}, {}, outcome));
+	QCOMPARE(outcome, ThumbnailRecord::Changed);
+	QVERIFY(replaceNow(mDB, file, keep, {}, {}, outcome));
+	QCOMPARE(outcome, ThumbnailRecord::Nothing);
+	QCOMPARE(timesOf(framesOf(mDB, file.id)), keep);
+
+	// one more, sorted by its time
+	QVERIFY(replaceNow(mDB, file, keep, keep, {first.at(2)}, outcome));
+	QCOMPARE(outcome, ThumbnailRecord::Replaced);
+	QCOMPARE(timesOf(framesOf(mDB, file.id)), QList<qint64>({times.at(1), times.at(2), times.at(4), times.at(6)}));
+
+	// the thumbnail that was chosen stays with its picture, and goes with it
+	QVERIFY(ThumbnailRecord::chooseFrame(mDB, file.id, times.at(4)));
+	keep = {times.at(1), times.at(4), times.at(6)};
+	QVERIFY(replaceNow(mDB, file, timesOf(framesOf(mDB, file.id)), keep, {}, outcome));
+	qint64 thumb = -1;
+	framesOf(mDB, file.id, &thumb);
+	QCOMPARE(thumb, times.at(4));
+	QVERIFY(replaceNow(mDB, file, keep, {times.at(1), times.at(6)}, {}, outcome));
+	framesOf(mDB, file.id, &thumb);
+	QCOMPARE(thumb, 0);
+
+	// reading again brings the same ones, whatever the settings are
+	const QList<MediaPreview> chosen = framesOf(mDB, file.id);
+	for(int i = 0; i < 2; i++) {
+		count("UPDATE Entry SET status = 5");
+		QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+		now = framesOf(mDB, file.id);
+		QCOMPARE(timesOf(now), timesOf(chosen));
+		QCOMPARE(now.at(0).jpeg, chosen.at(0).jpeg);
+		QCOMPARE(count("SELECT status FROM Entry"), 0);
+	}
+
+	// the film cannot be read any more: they stay
+	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), QByteArray(50000, 'x')));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT status FROM Entry"), 3);
+	QCOMPARE(timesOf(framesOf(mDB, file.id)), timesOf(chosen));
+}
+
+void TestCatalog::framesEditedWhileReading()
+{
+	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 700, 24)));
+	const DataBase::Id medium = scanSource();
+	const EntryRef	   file{count("SELECT id FROM Entry"), count("SELECT folder FROM Entry"), "a.avi"};
+	const QList<qint64> times = timesOf(framesOf(mDB, file.id));
+
+	for(int round = 0; round < 2; round++) {
+		count("UPDATE Entry SET status = 5");
+		// comes in as soon as the job has begun with the file
+		DataBase::Id working = 0;
+		bool		 edited	 = false;
+		ScanJob		 job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+		QThread *other = QThread::create([&, id = file] {
+			DataBase db;
+			if(!db.init()) return;
+			db.setFile(mFile);
+			if(!db.open()) return;
+			for(int i = 0; (i < 4000) && !edited; i++) {
+				QSqlQuery query = db.newQuery();
+				if(query.exec("SELECT id FROM Entry WHERE status = 2") && query.next()) {
+					working = query.value(0).toLongLong();
+					query.finish();
+					QThread::msleep(15);		// it has looked at the pictures by now
+					ThumbnailRecord::Outcome outcome;
+					const QList<qint64> before = timesOf(framesOf(&db, id.id));
+					edited = (before.size() > 1) && replaceNow(&db, id, before, before.mid(1), {}, outcome) && (outcome == ThumbnailRecord::Replaced);
+					break;
+				}
+				query.finish();
+				QThread::msleep(1);
+			}
+		});
+		other->start();
+		QCOMPARE(run(job), Job::Succeeded);
+		other->wait();
+		delete other;
+		if(!edited) QSKIP("the job was faster");
+		// whoever was first: what the user has done is still there
+		const QList<qint64> now = timesOf(framesOf(mDB, file.id));
+		QCOMPARE(now.size(), times.size() - 1 - round);
+		QVERIFY(!now.contains(times.at(round)));
+		QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+		QCOMPARE(timesOf(framesOf(mDB, file.id)), now);
+		QCOMPARE(count("SELECT status FROM Entry"), 0);
+	}
+}
+
+void TestCatalog::framesInSecret()
+{
+	const QString file = mDir->filePath("frames.thumbarium");
+	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 300, 24)));
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.create("password 1"));
+	QVERIFY(TestFiles::selectTypes(db));
+	ScanJob job(file, mSource.path(), "CD", FolderRecord::FR_CD);
+	QCOMPARE(run(job), Job::Succeeded);
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("SELECT id, folder FROM Entry") && query.next());
+	const EntryRef entry{query.value(0).toLongLong(), query.value(1).toLongLong(), "a.avi"};
+	query.finish();
+	const QList<MediaPreview> before = framesOf(&db, entry.id);
+	ThumbnailRecord::Outcome  outcome;
+	QVERIFY(replaceNow(&db, entry, timesOf(before), timesOf(before).mid(3), {}, outcome));
+	const QList<MediaPreview> after = framesOf(&db, entry.id);
+	QCOMPARE(after.size(), before.size() - 3);
+	for(int i = 0; i < after.size(); i++) QCOMPARE(after.at(i).jpeg, before.at(i + 3).jpeg);		// opened in their new places
+	QByteArray thumb;
+	framesOf(&db, entry.id, nullptr, &thumb);
+	QVERIFY(!QImage::fromData(thumb).isNull());
 }
 
 void TestCatalog::nothingByDefault()

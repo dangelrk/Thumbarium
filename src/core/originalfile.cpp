@@ -14,6 +14,7 @@
 
 #if defined(Q_OS_WIN)
 #include <qt_windows.h>
+#include <shellapi.h>
 #else
 #include <cerrno>
 #include <cstdio>
@@ -118,9 +119,12 @@ static QString numbered(const QString &name, int number)
 {
 	if(number < 2) return name;
 
-	const qsizetype dot = name.lastIndexOf('.');
-	const QString	add = QString(" (%1)").arg(number);
-	return (dot > 0) ? name.left(dot) + add + name.mid(dot) : name + add;
+	const qsizetype dot	  = name.lastIndexOf('.');
+	const QString	add	  = QString(" (%1)").arg(number) + ((dot > 0) ? name.mid(dot) : QString());
+	QString			start = (dot > 0) ? name.left(dot) : name;
+	// no system takes more than 255
+	while(!start.isEmpty() && ((start + add).toUtf8().size() > 255)) start.chop(((start.size() > 1) && start.back().isLowSurrogate()) ? 2 : 1);
+	return start + add;
 }
 
 QString OriginalFile::copy(const QString &from, const QString &folder, const std::function<bool()> &stop, const std::function<void(qint64)> &copied, QString &error)
@@ -194,35 +198,56 @@ static bool registryNumber(HKEY root, const QString &key, const wchar_t *name, D
 	return RegGetValueW(root, reinterpret_cast<const wchar_t *>(key.utf16()), name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS;
 }
 
-bool OriginalFile::hasTrash(const QString &file, qint64 size)
+// Bytes that still fit into the bin of this volume, 0 if there is none
+static qint64 trashRoom(const wchar_t *root)
 {
-	// Qt stops if Windows announces to delete for good. This is for the cases in which it
-	// does not: a bin that is turned off or too small for the file.
-	const QString path = QDir::toNativeSeparators(QFileInfo(file).absoluteFilePath());
-	wchar_t		  root[MAX_PATH + 1] = {}, volume[MAX_PATH + 1] = {};
-	DWORD		  value = 0;
+	wchar_t volume[MAX_PATH + 1] = {};
+	DWORD	value = 0;
 
-	if(!GetVolumePathNameW(reinterpret_cast<const wchar_t *>(path.utf16()), root, MAX_PATH) || (GetDriveTypeW(root) != DRIVE_FIXED)) return false;
+	if(GetDriveTypeW(root) != DRIVE_FIXED) return 0;
 	for(HKEY user : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
-		if(registryNumber(user, "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", L"NoRecycleFiles", value) && (value != 0)) return false;
+		if(registryNumber(user, "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", L"NoRecycleFiles", value) && (value != 0)) return 0;
 	}
-	if(!GetVolumeNameForVolumeMountPointW(root, volume, MAX_PATH)) return false;
+	if(!GetVolumeNameForVolumeMountPointW(root, volume, MAX_PATH)) return 0;
 
 	const QString	name  = QString::fromWCharArray(volume);
 	const qsizetype begin = name.indexOf('{'), end = name.indexOf('}');
-	if((begin < 0) || (end < begin)) return false;
+	if((begin < 0) || (end < begin)) return 0;
 	const QString key = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\" + name.mid(begin, end - begin + 1);
-	if(registryNumber(HKEY_CURRENT_USER, key, L"NukeOnDelete", value) && (value != 0)) return false;
-	if(registryNumber(HKEY_CURRENT_USER, key, L"MaxCapacity", value)) return size < static_cast<qint64>(value) * 1024 * 1024;
-	return size < QStorageInfo(QString::fromWCharArray(root)).bytesTotal() / 20;		// Windows takes at least that much
+	if(registryNumber(HKEY_CURRENT_USER, key, L"NukeOnDelete", value) && (value != 0)) return 0;
+
+	SHQUERYRBINFO used = {};
+	used.cbSize = sizeof(used);
+	if(FAILED(SHQueryRecycleBinW(root, &used))) return 0;
+	// without a number of its own Windows takes at least a twentieth
+	const qint64 capacity = registryNumber(HKEY_CURRENT_USER, key, L"MaxCapacity", value) ? static_cast<qint64>(value) * 1024 * 1024 : QStorageInfo(QString::fromWCharArray(root)).bytesTotal() / 20;
+	return qMax<qint64>(0, capacity - used.i64Size);
+}
+
+bool OriginalFile::hasTrash(const QString &file, qint64 size, QHash<QString, qint64> &rooms)
+{
+	// Qt stops if Windows announces to delete for good. This is for the cases in which it
+	// does not: a bin that is turned off or too small. For a full one Windows throws away
+	// the oldest files without a question, perhaps the first ones of this very job.
+	const QString path = QDir::toNativeSeparators(QFileInfo(file).absoluteFilePath());
+	wchar_t		  root[MAX_PATH + 1] = {};
+
+	if(!GetVolumePathNameW(reinterpret_cast<const wchar_t *>(path.utf16()), root, MAX_PATH)) return false;
+	const QString name = QString::fromWCharArray(root);
+	if(!rooms.contains(name)) rooms.insert(name, trashRoom(root));
+	qint64 &room = rooms[name];
+	if(size >= room) return false;
+	room -= size;
+	return true;
 }
 
 #else
 
-bool OriginalFile::hasTrash(const QString &file, qint64 size)
+bool OriginalFile::hasTrash(const QString &file, qint64 size, QHash<QString, qint64> &rooms)
 {
 	Q_UNUSED(file)
 	Q_UNUSED(size)
+	Q_UNUSED(rooms)
 	return true;		// these only move, or fail
 }
 

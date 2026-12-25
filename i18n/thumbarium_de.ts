@@ -1122,13 +1122,6 @@
             <source>Move to recycle bin</source>
             <translation>In den Papierkorb</translation>
         </message>
-        <message numerus="yes">
-            <source>%n file(s) could not be moved to a recycle bin. Delete for good?</source>
-            <translation>
-                <numerusform>%n Datei ließ sich nicht in einen Papierkorb verschieben. Endgültig löschen?</numerusform>
-                <numerusform>%n Dateien ließen sich nicht in einen Papierkorb verschieben. Endgültig löschen?</numerusform>
-            </translation>
-        </message>
         <message>
             <source>There is no way to get them back.</source>
             <translation>Sie lassen sich nicht zurückholen.</translation>
@@ -1390,6 +1383,13 @@
             <source>Sort now</source>
             <translation>Jetzt sortieren</translation>
         </message>
+        <message numerus="yes">
+            <source>There is no recycle bin for %n file(s), or not enough room in it. Delete for good?</source>
+            <translation>
+                <numerusform>Für %n Datei gibt es keinen Papierkorb, oder sein Platz reicht nicht. Endgültig löschen?</numerusform>
+                <numerusform>Für %n Dateien gibt es keinen Papierkorb, oder sein Platz reicht nicht. Endgültig löschen?</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Is this really the medium &quot;%1&quot;?</source>
             <translation>Ist das wirklich das Medium „%1“?</translation>
@@ -1464,6 +1464,10 @@
         <message>
             <source>The file could not be read</source>
             <translation>Die Datei konnte nicht gelesen werden</translation>
+        </message>
+        <message>
+            <source>Windows cannot open files or folders whose names end with a dot or a space</source>
+            <translation>Windows kann Dateien und Ordner nicht öffnen, deren Name mit einem Punkt oder Leerzeichen endet</translation>
         </message>
         <message>
             <source>Out of memory</source>
@@ -1701,6 +1705,10 @@
             <translation>der Katalog weiß nicht, wo ihr Medium ist, bitte es einmal auffrischen</translation>
         </message>
         <message>
+            <source>Windows cannot open files or folders whose names end with a dot or a space</source>
+            <translation>Windows kann Dateien und Ordner nicht öffnen, deren Name mit einem Punkt oder Leerzeichen endet</translation>
+        </message>
+        <message>
             <source>it no longer exists on the medium</source>
             <translation>sie ist auf dem Medium nicht mehr vorhanden</translation>
         </message>
@@ -1719,6 +1727,14 @@
         <message>
             <source>it is now called &quot;%1&quot;, but the catalog cannot be written. Please refresh the medium.</source>
             <translation>sie heißt jetzt „%1“, aber der Katalog lässt sich nicht schreiben. Bitte das Medium auffrischen.</translation>
+        </message>
+        <message>
+            <source>it could not be moved to the recycle bin, perhaps another program is using it</source>
+            <translation>sie ließ sich nicht in den Papierkorb verschieben, vielleicht benutzt sie gerade ein anderes Programm</translation>
+        </message>
+        <message>
+            <source>it is gone, but the system did not confirm that it is in the recycle bin</source>
+            <translation>sie ist weg, aber das System hat nicht bestätigt, dass sie im Papierkorb liegt</translation>
         </message>
         <message>
             <source>the system did not delete it</source>

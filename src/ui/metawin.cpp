@@ -189,7 +189,7 @@ void MetaWin::accept()
 
 	for(const Row &row : std::as_const(mRows)) {
 		if(row.value->text().trimmed().isEmpty() || !row.name->currentText().trimmed().isEmpty()) continue;
-		QMessageBox::warning(this, windowTitle(), tr("Please enter a field for \"%1\".").arg(row.value->text().toHtmlEscaped()));
+		QMessageBox::warning(this, windowTitle(), tr("Please enter a field for \"%1\".").arg(row.value->text().replace('<', QChar(0x2039))));
 		row.name->setFocus();
 		return;
 	}

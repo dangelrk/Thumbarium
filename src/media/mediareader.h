@@ -120,6 +120,9 @@ namespace MediaReader
 	// "type" is what the name says
 	MediaResult read(const QString &fileName, FileType::Generic type, const SettingsFunction &settingsFor, const StopFunction &stop, const ReadOptions &options = ReadOptions());
 
+	// Of the content, in both ways that are in use. For comparing with the catalog.
+	QList<QByteArray> fingerprints(QIODevice *device);
+
 	// shared by the readers
 	void		 readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);
 	QByteArray	 toJpeg(const QImage &image, int quality);

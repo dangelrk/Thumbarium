@@ -3,6 +3,8 @@
 
 #include "mediareader.h"
 
+#include "folderlisting.h"
+
 #include "contenttype.h"
 #include "documentreader.h"
 #include "officereader.h"
@@ -95,6 +97,11 @@ static QByteArray fingerprint(QIODevice *device, bool withEnd)
 	device->seek(0);
 
 	return hash.result();
+}
+
+QList<QByteArray> MediaReader::fingerprints(QIODevice *device)
+{
+	return {fingerprint(device, false), fingerprint(device, true)};
 }
 
 // A transport stream has the byte 0x47 at the start of every packet, but a
@@ -402,6 +409,10 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 	MediaResult result;
 
 	if(!turn.isHeld()) return result;		// cancelled
+	if(!FolderListing::isReachable(fileName)) {
+		result.error = QCoreApplication::translate("MediaReader", "Windows cannot open files or folders whose names end with a dot or a space");
+		return result;
+	}
 
 	if(!file.open(QIODevice::ReadOnly)) {
 		result.error  = file.errorString();

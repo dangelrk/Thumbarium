@@ -56,6 +56,10 @@ class TestCatalog : public QObject
 		void deleteOriginals();
 		void trashOriginal();
 		void onlyTheRightOriginal();
+#ifdef Q_OS_WIN
+		void dotAtTheEnd();
+		void fileInUse();
+#endif
 		void editedFrames();
 		void framesEditedWhileReading();
 		void framesInSecret();
@@ -875,6 +879,15 @@ void TestCatalog::copyOriginals()
 	QCOMPARE(QFileInfo(to.filePath("b.txt")).size(), 3000000);
 	QCOMPARE(state(), before);
 
+	// a name so long that the number has to replace a part of it
+	const QString longName = QString(251, 'x') + ".txt";
+	if(TestFiles::write(mSource.filePath(longName), "x") && TestFiles::write(to.filePath(longName), "y")) {
+		QString problem;
+		const QString name = OriginalFile::copy(mSource.filePath(longName), target.path(), [] { return false; }, [](qint64) {}, problem);
+		QVERIFY2(name.endsWith(" (2).txt") && (name.size() == 255), qPrintable(problem));
+		QVERIFY(QFile::remove(to.filePath(name)) && QFile::remove(to.filePath(longName)));
+	}
+
 	// stopped in the middle: nothing half is left
 	QString error;
 	int		calls = 0;
@@ -909,8 +922,15 @@ void TestCatalog::trashOriginal()
 	const QString name = "thumbarium-test-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".txt";
 	const QString path = mSource.filePath(name);
 	QVERIFY(TestFiles::write(path, "x"));
-	if(!OriginalFile::hasTrash(path, 1)) QSKIP("no recycle bin here");
-	QVERIFY(!OriginalFile::hasTrash(path, Q_INT64_C(1) << 60) || (QSysInfo::productType() != "windows"));		// larger than the bin
+	QHash<QString, qint64> rooms;
+	if(!OriginalFile::hasTrash(path, 1, rooms)) QSKIP("no recycle bin here");
+#ifdef Q_OS_WIN
+	QVERIFY(!OriginalFile::hasTrash(path, Q_INT64_C(1) << 60, rooms));		// larger than the bin
+	QCOMPARE(rooms.size(), 1);
+	const qint64 half = rooms.constBegin().value() / 2 + 1;
+	QVERIFY(OriginalFile::hasTrash(path, half, rooms));
+	QVERIFY(!OriginalFile::hasTrash(path, half, rooms));		// all together count
+#endif
 	QString where;
 	if(!QFile::moveToTrash(path, &where)) QSKIP("no recycle bin here");
 	QVERIFY(!QFileInfo::exists(path));
@@ -947,6 +967,24 @@ void TestCatalog::onlyTheRightOriginal()
 	QVERIFY(TestFiles::write(mSource.filePath("c.jpg"), "something new"));
 	QVERIFY(left(originals(mDB, "filename = 'c.jpg'")));
 
+	// moved by whole hours: only with the same content
+	const auto shift = [this](const QString &name) {
+		QFile file(mSource.filePath(name));
+		return file.open(QIODevice::ReadWrite) && file.setFileTime(file.fileTime(QFileDevice::FileModificationTime).addSecs(3 * 3600), QFileDevice::FileModificationTime);
+	};
+	{
+		QFile file(mSource.filePath("b.jpg"));
+		QVERIFY(file.open(QIODevice::ReadWrite) && file.seek(300) && (file.write("changed") == 7));
+		QVERIFY(file.setFileTime(QDateTime::fromSecsSinceEpoch(count("SELECT mtime FROM Entry WHERE filename = 'b.jpg'")), QFileDevice::FileModificationTime));
+	}
+	QVERIFY(shift("b.jpg") && shift("a.jpg"));
+	QVERIFY(left(originals(mDB, "filename = 'b.jpg'")));
+	OriginalJob moved(mFile, OriginalJob::Rename, originals(mDB, "filename = 'a.jpg'"), "A.jpg");
+	QCOMPARE(run(moved), Job::Succeeded);
+	QCOMPARE(moved.problems(), QStringList());
+	OriginalJob back(mFile, OriginalJob::Rename, originals(mDB, "filename = 'A.jpg'"), "a.jpg");
+	QCOMPARE(run(back), Job::Succeeded);
+
 	// the medium is another one, has no number, or is not known
 	const QString serial = QStringList({"serialwindows", "serialmacos", "seriallinux"}).at(MediumRecord::thisSystem());
 	const QString real	 = text("SELECT " + serial + " FROM Medium");
@@ -964,6 +1002,50 @@ void TestCatalog::onlyTheRightOriginal()
 	QCOMPARE(unknown.problems().size(), 1);
 	QVERIFY(mSource.exists("b.jpg"));
 }
+
+#ifdef Q_OS_WIN
+// Possible on disks of other systems: Windows finds "a.txt" for "a.txt."
+void TestCatalog::dotAtTheEnd()
+{
+	if(!knownVolume()) QSKIP("this volume has no number");
+	const QString other = "\\\\?\\" + QDir::toNativeSeparators(mSource.filePath("a.txt."));
+	QVERIFY(TestFiles::write(mSource.filePath("a.txt"), "one"));
+	const HANDLE file = CreateFileW(reinterpret_cast<const wchar_t *>(other.utf16()), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+	QVERIFY(file != INVALID_HANDLE_VALUE);
+	DWORD written = 0;
+	WriteFile(file, "two", 3, &written, nullptr);
+	CloseHandle(file);
+	QVERIFY(scanSource() != 0);
+	const bool listed = (count("SELECT count(*) FROM Entry WHERE filename = 'a.txt.'") == 1);
+	OriginalJob job(mFile, OriginalJob::Delete, originals(mDB, "filename = 'a.txt.'"));
+	const Job::Result result = run(job);
+	const bool		  left	 = mSource.exists("a.txt");
+	QVERIFY(DeleteFileW(reinterpret_cast<const wchar_t *>(other.utf16())));		// or the folder cannot be removed
+	QVERIFY(listed && left);
+	QCOMPARE(result, Job::Succeeded);
+	QCOMPARE(job.problems().size(), 1);
+}
+
+// It is only open: not a reason to offer to delete it for good
+void TestCatalog::fileInUse()
+{
+	if(!knownVolume()) QSKIP("this volume has no number");
+	const QString path = mSource.filePath("a.txt");
+	QVERIFY(TestFiles::write(path, "one"));
+	QVERIFY(scanSource() != 0);
+	QHash<QString, qint64> rooms;
+	if(!OriginalFile::hasTrash(path, 3, rooms)) QSKIP("no recycle bin here");
+	const HANDLE file = CreateFileW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(path).utf16()), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+	QVERIFY(file != INVALID_HANDLE_VALUE);
+	OriginalJob job(mFile, OriginalJob::Trash, originals(mDB));
+	const Job::Result result = run(job);
+	CloseHandle(file);
+	QCOMPARE(result, Job::Succeeded);
+	QVERIFY(QFileInfo::exists(path));
+	QCOMPARE(job.withoutTrash().size(), 0);
+	QCOMPARE(job.problems().size(), 1);
+}
+#endif
 
 void TestCatalog::nothingByDefault()
 {

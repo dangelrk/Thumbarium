@@ -29,6 +29,17 @@ static bool isSystemName(const QString &name)
 	return name.startsWith("._") || name.startsWith(".Trash-") || names.contains(name.toLower());
 }
 
+bool FolderListing::isReachable(const QString &path)
+{
+#ifdef Q_OS_WIN
+	const QStringList parts = path.split('/');
+	for(const QString &part : parts) if((part.endsWith('.') || part.endsWith(' ')) && (part != ".") && (part != "..")) return false;
+#else
+	Q_UNUSED(path)
+#endif
+	return true;
+}
+
 bool FolderListing::isSame(qint64 size, qint64 modified, const File &file)
 {
 	const qint64 shift = qAbs(modified - file.modified), rest = shift % 3600;

@@ -171,6 +171,7 @@ class Film
 		SwsContext		*mScaler = nullptr;
 		QString			 mError;
 		int64_t			 mTimestamp	 = AV_NOPTS_VALUE;
+		bool			 mSkipped	 = false;			// pictures were left out, later ones may need them
 		bool			 mNeedKey	 = false;			// nothing decodes before the next key frame
 		int64_t			 mLatestKey	 = INT64_MAX;		// ... which must not come later than this
 		bool			 mKeyTooLate = false;
@@ -295,7 +296,7 @@ QImage Film::frameAt(qint64 ms, bool exact, int maxSide)
 	mCodec->skip_frame = exact ? AVDISCARD_DEFAULT : AVDISCARD_NONKEY;
 
 	// Further on it goes faster than back to a key frame before the last picture
-	if(exact && (mTimestamp != AV_NOPTS_VALUE) && (target >= mTimestamp)) {
+	if(exact && !mSkipped && (mTimestamp != AV_NOPTS_VALUE) && (target >= mTimestamp)) {
 		const AVIndexEntry *key = avformat_index_get_entry_from_timestamp(mStream, target, AVSEEK_FLAG_BACKWARD);
 		if((target - mTimestamp <= units(1000)) || ((key != nullptr) && (key->timestamp <= mTimestamp))) {
 			if(target == mTimestamp) return QImage();
@@ -313,6 +314,7 @@ QImage Film::frameAt(qint64 ms, bool exact, int maxSide)
 			continue;
 		}
 		avcodec_flush_buffers(mCodec);
+		mSkipped	= !exact;
 		mNeedKey	= true;
 		mKeyTooLate = false;
 		mLatestKey	= (exact && (earlier >= 0)) ? target : INT64_MAX;

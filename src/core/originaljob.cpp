@@ -6,6 +6,7 @@
 #include "catalogsettings.h"
 #include "entryrecord.h"
 #include "folderlisting.h"
+#include "mediareader.h"
 #include "mediumrecord.h"
 #include "originalfile.h"
 #include "scanjob.h"
@@ -14,6 +15,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QVariant>
+
+#include <algorithm>
 
 QString OriginalJob::title() const
 {
@@ -93,13 +96,22 @@ QString OriginalJob::pathOf(DataBase &db, const File &file, QString &problem)
 		if(!medium.root.isEmpty()) medium.serial = MediumRecord::fromPath(medium.root).serials[MediumRecord::thisSystem()];
 		mMedia.insert(folder, medium);
 	}
-	const Medium &medium = mMedia[folder];
+	mCurrent = folder;
+	Medium &medium = mMedia[folder];
 	if(!medium.problem.isEmpty()) {
 		problem = medium.problem;
 		return QString();
 	}
-	if(!isThere(medium)) {
-		problem = tr("its medium is not connected");
+	// with thousands of files not for each of them; each is looked at itself anyway
+	if(!medium.seen.isValid() || (medium.seen.elapsed() > 500)) {
+		if(!isThere(medium)) {
+			problem = tr("its medium is not connected");
+			return QString();
+		}
+		medium.seen.start();
+	}
+	if(!FolderListing::isReachable(path.join('/') + '/' + file.ref.name)) {
+		problem = tr("Windows cannot open files or folders whose names end with a dot or a space");
 		return QString();
 	}
 
@@ -109,11 +121,26 @@ QString OriginalJob::pathOf(DataBase &db, const File &file, QString &problem)
 		problem = tr("it no longer exists on the medium");
 		return QString();
 	}
-	if(!FolderListing::isSame(file.size, file.modified, {info.fileName(), info.size(), info.lastModified().toSecsSinceEpoch()})) {
+	const FolderListing::File now{info.fileName(), info.size(), info.lastModified().toSecsSinceEpoch()};
+	// Whole hours can come from FAT and daylight saving time, or from another file
+	if(!FolderListing::isSame(file.size, file.modified, now) || ((qAbs(file.modified - now.modified) > 2) && !isSameContent(db, file, result))) {
 		problem = tr("it has changed since it was read, please refresh the medium first");
 		return QString();
 	}
 	return result;
+}
+
+bool OriginalJob::isSameContent(DataBase &db, const File &file, const QString &path) const
+{
+	QSqlQuery query = db.newQuery();
+	QFile	  original(path);
+
+	query.prepare("SELECT fingerprint FROM Entry WHERE id = ?");
+	query.addBindValue(file.ref.id);
+	if(!query.exec() || !query.next() || query.value(0).toByteArray().isEmpty() || !original.open(QIODevice::ReadOnly)) return false;
+	const QByteArray		known = query.value(0).toByteArray();
+	const QList<QByteArray> found = MediaReader::fingerprints(&original);
+	return std::any_of(found.cbegin(), found.cend(), [&](const QByteArray &one) { return !one.isEmpty() && (db.cipher().hash(one) == known); });
 }
 
 Job::Result OriginalJob::work()
@@ -154,12 +181,7 @@ Job::Result OriginalJob::work()
 					break;
 				}
 				case Trash:
-					if(!OriginalFile::hasTrash(path, file.size) || (!OriginalFile::moveToTrash(path) && QFileInfo::exists(path))) {
-						mWithoutTrash << file;
-						state.count++;
-						continue;
-					}
-					problem = remove(db, file, path);
+					problem = trash(db, file, path);
 					break;
 				case Delete: {
 					QFile original(path);
@@ -170,6 +192,10 @@ Job::Result OriginalJob::work()
 			}
 		}
 		bytes += file.size;
+		if(!mWithoutTrash.isEmpty() && (mWithoutTrash.constLast().ref.id == file.ref.id)) {
+			state.count++;
+			continue;
+		}
 		if(problem.isEmpty()) {
 			mDone++;
 		} else {
@@ -248,6 +274,28 @@ QString OriginalJob::rename(DataBase &db, const File &file, const QString &path)
 	db.rollback();
 	if(OriginalFile::rename(target, path, error)) return broken;
 	return tr("it is now called \"%1\", but the catalog cannot be written. Please refresh the medium.").arg(name);
+}
+
+QString OriginalJob::trash(DataBase &db, const File &file, const QString &path)
+{
+	if(!OriginalFile::hasTrash(path, file.size, mRooms)) {
+		mWithoutTrash << file;
+		return QString();
+	}
+	if(OriginalFile::moveToTrash(path)) return remove(db, file, path);
+
+	if(QFileInfo::exists(path)) {
+#ifdef Q_OS_WIN
+		// there is a bin, so to delete it for good is no answer
+		return tr("it could not be moved to the recycle bin, perhaps another program is using it");
+#else
+		mWithoutTrash << file;		// other systems only tell by failing that there is none
+		return QString();
+#endif
+	}
+	if(!isThere(mMedia.value(mCurrent))) return tr("its medium is not connected");
+	const QString problem = remove(db, file, path);
+	return problem.isEmpty() ? tr("it is gone, but the system did not confirm that it is in the recycle bin") : problem;
 }
 
 // The original is gone, now the catalog forgets it

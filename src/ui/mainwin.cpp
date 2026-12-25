@@ -1367,7 +1367,7 @@ void MainWin::deleteOriginals()
 	if(!confirmDelete(tr("Move %n original file(s) to the recycle bin?", nullptr, static_cast<int>(files.size())), tr("They also disappear from the catalog, with their previews and the details you entered."), tr("Move to recycle bin"), files)) return;
 	changeOriginals(OriginalJob::Trash, files, QString(), [this](const QList<OriginalJob::File> &left) {
 		if(mJob != nullptr) return;
-		if(!confirmDelete(tr("%n file(s) could not be moved to a recycle bin. Delete for good?", nullptr, static_cast<int>(left.size())), tr("There is no way to get them back."), tr("Delete for good"), left)) return;
+		if(!confirmDelete(tr("There is no recycle bin for %n file(s), or not enough room in it. Delete for good?", nullptr, static_cast<int>(left.size())), tr("There is no way to get them back."), tr("Delete for good"), left)) return;
 		if(mGodMode->isChecked()) changeOriginals(OriginalJob::Delete, left);
 	});
 }

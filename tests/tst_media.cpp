@@ -25,6 +25,7 @@ class TestMedia : public QObject
 		void exif();
 		void sameFramesAgain();
 		void moreFrames();
+		void framesBetweenKeyFrames();
 		void bestTitle();
 		void amigaPictures();
 		void amigaAnimation();
@@ -412,6 +413,34 @@ void TestMedia::moreFrames()
 	broken.setData("nothing");
 	QVERIFY(broken.open(QIODevice::ReadOnly));
 	QVERIFY(!VideoReader::readFrames(&broken, 6, {}, mSettings, [] { return false; }, [](const MediaPreview &) {}).isEmpty());
+}
+
+// Most pictures of real films need the ones around them. The file is made by the
+// encoder of Windows: 200 pictures, a key frame every 40, two B frames in between.
+void TestMedia::framesBetweenKeyFrames()
+{
+	mSettings = MediaSettings();
+	const QString path = QFINDTESTDATA("data/bframes.mp4");
+	QVERIFY(!path.isEmpty());
+	QFile film(path);
+	QVERIFY(film.open(QIODevice::ReadOnly));
+	QList<qint64> known;
+	for(int round = 0; round < 5; round++) {
+		QList<MediaPreview> found;
+		const QString error = VideoReader::readFrames(&film, 6, known, mSettings, [] { return false; }, [&](const MediaPreview &frame) { found << frame; });
+		QVERIFY2(error.isEmpty(), qPrintable(error));
+		QVERIFY(found.size() >= 5);
+		for(const MediaPreview &frame : std::as_const(found)) {
+			known << frame.timeMs;
+			ReadOptions options;
+			options.times = {frame.timeMs};
+			const MediaResult alone = MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; }, options);
+			QCOMPARE(alone.previews.size(), 2);
+			QCOMPARE(alone.previews.at(1).timeMs, frame.timeMs);
+			QCOMPARE(alone.previews.at(1).jpeg, frame.jpeg);
+		}
+	}
+	QCOMPARE(QSet<qint64>(known.cbegin(), known.cend()).size(), known.size());
 }
 
 void TestMedia::bestTitle()

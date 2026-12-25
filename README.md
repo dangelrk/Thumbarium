@@ -51,7 +51,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   Google Maps oder OpenStreetMap (abschaltbar), den erst ein Klick im Browser öffnet
 - die Originale werden nur gelesen; nur wer den „Gott-Modus“ einschaltet (nach jedem
   Start ist er aus), kann bei angeschlossenem Medium Originale umbenennen, kopieren und
-  löschen. Überschrieben wird nie etwas, gelöscht wird in den Papierkorb, und eine Datei
+  löschen. Überschrieben wird nie etwas. Gelöscht wird in den Papierkorb; gibt es keinen oder
+  reicht sein Platz nicht, fragt Thumbarium, ob es endgültig löschen soll. Eine Datei
   wird nur angefasst, wenn sie sicher die aus dem Katalog ist. Laufwerke ohne
   Seriennummer (Netzlaufwerke unter Linux und meist auch macOS) sind deshalb ausgenommen
 

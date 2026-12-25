@@ -230,6 +230,7 @@ bool HtmlExport::load(DataBase &db)
 		file.item.type	   = static_cast<FileType::Generic>(query.value(3).toInt());
 		file.item.size	   = query.value(4).toLongLong();
 		file.item.modified = query.value(5).toLongLong();
+		file.item.time	   = file.item.modified;
 		file.item.status   = static_cast<EntryRecord::Status>(query.value(6).toInt());
 		file.error		   = query.value(7).toString();
 		file.item.key	   = order.key(file.item.name);
@@ -293,7 +294,7 @@ QString HtmlExport::tile(const File &file, bool place) const
 	result += "<span class=\"pic\">" + ((file.picture != 0) ? image(file.picture) : html(suffix.isEmpty() ? QString("?") : suffix));
 	if((item.duration > 0) && (file.picture != 0)) result += "<i>" + EntryDelegate::formatDuration(item.duration) + "</i>";
 	result += "</span><span class=\"name\">" + html(item.name) + "</span><span class=\"tags\">" + tags(item) + "</span><span class=\"size\">" + html(sized(item.size)) + "</span><span class=\"date\">"
-			  + ((item.modified > 0) ? html(QLocale().toString(QDateTime::fromSecsSinceEpoch(item.modified).date(), QLocale::ShortFormat)) : QString()) + "</span>";
+			  + ((item.time > 0) ? html(QLocale().toString(QDateTime::fromSecsSinceEpoch(item.time).date(), QLocale::ShortFormat)) : QString()) + "</span>";
 	if(place) result += "<span class=\"place\">" + html(pathOf(mIndex.value(item.folder))) + "</span>";
 	return result + (mOptions.pages ? "</a>\n" : "</div>\n");
 }
@@ -332,6 +333,8 @@ bool HtmlExport::writeFile(DataBase &db, int number, int before, int next, QStri
 		return false;
 	}
 	if(known) {
+		const QDateTime taken = QDateTime::fromString(detail.taken, Qt::ISODate);
+		if(taken.isValid()) item.time = taken.toSecsSinceEpoch();
 		item.codec	  = detail.codec;
 		item.width	  = detail.width;
 		item.height	  = detail.height;
@@ -527,7 +530,7 @@ Job::Result HtmlExport::work()
 	if(!OriginalFile::nameProblem(name).isEmpty()) name = "Thumbarium";
 	const QDir target(mOptions.folder);
 	for(int i = 1; mRoot.isEmpty(); i++) {
-		const QString folder = (i == 1) ? name : QString("%1 (%2)").arg(name).arg(i);
+		const QString folder = (i == 1) ? name : name + QString(" (%1)").arg(i);
 		if(target.mkdir(folder)) mRoot = target.absoluteFilePath(folder);
 		else if(!target.exists(folder) || (i > 9999)) return fail(tr("No folder can be made in %1.").arg(QDir::toNativeSeparators(mOptions.folder)));
 	}

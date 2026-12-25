@@ -6,6 +6,7 @@
 #include "entryref.h"
 #include "job.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QList>
 
@@ -47,6 +48,7 @@ class OriginalJob final : public Job
 		struct Medium {
 			QString root;		// where it is now
 			QString problem;	// why it cannot be used
+			QElapsedTimer seen;	// when it was there
 			QString serial;		// of its volume on this system
 		};
 
@@ -58,9 +60,13 @@ class OriginalJob final : public Job
 		QStringList mProblems;
 		QList<File> mWithoutTrash;
 		QHash<DataBase::Id, Medium> mMedia;
+		DataBase::Id mCurrent = 0;		// medium of the file
+		QHash<QString, qint64> mRooms;	// in the recycle bins
 
 		QString pathOf(DataBase &db, const File &file, QString &problem);
 		bool	isThere(const Medium &medium) const;
 		QString rename(DataBase &db, const File &file, const QString &path);
+		bool	isSameContent(DataBase &db, const File &file, const QString &path) const;
+		QString trash(DataBase &db, const File &file, const QString &path);
 		QString remove(DataBase &db, const File &file, const QString &path);
 };

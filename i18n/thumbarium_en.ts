@@ -1122,13 +1122,6 @@
             <source>Move to recycle bin</source>
             <translation type="unfinished"></translation>
         </message>
-        <message numerus="yes">
-            <source>%n file(s) could not be moved to a recycle bin. Delete for good?</source>
-            <translation>
-                <numerusform>%n file could not be moved to a recycle bin. Delete it for good?</numerusform>
-                <numerusform>%n files could not be moved to a recycle bin. Delete them for good?</numerusform>
-            </translation>
-        </message>
         <message>
             <source>There is no way to get them back.</source>
             <translation type="unfinished"></translation>
@@ -1390,6 +1383,13 @@
             <source>Sort now</source>
             <translation type="unfinished"></translation>
         </message>
+        <message numerus="yes">
+            <source>There is no recycle bin for %n file(s), or not enough room in it. Delete for good?</source>
+            <translation>
+                <numerusform>There is no recycle bin for %n file, or not enough room in it. Delete it for good?</numerusform>
+                <numerusform>There is no recycle bin for %n files, or not enough room in it. Delete them for good?</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Is this really the medium &quot;%1&quot;?</source>
             <translation type="unfinished"></translation>
@@ -1463,6 +1463,10 @@
         </message>
         <message>
             <source>The file could not be read</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Windows cannot open files or folders whose names end with a dot or a space</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1701,6 +1705,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Windows cannot open files or folders whose names end with a dot or a space</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>it no longer exists on the medium</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1718,6 +1726,14 @@
         </message>
         <message>
             <source>it is now called &quot;%1&quot;, but the catalog cannot be written. Please refresh the medium.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>it could not be moved to the recycle bin, perhaps another program is using it</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>it is gone, but the system did not confirm that it is in the recycle bin</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

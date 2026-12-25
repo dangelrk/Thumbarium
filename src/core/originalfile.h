@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QString>
 
 #include <functional>
@@ -24,7 +25,9 @@ namespace OriginalFile
 	// already. Returns the name in use, empty if it failed (or was stopped, without an error).
 	QString copy(const QString &from, const QString &folder, const std::function<bool()> &stop, const std::function<void(qint64)> &copied, QString &error);
 
-	// False: the system would delete it at once, or it is not known that it would not
-	bool hasTrash(const QString &file, qint64 size);
+	// False: the system would delete it at once, or it is not known that it would not,
+	// or that it would throw away older files for it. "rooms" remembers what each bin can
+	// still take, one list for all files of a job.
+	bool hasTrash(const QString &file, qint64 size, QHash<QString, qint64> &rooms);
 	bool moveToTrash(const QString &file);
 }

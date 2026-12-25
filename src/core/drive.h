@@ -5,6 +5,7 @@
 
 #include <QProcess>
 #include <QString>
+#include <QStringList>
 
 // What a long reading needs to know of the drive and the computer
 namespace Drive
@@ -15,6 +16,11 @@ namespace Drive
 	bool isNetwork(const QString &path);
 	// Certainly without moving parts: many readers at once are faster there
 	bool isSolid(const QString &path);
+
+	// The physical disks behind it. Two media share a drive if they have one in common;
+	// all network drives count as one, as a server may have several names.
+	QStringList disks(const QString &path);
+	bool		isShared(const QStringList &one, const QStringList &two);
 }
 
 // The computer does not fall asleep while this exists. Made and deleted in the

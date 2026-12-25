@@ -1,9 +1,8 @@
 # Plan: mehrere Medien einlesen
 
-Stand: Dezember 2026. Umgesetzt für 0.4: Abschnitt 0, die Warteschlange, das Fenster
-„Aufträge“ und die Threads je Laufwerk. Offen: das parallele Einlesen (Schritt 4).
+Stand: Dezember 2026. Umgesetzt für 0.4, auch das parallele Einlesen. Offen sind Tests mit
+echten Laufwerken unter Windows und Linux, siehe Schritt 5.
 
-Heute wird ein Medium nach dem anderen gelesen. Künftig gilt:
 Verschiedene Laufwerke laufen parallel, dasselbe Laufwerk kommt in die Warteschlange.
 
 Schon heute vertragen sich zwei Aufträge auf verschiedenen Medien eines Katalogs:
@@ -42,9 +41,9 @@ prüft, ob das Medium noch dasselbe ist.
   einer Festplatte liest einer (höchstens zwei wären sinnvoll, gemessen ist das nicht), bis zu 6
   bearbeiten. Auf einer sicher erkannten SSD gilt die Zahl der Kerne bis 16, sonst 6. Wer mehr
   will, stellt die Zahl je Auftrag von Hand ein, bis zur Zahl der Kerne, auch während er läuft.
-- Threads, offen: Laufen mehrere Aufträge, wird die Zahl geteilt und vor jeder Portion neu
-  bestimmt. Jeder Auftrag behält seinen eigenen Pool: Ein gemeinsames Kontingent würde
-  blockiert, wenn Threads auf eine langsame Platte warten.
+- Laufen mehrere Aufträge, teilen sie sich die Kerne, vor jeder Portion neu bestimmt. Von Hand
+  eingestellte Zahlen gelten unverändert. Jeder Auftrag hat seinen eigenen Pool: Ein
+  gemeinsames Kontingent würde blockiert, wenn Threads auf eine langsame Platte warten.
 - Schreiben: SQLite lässt immer nur einen schreiben. Eine Sperre im Programm verteilt es
   der Reihe nach, auch an die Änderungen des Benutzers. Sie gilt nur für einen einzelnen
   Versuch, und Warten lässt sich abbrechen. Die Meldung „Ein anderes Programm schreibt“
@@ -93,8 +92,8 @@ prüft, ob das Medium noch dasselbe ist.
 1. Fehler aus Abschnitt 0 (erledigt)
 2. Auftragsverwaltung mit reiner Warteschlange (erledigt)
 3. Fenster „Aufträge“ (erledigt)
-4. Paralleles Einlesen: Laufwerke erkennen, Threads teilen, Schreiben regeln
-5. Tests: zwei Medien parallel, dasselbe Laufwerk, CD beim Warten gewechselt, Abziehen,
+4. Paralleles Einlesen: Laufwerke erkennen, Threads teilen, Schreiben regeln (erledigt)
+5. Tests, automatisch bisher Parallelität, gleiches Laufwerk, fehlendes Medium und Beenden; von Hand noch: zwei Medien parallel, dasselbe Laufwerk, CD beim Warten gewechselt, Abziehen,
    zwei Kopien mit gleicher `.thumbarium-id`, Beenden, Absturz bei zwei Aufträgen
 
 ## Messung: wie viele Threads?

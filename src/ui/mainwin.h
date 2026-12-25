@@ -105,12 +105,20 @@ class MainWin : public QMainWindow
 		void renameOriginal();
 		void copyOriginals();
 		void deleteOriginals();
-		void jobFinished();
 
 	private:
 		DataBase			 *mDB = nullptr;
-		Job					 *mJob = nullptr;
-		std::function<void()> mJobFinished;
+		class Hold;
+
+		// Several only if they are media from the queue, everything else runs alone
+		struct Active {
+			Job					 *job	= nullptr;
+			quint64				  order = 0;		// in the queue, 0: none
+			std::function<void()> finished;
+			QStringList			  disks;			// that it reads from
+			bool				  away	= false;	// its medium is gone, it needs no drive now
+		};
+		QList<Active>		  mActive;
 		bool				  mCloseAfterJob = false;
 
 		// One for each purpose, so that nothing waits for something slow. The window
@@ -143,10 +151,28 @@ class MainWin : public QMainWindow
 		// media that are read one after the other
 		ScanQueue *mQueue;
 		JobsWin	  *mJobsWin = nullptr;
-		quint64	   mRunning = 0;			// that is running, 0: another job or none
+		QSet<quint64> mLooking;			// somebody looks for their media just now
+		QTimer	  *mLookAgain;			// for media that are not connected
+		QHash<quint64, QString> mSeen;	// the drives there were then, see ScanJob::findMedium()
+		int		   mHolds = 0;			// what has to be alone: nothing starts until it is over
 		bool	   mFullReload = false;		// a job is done, what it removed is to disappear
 		void startNext();
-		bool orderFinished(Job *job);		// true: the user is told in the list
+		void startOrder(const ScanOrder &order);
+		void findDisks(const ScanOrder &order);
+		void shareProcessor();
+		void run(const Active &active);
+		void jobFinished(Job *job);
+		Job *jobOf(quint64 order) const;
+		bool isScanning() const;			// and nothing else is running
+		// One question after the other, in the order of asking
+		struct Question {
+			std::function<void()> ask;
+			std::function<bool()> isWanted;		// the job may be gone meanwhile
+		};
+		QList<Question> mQuestions;
+		bool			mAsking = false;
+		void askNext();
+		bool orderFinished(const Active &active);	// true: the user is told in the list
 		void pauseOrder(quint64 number);	// 0: all
 		void continueOrder(quint64 number);
 		bool lookAt(ScanOrder &order);		// false: the user gave up
@@ -227,7 +253,6 @@ class MainWin : public QMainWindow
 		void		 unreachable();
 		void		 updateInfo();
 		bool		 checkCatalog();
-		bool		 mChooseFolder = false;		// the user wants another one than the job has
 		bool		 openCatalogFile(DataBase *db, const QString &title, QString &error);
 		void		 createWidgets();
 		void		 updateIcons();
@@ -251,7 +276,7 @@ class MainWin : public QMainWindow
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(EntryModel::Item item, bool folderOnly);
-		ScanJob::Decision confirmRefresh(const QString &name, const ScanJob::Summary &summary);
+		ScanJob::Decision confirmRefresh(const QString &name, const ScanJob::Summary &summary, bool &chooseFolder);
 		ScanJob::LostMark	askLostMark(const QString &name, bool other);
-		ScanJob::Decision confirmUnwanted(int files, ScanJob::Decision decision);
+		ScanJob::Decision confirmUnwanted(const QString &name, int files, ScanJob::Decision decision);
 };

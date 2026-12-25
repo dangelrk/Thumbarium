@@ -10,10 +10,18 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+
+static const int MostParallel = 4;
+
+int JobsWin::parallel()
+{
+	return qBound(1, AppSettings().value("parallelMedia", 3).toInt(), MostParallel);
+}
 
 JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(queue)
 {
@@ -50,8 +58,19 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 	mThreads->setObjectName("threads");
 	mThreads->setRange(0, ScanJob::mostThreads());
 	mThreads->setSpecialValueText(tr("Automatic"));
+	mThreads->setMinimumWidth(mThreads->fontMetrics().horizontalAdvance(tr("Automatic")) + 48);
 	mThreads->setToolTip(tr("How many files of this medium are worked on at once. By default it depends on the drive and the processor; more need more memory. A CD is always read by one, and on a hard disk only one reads while the others work on what it has read."));
 	connect(mThreads, &QSpinBox::valueChanged, this, [this](int threads) { if(current() != 0) emit threadsChanged(current(), threads); });
+
+	mParallel = new QSpinBox;
+	mParallel->setObjectName("parallel");
+	mParallel->setRange(1, MostParallel);
+	mParallel->setValue(parallel());
+	mParallel->setToolTip(tr("So many media are read at the same time, if they are on different drives. Those on the same drive always wait for each other, and all network drives count as one."));
+	connect(mParallel, &QSpinBox::valueChanged, this, [this](int media) {
+		AppSettings().setValue("parallelMedia", media);
+		emit parallelChanged();
+	});
 
 	QHBoxLayout *one = new QHBoxLayout;
 	for(QPushButton *widget : {mPause, mContinue, mRemove, mUp, mDown}) one->addWidget(widget);
@@ -66,7 +85,11 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 	QVBoxLayout *layout = new QVBoxLayout(this);
 	layout->addWidget(mList, 1);
 	layout->addLayout(one);
-	layout->addWidget(all);
+	QHBoxLayout *last = new QHBoxLayout;
+	last->addWidget(new QLabel(tr("At the same time:")));
+	last->addWidget(mParallel);
+	last->addWidget(all, 1);
+	layout->addLayout(last);
 	resize(760, 320);
 	restoreGeometry(AppSettings().value("jobsGeometry").toByteArray());
 	connect(this, &QDialog::finished, this, [this] { AppSettings().setValue("jobsGeometry", saveGeometry()); });
@@ -109,11 +132,11 @@ void JobsWin::showOrder(QTreeWidgetItem *item, const ScanOrder &order)
 {
 	QString state = order.text;
 
-	if(order.state == ScanOrder::Waiting)	  state = tr("Waiting for its turn");
+	if(order.state == ScanOrder::Waiting)	  state = order.missing ? tr("Waiting for the medium, please connect it") : tr("Waiting for its turn");
 	else if(order.state == ScanOrder::Paused) state = tr("Paused");
 	else if(state.isEmpty())				  state = (order.state == ScanOrder::Running) ? tr("Starting ...") : (order.state == ScanOrder::Done) ? tr("Done") : tr("Failed");
 
-	const QString one = state.simplified();
+	const QString one = QString(state).replace(QRegularExpression("\\n+"), QString::fromUtf8(" \xe2\x80\x93 "));
 	item->setText(0, order.name);
 	item->setToolTip(0, "<span>" + order.path.toHtmlEscaped() + "</span>");
 	item->setText(1, one);

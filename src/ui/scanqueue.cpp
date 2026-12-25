@@ -111,12 +111,6 @@ const ScanOrder *ScanQueue::ofMedium(DataBase::Id medium) const
 	return nullptr;
 }
 
-const ScanOrder *ScanQueue::next() const
-{
-	for(const ScanOrder &order : mOrders) if(order.state == ScanOrder::Waiting) return &order;
-	return nullptr;
-}
-
 int ScanQueue::count(ScanOrder::State state) const
 {
 	return static_cast<int>(std::count_if(mOrders.cbegin(), mOrders.cend(), [state](const ScanOrder &order) { return order.state == state; }));
@@ -180,7 +174,12 @@ void ScanQueue::removeFinished()
 
 void ScanQueue::setAll(ScanOrder::State from, ScanOrder::State to)
 {
-	for(ScanOrder &order : mOrders) if(order.state == from) order.state = to;
+	for(ScanOrder &order : mOrders) {
+		if(order.state != from) continue;
+		order.state	  = to;
+		order.missing = false;
+		order.disks.clear();		// it may be somewhere else by the time it goes on
+	}
 	save();
 	emit changed();
 }

@@ -667,6 +667,13 @@
     </context>
     <context>
         <name>JobBar</name>
+        <message numerus="yes">
+            <source>%n media are being read</source>
+            <translation>
+                <numerusform>%n Medium wird gelesen</numerusform>
+                <numerusform>%n Medien werden gelesen</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Jobs ...</source>
             <translation>Aufträge ...</translation>
@@ -738,6 +745,18 @@
     </context>
     <context>
         <name>JobsWin</name>
+        <message>
+            <source>Waiting for the medium, please connect it</source>
+            <translation>Wartet auf das Medium, bitte anschließen</translation>
+        </message>
+        <message>
+            <source>At the same time:</source>
+            <translation>Gleichzeitig:</translation>
+        </message>
+        <message>
+            <source>So many media are read at the same time, if they are on different drives. Those on the same drive always wait for each other, and all network drives count as one.</source>
+            <translation>So viele Medien werden gleichzeitig gelesen, wenn sie auf verschiedenen Laufwerken liegen. Die auf demselben Laufwerk warten immer aufeinander, und alle Netzlaufwerke zählen als eines.</translation>
+        </message>
         <message>
             <source>Jobs</source>
             <translation>Aufträge</translation>
@@ -2198,8 +2217,8 @@
             <translation>Der Katalog lässt sich nicht lesen oder schreiben. Was gelesen ist, bleibt erhalten; „Medium auffrischen“ macht dort weiter.</translation>
         </message>
         <message>
-            <source>Another program is writing to the catalog, waiting for it</source>
-            <translation>Ein anderes Programm schreibt in den Katalog, wartet darauf</translation>
+            <source>Waiting until the catalog can be written</source>
+            <translation>Wartet, bis in den Katalog geschrieben werden kann</translation>
         </message>
         <message>
             <source>The catalog cannot be written, trying again</source>

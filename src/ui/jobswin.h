@@ -20,16 +20,19 @@ class JobsWin : public QDialog
 	public:
 		explicit JobsWin(ScanQueue *queue, QWidget *parent = nullptr);
 
+		static int parallel();		// so many media at the same time, at most
+
 	signals:
 		void pauseRequested(quint64 number);		// 0: all
 		void continueRequested(quint64 number);
 		void threadsChanged(quint64 number, int threads);
+		void parallelChanged();
 
 	private:
 		ScanQueue	*mQueue;
 		QTreeWidget *mList;
 		QPushButton *mPause, *mContinue, *mRemove, *mUp, *mDown, *mPauseAll, *mContinueAll, *mClear;
-		QSpinBox	*mThreads;
+		QSpinBox	*mThreads, *mParallel;
 
 		quint64 current() const;
 		void	fill();

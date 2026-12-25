@@ -129,6 +129,9 @@ class TestCatalog : public QObject
 		void removeInPortions();
 		void catalogInUse();
 		void expectedMedium();
+		void writersTakeTurns();
+		void twoJobs();
+		void sharedDrives();
 		void shortDropout();
 		void keepsWhatIsKnown();
 		void numbersGivenAgain();
@@ -1635,6 +1638,79 @@ void TestCatalog::expectedMedium()
 	reused.start();
 	QVERIFY(reused.wait(20000));
 	QCOMPARE(reused.result(), Job::Failed);
+}
+
+// Several connections in one program: everybody gets through, and nobody waits for ever
+void TestCatalog::writersTakeTurns()
+{
+	QVERIFY(mDB->newQuery().exec("CREATE TABLE Turn (writer INTEGER)"));
+	QList<QThread *>  threads;
+	std::atomic<int>  failed{0};
+	for(int t = 0; t < 4; t++) {
+		threads << QThread::create([this, t, &failed] {
+			DataBase db;
+			db.setFile(mFile);
+			if(!db.init() || !db.open()) { failed++; return; }
+			for(int i = 0; i < 25; i++) {
+				if(!db.beginTransaction() || !db.newQuery().exec(QString("INSERT INTO Turn VALUES (%1)").arg(t))) failed++;
+				QThread::msleep(2);
+				if((i % 5) == 4) db.rollback();
+				else if(!db.commit()) failed++;
+			}
+		});
+		threads.last()->start();
+	}
+	for(QThread *thread : threads) QVERIFY(thread->wait(60000));
+	qDeleteAll(threads);
+	QCOMPARE(failed.load(), 0);
+	QCOMPARE(count("SELECT count(*) FROM Turn"), 80);
+
+	// it gives up after its patience, and does not keep its place then
+	QVERIFY(mDB->beginTransaction());
+	DataBase other;
+	other.setFile(mFile);
+	other.setPatience(200);
+	QVERIFY(other.init() && other.open());
+	QVERIFY(!other.beginTransaction() && other.isBusy());
+	QVERIFY(mDB->commit());
+	QVERIFY(other.beginTransaction() && other.commit());
+	QVERIFY(mDB->beginTransaction() && mDB->commit());
+}
+
+// Two media at the same time, into the same catalog
+void TestCatalog::twoJobs()
+{
+	const QString second = mDir->filePath("second");
+	QVERIFY(QDir().mkpath(second));
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(1200, 900), "JPG");
+	for(int i = 0; i < 100; i++) {
+		QVERIFY(TestFiles::write(mSource.filePath(QString("%1.jpg").arg(i)), jpeg));
+		QVERIFY(TestFiles::write(QDir(second).filePath(QString("%1.jpg").arg(i)), jpeg));
+	}
+	ScanJob one(mFile, mSource.path(), "A", FolderRecord::FR_FOLDER), two(mFile, second, "B", FolderRecord::FR_FOLDER);
+	for(ScanJob *job : {&one, &two}) {
+		job->setShare(2);
+		job->start();
+	}
+	QVERIFY(one.wait(60000) && two.wait(60000));
+	QCOMPARE(one.result(), Job::Succeeded);
+	QCOMPARE(two.result(), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 200);
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 200);
+}
+
+void TestCatalog::sharedDrives()
+{
+	const QStringList here = Drive::disks(mSource.path());
+	QVERIFY(!here.isEmpty());
+	QVERIFY(Drive::isShared(here, Drive::disks(mDir->path())));
+	QVERIFY(!Drive::isShared({"1"}, {"2", "3"}));
+	QVERIFY(Drive::isShared({"1", "2"}, {"2", "3"}));
+	QVERIFY(Drive::isShared({"?"}, {"2"}));		// nobody knows
+#ifdef Q_OS_MACOS
+	QVERIFY(!here.contains("?"));
+	QCOMPARE(here, Drive::disks("/"));
+#endif
 }
 
 void TestCatalog::refresh()

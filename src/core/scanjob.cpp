@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QReadWriteLock>
 #include <QSqlError>
 #include <QStorageInfo>
 #include <QThreadPool>
@@ -129,9 +130,7 @@ Job::Result ScanJob::work()
 	if(mSelection.isEmpty()) return fail(tr("No file types are chosen, so there is nothing to read. Please choose them in the settings of the catalog, or for this medium."));
 
 	if(mExpected) {
-		mVolume	 = *mExpected;
-		mNetwork = mVolume.network;
-		mReal	 = QDir(mPath).exists() ? MediumRecord::isReal(mPath) : !mNetwork;
+		mVolume = *mExpected;
 		if(!isMediumThere() && !waitForMedium()) return isCancelled() ? Cancelled : fail(tr("The folder %1 cannot be reached.").arg(QDir::toNativeSeparators(mPath)));
 	}
 	const QString root = QDir(mPath).canonicalPath();
@@ -153,11 +152,7 @@ Job::Result ScanJob::work()
 	}
 
 	mVolume	  = MediumRecord::fromPath(mPath, (mHasRecord && !mRecord.markName.isEmpty()) ? mRecord.markName : mSettings.markName());
-	mOptical  = mVolume.isOptical();
-	mRotating = !mOptical && Drive::isRotating(mPath);
-	mNetwork  = Drive::isNetwork(mPath);
-	mSolid	  = !mOptical && Drive::isSolid(mPath);
-	mReal	  = MediumRecord::isReal(mPath);
+	lookAtDrive();
 
 	// Without the names of all files there is nothing to continue with, and it
 	// must be this medium for certain
@@ -263,7 +258,7 @@ bool ScanJob::attempt(DataBase &db, bool writing, const Step &step)
 		if(mGone || mTaken) return false;
 		if(mBusy && !waiting.isValid()) waiting.start();
 		if(mBusy && !isCancelled() && (mPatient || (waiting.elapsed() < BusyLimit))) {		// nothing is broken, only slow
-			announce(tr("Another program is writing to the catalog, waiting for it"));
+			announce(tr("Waiting until the catalog can be written"));
 			for(int i = 0; (i < 10) && !isCancelled(); i++) msleep(100);
 			tries = 0;
 			continue;
@@ -287,7 +282,7 @@ bool ScanJob::openCatalog(DataBase &db)
 	waiting.start();
 	while(!db.open()) {
 		if(!db.isBusy() || isCancelled() || (!mPatient && (waiting.elapsed() > BusyLimit))) return false;
-		announce(tr("Another program is writing to the catalog, waiting for it"));
+		announce(tr("Waiting until the catalog can be written"));
 	}
 	return true;
 }
@@ -330,34 +325,81 @@ bool ScanJob::reconnect(DataBase &db)
 	return false;
 }
 
-bool ScanJob::isMediumThere() const
+static bool isThere(const QString &path, const MediumRecord &volume)
 {
-	if(!QDir(mPath).exists()) return false;
+	if(!QDir(path).exists()) return false;
 
 	// a CD may have no serial number, then all the rest must be equal
-	const MediumRecord now = mVolume.at(mPath);
-	const auto		   match = mVolume.match(now);
+	const MediumRecord now	 = volume.at(path);
+	const auto		   match = volume.match(now);
 	// the size of a share changes if it is only a part of what the server has
-	const qint64 tolerance = mNetwork ? qMax(mVolume.size, now.size) / 50 : 0;
-	return (match == MediumRecord::Same) || ((match == MediumRecord::Unsure) && (mVolume.label == now.label) && (qAbs(mVolume.size - now.size) <= tolerance));
+	const qint64 tolerance = volume.network ? qMax(volume.size, now.size) / 50 : 0;
+	return (match == MediumRecord::Same) || ((match == MediumRecord::Unsure) && (volume.label == now.label) && (qAbs(volume.size - now.size) <= tolerance));
 }
 
+bool ScanJob::isMediumThere() const
+{
+	return isThere(mPath, mVolume);
+}
+
+
 // Until it is connected again, perhaps with another drive letter
+QString ScanJob::findMedium(const QString &path, const MediumRecord &volume, QString &seen)
+{
+	if(isThere(path, volume)) return path;
+
+	// others with the same number are not the same folder
+	const bool real = QDir(path).exists() ? MediumRecord::isReal(path) : !volume.network;
+	if(!real && volume.mark.isEmpty()) return QString();
+
+	// searching disturbs the drives that others are reading from
+	QStringList				  now;
+	const QList<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
+	for(const QStorageInfo &one : volumes) now << one.rootPath() + '|' + QString::fromUtf8(one.device()) + '|' + one.name() + '|' + QString::number(one.isReady() ? one.bytesTotal() : -1);
+	// a server may show a disk in a folder that was there before
+	if(!volume.mark.isEmpty()) now << QString::number(QDateTime::currentSecsSinceEpoch() / 30);
+	if(now.join('\n') == seen) return QString();
+	seen = now.join('\n');
+
+	const QList<MediumRecord::Place> places = volume.locate(true);
+	if((places.size() != 1) || (places.constFirst().match != MediumRecord::Same)) return QString();
+	return QDir(places.constFirst().path).canonicalPath();
+}
+
+void ScanJob::lookAtDrive()
+{
+	static QMutex								   mutex;
+	static QHash<QString, std::shared_ptr<QMutex>> drives;
+
+	mOptical  = mVolume.isOptical();
+	mRotating = !mOptical && Drive::isRotating(mPath);
+	mNetwork  = Drive::isNetwork(mPath);
+	mSolid	  = !mOptical && Drive::isSolid(mPath);
+
+	const QString				 disks = Drive::disks(mPath).join('|');
+	QMutexLocker				 lock(&mutex);
+	std::shared_ptr<QMutex>		&drive = drives[disks];
+	if(drive == nullptr) drive = std::make_shared<QMutex>();
+	mDrive = drive;
+}
+
 bool ScanJob::waitForMedium()
 {
-	while(mPatient && !isCancelled()) {
+	QString seen;
+
+	if(!mPatient || isCancelled()) return false;
+	emit mediumAway(true, {});
+	while(!isCancelled()) {
 		announce(tr("Waiting for the medium \"%1\", please connect it again").arg(mName));
 		for(int i = 0; (i < 20) && !isCancelled(); i++) msleep(100);
 		if(isCancelled()) break;
-		if(isMediumThere()) return true;
 
-		if(!mReal && mVolume.mark.isEmpty()) continue;		// others with the same number are not the same folder
-		const QList<MediumRecord::Place> places = mVolume.locate(true);
-		if((places.size() != 1) || (places.constFirst().match != MediumRecord::Same)) continue;
-		const QString path = QDir(places.constFirst().path).canonicalPath();
+		const QString path = findMedium(mPath, mVolume, seen);
 		if(path.isEmpty()) continue;
-		mPath	= path;
-		mVolume = mVolume.at(mPath);
+		if(path != mPath) mVolume = mVolume.at(path);
+		mPath = path;
+		lookAtDrive();
+		emit mediumAway(false, Drive::disks(mPath));
 		return true;
 	}
 
@@ -739,13 +781,19 @@ bool ScanJob::setMark(DataBase &db, MediumRecord &medium)
 
 Job::Result ScanJob::finishListing(DataBase &db, bool certain)
 {
-	MediumRecord medium = mVolume;
+	// A disk and its copy at the same time would each take the other for the original,
+	// and both would lose the number
+	static QMutex					   marks;
+	std::unique_lock<QMutex>		   turn(marks, std::defer_lock);
+	while(!turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return Cancelled;
 
+	MediumRecord medium = mVolume;
 	if(!setMark(db, medium)) return catalogError();
 	if(certain) medium.addSerials(mRecord);
 	medium.folder  = mMedium;
 	medium.scanned = QDateTime::currentSecsSinceEpoch();		// only now the names are complete
 	if(!attempt(db, true, [&] { return medium.save(&db); })) return catalogError();
+	turn.unlock();
 
 	const Summary summary = mSummary;
 	forgetListing();
@@ -1066,20 +1114,29 @@ bool ScanJob::nextTasks(DataBase &db, const QString &where, DataBase::Id &last, 
 
 		tasks.clear();
 		last = start;
-		QSqlQuery query = db.newQuery();
-		query.setForwardOnly(true);
-		// "status <> 0" lets SQLite use the small index of unfinished files
-		query.prepare("SELECT id, folder, filename, generictype, status FROM Entry WHERE status <> 0 AND " + where + " AND id > ? ORDER BY id");
-		query.addBindValue(last);
-		if(!query.exec()) return false;
-		while((size < portion) && !isCancelled() && query.next()) {
-			last = query.value(0).toLongLong();
-			const auto path = mPaths.constFind(query.value(1).toLongLong());
-			if((path == mPaths.constEnd()) || !mSelection.contains(query.value(2).toString())) continue;		// of another medium, or not wanted
-			tasks << Task{last, query.value(1).toLongLong(), query.value(2).toString(), *path + query.value(2).toString(), static_cast<FileType::Generic>(query.value(3).toInt()), query.value(4).toInt()};
-			size += effort(tasks.constLast().type);
+		// In steps: while a query runs nobody can write, and there may be a million files
+		// of another medium before the first of this one
+		const int step = 5000;
+		for(int rows = step; (rows == step) && (size < portion) && !isCancelled();) {
+			QSqlQuery query = db.newQuery();
+			query.setForwardOnly(true);
+			rows = 0;
+			// "status <> 0" lets SQLite use the small index of unfinished files
+			query.prepare("SELECT id, folder, filename, generictype, status FROM Entry WHERE status <> 0 AND " + where + " AND id > ? ORDER BY id LIMIT ?");
+			query.addBindValue(last);
+			query.addBindValue(step);
+			if(!query.exec()) return false;
+			while((size < portion) && !isCancelled() && query.next()) {
+				rows++;
+				last = query.value(0).toLongLong();
+				const auto path = mPaths.constFind(query.value(1).toLongLong());
+				if((path == mPaths.constEnd()) || !mSelection.contains(query.value(2).toString())) continue;		// of another medium, or not wanted
+				tasks << Task{last, query.value(1).toLongLong(), query.value(2).toString(), *path + query.value(2).toString(), static_cast<FileType::Generic>(query.value(3).toInt()), query.value(4).toInt()};
+				size += effort(tasks.constLast().type);
+			}
+			if((size < portion) && !isCancelled() && query.lastError().isValid()) return false;
 		}
-		return (size >= portion) || isCancelled() || !query.lastError().isValid();
+		return true;
 	});
 }
 
@@ -1281,7 +1338,7 @@ int ScanJob::threads() const
 	const int wanted = mThreads;
 
 	if(mOptical) return 1;
-	return (wanted > 0) ? qMin(wanted, mostThreads()) : qMin(mSolid ? 16 : 6, mostThreads());
+	return (wanted > 0) ? qMin(wanted, mostThreads()) : qBound(1, mostThreads() / mShare, mSolid ? 16 : 6);
 }
 
 // Step 3: previews and details of everything that is not read yet
@@ -1385,7 +1442,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 			if(isCancelled()) return Cancelled;
 			empty = tasks.isEmpty();
 			if(empty) return Succeeded;
-			const Result res = readPortion(db, tasks, readers, alone, quick, done, total);
+			const Result res = readShared(db, tasks, readers, alone, quick, done, total);
 			if(!mLost) return res;
 			if(!waitForMedium()) return isCancelled() ? Cancelled : fail(lostText());
 		}
@@ -1463,6 +1520,18 @@ static int waiting(int before)
 	return ((before == EntryRecord::ES_OUTDATED) || (before == EntryRecord::ES_PARTIAL)) ? before : static_cast<int>(EntryRecord::ES_PENDING);
 }
 
+// A file that may crash the program is read while nothing else is, in any job: or else
+// the next start would suspect the wrong one
+Job::Result ScanJob::readShared(DataBase &db, const QList<Task> &tasks, int threads, bool alone, bool quick, double &done, double total)
+{
+	static QReadWriteLock everybody;
+
+	while(!(alone ? everybody.tryLockForWrite(500) : everybody.tryLockForRead(500))) if(isCancelled()) return Cancelled;
+	const Result result = readPortion(db, tasks, threads, alone, quick, done, total);
+	everybody.unlock();
+	return result;
+}
+
 Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, bool quick, double &done, double total)
 {
 	mLost = false;
@@ -1523,11 +1592,11 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			};
 			if(mRotating) {
 				options.begin = [&] {
-					while(!mDrive.tryLock(100)) if(isCancelled()) return false;
+					while(!mDrive->tryLock(100)) if(isCancelled()) return false;
 					timer.restart();
 					return true;
 				};
-				options.end = [this] { mDrive.unlock(); };
+				options.end = [this] { mDrive->unlock(); };
 			}
 
 			MediaResult result = MediaReader::read(root.filePath(tasks.at(i).path), type, [&](FileType::Generic real) { return mSettings.media(tasks.at(i).name, real); }, stop, options);

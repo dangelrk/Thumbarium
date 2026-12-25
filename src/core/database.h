@@ -9,7 +9,10 @@
 
 #include "cipher.h"
 
+#include <memory>
+
 class CatalogSettings;
+class WriteTurn;
 
 class DataBase
 {
@@ -52,7 +55,8 @@ class DataBase
 		// opens it again if the connection was lost, e.g. to a network drive
 		bool revive();
 
-		// At once for writing: two programs that both read first could not go on
+		// At once for writing: two programs that both read first could not go on.
+		// Within this program everybody gets a turn, in the order of asking.
 		bool beginTransaction();
 		// The last transaction failed because another program holds the catalog
 		bool isBusy() const { return mBusy; }
@@ -76,6 +80,10 @@ class DataBase
 		bool			 mBusy = false;
 		int				 mPatience = 30000;
 		CatalogSettings	*mSettings;
+		std::shared_ptr<WriteTurn> mTurn;		// held during a transaction
+
+		bool	enterTurn();
+		void	leaveTurn();
 
 		Cipher	mCipher;
 		bool	mNeedsPassword = false;

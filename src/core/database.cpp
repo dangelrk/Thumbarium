@@ -3,6 +3,11 @@
 
 #include "database.h"
 
+#include <QDeadlineTimer>
+#include <QHash>
+#include <QList>
+#include <QMutex>
+#include <QWaitCondition>
 #include <QDebug>
 
 #include <QUuid>
@@ -33,6 +38,67 @@ static const char *PreviewIndex = "CREATE INDEX PreviewBytes ON Preview (entry, 
 
 // the files that show the picture of another one
 static const char *CoverIndex = "CREATE INDEX DetailCover ON Detail (cover) WHERE cover <> entry";
+
+// SQLite lets only one write, and the others only try now and then. With several media
+// being read somebody could wait for very long, so here they queue up.
+class WriteTurn
+{
+	public:
+		static std::shared_ptr<WriteTurn> of(const QString &file)
+		{
+			static QMutex									  mutex;
+			static QHash<QString, std::shared_ptr<WriteTurn>> all;
+
+			const QString path = QFileInfo(file).canonicalFilePath();
+			QMutexLocker  lock(&mutex);
+			std::shared_ptr<WriteTurn> &turn = all[path.isEmpty() ? file : path];
+			if(turn == nullptr) turn = std::make_shared<WriteTurn>();
+			return turn;
+		}
+
+		bool enter(int ms)
+		{
+			const QDeadlineTimer end(ms);
+			QMutexLocker		 lock(&mMutex);
+			const quint64		 number = ++mLast;
+
+			mQueue << number;
+			while(mQueue.constFirst() != number) {
+				if(mNext.wait(&mMutex, end) || (mQueue.constFirst() == number)) continue;
+				mQueue.removeOne(number);
+				return false;
+			}
+			return true;
+		}
+
+		void leave()
+		{
+			QMutexLocker lock(&mMutex);
+			mQueue.removeFirst();
+			mNext.wakeAll();
+		}
+
+	private:
+		QMutex		   mMutex;
+		QWaitCondition mNext;
+		QList<quint64> mQueue;		// the first one writes
+		quint64		   mLast = 0;
+};
+
+bool DataBase::enterTurn()
+{
+	std::shared_ptr<WriteTurn> turn = WriteTurn::of(mFileName);
+
+	mBusy = !turn->enter(mPatience);
+	if(!mBusy) mTurn = turn;
+	return !mBusy;
+}
+
+void DataBase::leaveTurn()
+{
+	if(mTurn != nullptr) mTurn->leave();
+	mTurn.reset();
+}
 
 DataBase::DataBase()
 {
@@ -286,6 +352,7 @@ void DataBase::close()
 
 	mHandle.close();
 	mActiveTransaction = false;
+	leaveTurn();
 }
 
 bool DataBase::execute(const char *sql)
@@ -306,7 +373,11 @@ bool DataBase::beginTransaction()
 {
 	if(mActiveTransaction)	   return false;
 	if(!isOpen())			   return false;
-	if(!execute("BEGIN IMMEDIATE")) return false;
+	if(!enterTurn())		   return false;
+	if(!execute("BEGIN IMMEDIATE")) {
+		leaveTurn();
+		return false;
+	}
 
 	mActiveTransaction = true;
 
@@ -320,6 +391,7 @@ bool DataBase::commit()
 	if(!execute("COMMIT"))	return false;
 
 	mActiveTransaction = false;
+	leaveTurn();
 
 	return true;
 }
@@ -331,7 +403,9 @@ bool DataBase::rollback()
 
 	// after some errors SQLite has already done it by itself
 	mActiveTransaction = false;
-	return QSqlQuery(mHandle).exec("ROLLBACK");
+	const bool ok = QSqlQuery(mHandle).exec("ROLLBACK");
+	leaveTurn();
+	return ok;
 }
 
 DataBase::Id DataBase::getFolderID(const QString &name, Id parent)

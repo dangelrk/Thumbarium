@@ -35,11 +35,11 @@ JobBar::JobBar(QWidget *parent) : QWidget(parent)
 	layout->addWidget(mList);
 
 	connect(mButton, &QToolButton::clicked, this, [this] {
-		if(mJob == nullptr) {
+		if(mLines.isEmpty()) {
 			emit continueRequested();
 			return;
 		}
-		if(mCanPause) emit pauseRequested();
+		if(mLines.constFirst().canPause) emit pauseRequested();
 		cancelJob();
 	});
 	hide();
@@ -47,72 +47,109 @@ JobBar::JobBar(QWidget *parent) : QWidget(parent)
 
 void JobBar::setText(const QString &text, const QString &tip)
 {
-	mShown = text;
-	updateText();
+	mText->setText(text);
 	for(QWidget *widget : {static_cast<QWidget *>(mText), static_cast<QWidget *>(mBar)}) widget->setToolTip(tip.isEmpty() ? QString() : "<span>" + tip.toHtmlEscaped().replace('\n', "<br>") + "</span>");
 }
 
-void JobBar::updateText()
+JobBar::Line *JobBar::lineOf(const Job *job)
 {
-	QString text = mShown;
+	for(Line &line : mLines) if(line.job == job) return &line;
+	return nullptr;
+}
 
-	if((mJob != nullptr) && !mName.isEmpty()) text.prepend(mName + ": ");
-	if((mJob != nullptr) && (mWaiting > 0))	  text += " (" + tr("%n waiting", nullptr, mWaiting) + ")";
-	mText->setText(text);
+// One job in detail, of several only how far they are together
+void JobBar::update()
+{
+	if(mLines.isEmpty()) return;
+
+	const Line &first	  = mLines.constFirst();
+	QString		text	  = first.name.isEmpty() ? first.text : first.name + ": " + first.text;
+	QString		tip		  = first.tip;
+	double		fraction  = 0.0;
+	bool		known	  = true;
+	bool		cancelled = true;
+	QStringList lines;
+	for(const Line &line : std::as_const(mLines)) {
+		known	  = known && (line.fraction >= 0.0);
+		cancelled = cancelled && line.job->isCancelled();
+		fraction += line.fraction / mLines.size();
+		lines << line.name + ": " + line.text;
+	}
+	if(mLines.size() > 1) {
+		text = cancelled ? first.text : tr("%n media are being read", nullptr, static_cast<int>(mLines.size()));
+		tip	 = lines.join('\n');
+	}
+	if(mWaiting > 0) text += " (" + tr("%n waiting", nullptr, mWaiting) + ")";
+
+	setText(text, tip);
+	mBar->setRange(0, known ? 1000 : 0);		// moving until the total is known
+	if(known) mBar->setValue(static_cast<int>(fraction * 1000));
+	mBar->show();
+	mButton->setText(first.canPause ? tr("Pause") : tr("Cancel"));
+	mButton->setToolTip(first.canPause ? tr("What has been read is kept") : QString());
+	mButton->setEnabled(!cancelled);
+	mList->setVisible((mWaiting > 0) || (mLines.size() > 1));
+	show();
 }
 
 void JobBar::setWaiting(int jobs)
 {
 	mWaiting = jobs;
-	mList->setVisible(jobs > 0);
-	updateText();
+	mList->setVisible((mWaiting > 0) || (mLines.size() > 1));
+	update();
 }
 
 void JobBar::start(Job *job, bool canPause, const QString &name)
 {
-	mName	  = name;
-	mJob	  = job;
-	mCanPause = canPause;
-	mTimer.invalidate();
-	setText(job->title(), QString());
-	mBar->setRange(0, 0);		// moving until the total is known
-	mBar->show();
-	mButton->setText(canPause ? tr("Pause") : tr("Cancel"));
-	mButton->setToolTip(canPause ? tr("What has been read is kept") : QString());
-	mButton->setEnabled(true);
-	mButton->show();
-	connect(job, &Job::progress, this, &JobBar::showProgress);
-	show();
+	Line line;
+
+	line.job	  = job;
+	line.canPause = canPause;
+	line.name	  = name;
+	line.text	  = job->title();
+	mLines << line;
+	connect(job, &Job::progress, this, [this, job](const JobProgress &state) { showProgress(job, state); });
+	update();
+}
+
+void JobBar::finish(Job *job)
+{
+	disconnect(job, nullptr, this, nullptr);
+	mLines.removeIf([job](const Line &line) { return line.job == job; });
+	if(mLines.isEmpty()) hide();
+	else				 update();
 }
 
 void JobBar::finish()
 {
-	if(mJob != nullptr) disconnect(mJob, nullptr, this, nullptr);
-	mJob = nullptr;
+	while(!mLines.isEmpty()) finish(mLines.constFirst().job);
 	hide();
 }
 
 void JobBar::offer(const QString &text, const QString &tip)
 {
-	if(mJob != nullptr) return;
+	if(!mLines.isEmpty()) return;
 
 	setText(text, tip);
 	mBar->hide();
+	mList->setVisible(mWaiting > 0);
 	mButton->setText(tr("Continue"));
 	mButton->setToolTip(tip);
 	mButton->setEnabled(true);
 	setVisible(!text.isEmpty());
 }
 
-void JobBar::cancelJob()
+void JobBar::cancelJob(Job *job)
 {
-	if(mJob == nullptr) return;
-
-	mJob->cancel();
-	mButton->setEnabled(false);
-	mBar->setRange(0, 0);
-	setText(tr("Stopping, waiting for the drive ..."), QString());
-	emit described(mShown, -1.0);
+	for(Line &line : mLines) {
+		if((job != nullptr) && (line.job != job)) continue;
+		line.job->cancel();
+		line.text	  = tr("Stopping, waiting for the drive ...");
+		line.tip.clear();
+		line.fraction = -1.0;
+		emit described(line.job, line.text, line.fraction);
+	}
+	update();
 }
 
 QString JobBar::formatTime(qint64 seconds)
@@ -124,9 +161,10 @@ QString JobBar::formatTime(qint64 seconds)
 	return tr("about %1 h %2 min").arg(seconds / 3600).arg((seconds % 3600) / 60);
 }
 
-void JobBar::showProgress(const JobProgress &state)
+void JobBar::showProgress(Job *job, const JobProgress &state)
 {
-	if((mJob == nullptr) || mJob->isCancelled()) return;
+	Line *line = lineOf(job);
+	if((line == nullptr) || job->isCancelled()) return;
 
 	const QLocale locale;
 	QStringList	  parts = {state.step};
@@ -138,21 +176,23 @@ void JobBar::showProgress(const JobProgress &state)
 
 	if((fraction < 0.0) && (state.total > 0)) fraction = static_cast<double>(state.count) / state.total;
 	if(fraction < 0.0) {
-		mBar->setRange(0, 0);
-		mTimer.invalidate();
+		line->timer.invalidate();
 	} else {
 		fraction = qMin(fraction, 1.0);
-		mBar->setRange(0, 1000);
-		mBar->setValue(static_cast<int>(fraction * 1000));
-		if(!mTimer.isValid() || (fraction < mFirstFraction)) {
-			mTimer.start();
-			mFirstFraction = fraction;
+		if(!line->timer.isValid() || (fraction < line->firstFraction)) {
+			line->timer.start();
+			line->firstFraction = fraction;
 		}
 		// an estimate needs some data first
-		const double progress = fraction - mFirstFraction;
-		if((mTimer.elapsed() > 5000) && (progress > 0.0005)) parts << tr("%1 left").arg(formatTime(static_cast<qint64>(mTimer.elapsed() / 1000.0 / progress * (1.0 - fraction))));
+		const double  progress = fraction - line->firstFraction;
+		const qint64 elapsed  = line->timer.elapsed();
+		if((elapsed > 5000) && (progress > 0.0005)) parts << tr("%1 left").arg(formatTime(static_cast<qint64>(elapsed / 1000.0 / progress * (1.0 - fraction))));
 	}
 
-	emit described(parts.join(", ") + (state.item.isEmpty() ? QString() : "\n" + state.item), fraction);
-	setText(parts.join(", "), mJob->title() + (state.item.isEmpty() ? QString() : "\n" + state.item));
+	const QString item = state.item.isEmpty() ? QString() : "\n" + state.item;
+	line->text	   = parts.join(", ");
+	line->tip	   = job->title() + item;
+	line->fraction = fraction;
+	update();
+	emit described(job, parts.join(", ") + item, fraction);
 }

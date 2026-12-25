@@ -17,6 +17,7 @@
 #include <QStringList>
 
 #include <atomic>
+#include <memory>
 
 // Reads a medium into the catalog, or brings an existing one up to date.
 //
@@ -111,6 +112,12 @@ class ScanJob final : public Job
 		// also while it runs. A CD always has one reader.
 		void setThreads(int threads) { mThreads = threads; }
 		static int mostThreads();
+		// So many media are read right now, they share the processor. From any thread.
+		void setShare(int jobs) { mShare = qMax(1, jobs); }
+
+		// Where the medium is now, empty if it is not connected. "seen" remembers which
+		// drives there were: they are searched again only after a change.
+		static QString findMedium(const QString &path, const MediumRecord &volume, QString &seen);
 
 		QString title() const override;
 
@@ -127,6 +134,8 @@ class ScanJob final : public Job
 	signals:
 		void entered();		// more names are in the catalog now
 		void stored();		// more content is in the catalog now
+		// While it waits for the medium it needs no drive; the one where it is again
+		void mediumAway(bool away, const QStringList &disks);
 
 	protected:
 		Result work() override;
@@ -216,19 +225,19 @@ class ScanJob final : public Job
 		bool			   mOptical	 = false;
 		bool			   mRotating = false;
 		bool			   mNetwork	 = false;
-		QMutex			   mDrive;			// one reader at a time on a rotating disk
+		std::shared_ptr<QMutex> mDrive;		// one reader at a time on a rotating disk, of all jobs
 		bool			   mInCatalog = false;	// the medium is there for certain
 		QString			   mToken;				// tells it from another medium with the same number
 		bool			   mGone = false;		// another program removed it from the catalog
 		bool			   mBusy = false;		// another program did not let this one read or write
 		bool			   mTaken = false;		// another program used the name meanwhile
-		bool			   mReal = true;		// the drive is one, and not a folder or a share
 		Photos			   mPhotos		= Automatic;
 		bool			   mContentOnly = false;
 		bool			   mPatient		= false;
 		bool			   mListed		= false;
 		bool			   mSolid		= false;
 		std::atomic<int>   mThreads{0};
+		std::atomic<int>   mShare{1};
 		std::optional<MediumRecord> mExpected;
 		QString			   mExpectedToken;
 		bool			   mLost		= false;	// the last portion was not read, as the medium is gone
@@ -271,6 +280,7 @@ class ScanJob final : public Job
 		Result	catalogError();
 		bool	isMediumThere() const;
 		bool	waitForMedium();
+		void	lookAtDrive();
 		QString wrongText() const;
 		QString lostText() const;
 		bool   loadPaths(DataBase &db);
@@ -279,5 +289,6 @@ class ScanJob final : public Job
 		bool   loadBefore(DataBase &db, QList<Task> &tasks);
 		bool   store(DataBase &db, const Task &task, const MediaResult &result);
 		bool   loadCovers(DataBase &db, const QList<Task> &tasks);
+		Result readShared(DataBase &db, const QList<Task> &tasks, int threads, bool alone, bool quick, double &done, double total);
 		Result readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, bool quick, double &done, double total);
 };

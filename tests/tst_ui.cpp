@@ -106,6 +106,9 @@ class TestUi : public QObject
 		void refreshQuestion();
 		void jobQueue();
 		void queueIsRemembered();
+		void parallelMedia();
+		void missingMedium();
+		void waitsForDialogs();
 		void closeAndStart();
 		void discardQuestions();
 		void removePictures();
@@ -1778,13 +1781,14 @@ void TestUi::quitWhileRunning()
 	QTRY_VERIFY(!win.isVisible());
 }
 
-static ScanOrder orderFor(const QString &path, const QString &name)
+static ScanOrder orderFor(const QString &path, const QString &name, const QString &disk = "one")
 {
 	ScanOrder order;
 	order.name	 = name;
 	order.path	 = path;
 	order.type	 = FolderRecord::FR_FOLDER;
 	order.volume = MediumRecord::fromPath(path);
+	order.disks	 = QStringList{disk};		// these are all on the same one
 	return order;
 }
 
@@ -1880,6 +1884,111 @@ void TestUi::queueIsRemembered()
 	QVERIFY(!win.findChild<JobBar *>()->isRunning());
 	win.findChild<JobsWin *>()->findChild<QPushButton *>("continueAll")->click();
 	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->count(ScanOrder::Done), 2, 60000);
+}
+
+// Media on different drives are read at the same time, those on the same one are not
+void TestUi::parallelMedia()
+{
+	const QString file = mDir.filePath("parallel.thumbarium");
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	const auto state = [&win](int i) { return win.queue()->orders().at(i).state; };
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(2000, 1500), "JPG");
+	for(const char *name : {"p1", "p2", "p3", "p4"}) {
+		QDir source(mDir.filePath(name));
+		QVERIFY(source.mkpath("."));
+		for(int i = 0; i < 150; i++) QVERIFY(TestFiles::write(source.filePath(QString("%1.jpg").arg(i)), jpeg));
+	}
+	AppSettings().setValue("parallelMedia", 2);
+	win.enqueue(orderFor(mDir.filePath("p1"), "Eins", "a"));
+	win.enqueue(orderFor(mDir.filePath("p2"), "Zwei", "a"));
+	win.enqueue(orderFor(mDir.filePath("p3"), "Drei", "b"));
+	win.enqueue(orderFor(mDir.filePath("p4"), "Vier", "c"));
+	QCOMPARE(state(0), ScanOrder::Running);
+	QCOMPARE(state(1), ScanOrder::Waiting);		// the same drive
+	QCOMPARE(state(2), ScanOrder::Running);
+	QCOMPARE(state(3), ScanOrder::Waiting);		// too many
+	JobsWin *jobs = win.findChild<JobsWin *>();
+	jobs->findChild<QSpinBox *>("parallel")->setValue(3);
+	QCOMPARE(state(3), ScanOrder::Running);
+	QCOMPARE(state(1), ScanOrder::Waiting);
+	QTRY_VERIFY(!win.queue()->orders().at(3).text.isEmpty());
+	QTest::qWait(300);
+	shot(jobs, "17-parallel");
+	shot(&win, "18-parallel-window");
+	QVERIFY(!win.findChild<QAction *>("closeCatalog")->isEnabled());
+
+	// one of them alone
+	QTreeWidget *list = jobs->findChild<QTreeWidget *>("orders");
+	list->setCurrentItem(list->topLevelItem(2));
+	if(state(2) == ScanOrder::Running) jobs->findChild<QPushButton *>("pause")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->count(ScanOrder::Running) + win.queue()->count(ScanOrder::Waiting), 0, 60000);
+	QVERIFY((state(2) == ScanOrder::Paused) || (state(2) == ScanOrder::Done));
+	win.findChild<JobsWin *>()->findChild<QPushButton *>("continueAll")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->count(ScanOrder::Done), 4, 60000);
+	QTRY_VERIFY(!win.findChild<JobBar *>()->isRunning());
+	AppSettings().remove("parallelMedia");
+
+	DataBase db;
+	db.setFile(file);
+	QVERIFY(db.init() && db.open());
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("SELECT count(*), sum(status <> 0), (SELECT count(DISTINCT entry) FROM Preview) FROM Entry") && query.next());
+	QCOMPARE(query.value(0).toInt(), 600);
+	QCOMPARE(query.value(1).toInt(), 0);
+	QCOMPARE(query.value(2).toInt(), 600);
+
+	// quitting stops all of them
+	win.findChild<JobsWin *>()->findChild<QPushButton *>("clear")->click();
+	win.enqueue(orderFor(mDir.filePath("q1"), "Fuenf", "a"));
+	win.enqueue(orderFor(mDir.filePath("p1/."), "Sechs", "b"));
+	QCOMPARE(win.queue()->count(ScanOrder::Running), 2);
+	answer(200, QMessageBox::Yes);
+	win.close();
+	QTRY_VERIFY_WITH_TIMEOUT(!win.isVisible(), 20000);
+}
+
+// It lets others go first and starts as soon as it is there
+void TestUi::missingMedium()
+{
+	QDir dir(mDir.path());
+	QVERIFY(dir.mkpath("m1"));
+	for(int i = 0; i < 3; i++) QVERIFY(TestFiles::write(mDir.filePath(QString("m1/%1.txt").arg(i)), "x"));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, mDir.filePath("missing.thumbarium")));
+	ScanOrder order = orderFor(mDir.filePath("m1"), "Eins");
+	order.disks.clear();
+	QVERIFY(dir.rename("m1", "m1-away"));
+	win.enqueue(order);
+	QTRY_VERIFY(win.queue()->orders().at(0).missing);
+	QVERIFY(win.findChild<JobsWin *>()->isVisible());
+	win.enqueue(orderFor(mDir.filePath("q2"), "Zwei"));
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(1).state, ScanOrder::Done, 30000);
+	QCOMPARE(win.queue()->orders().at(0).state, ScanOrder::Waiting);
+	QVERIFY(dir.rename("m1-away", "m1"));
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
+}
+
+// Nothing may start behind a dialog that needs the catalog for itself
+void TestUi::waitsForDialogs()
+{
+	QVERIFY(QDir(mDir.path()).mkpath("d1"));
+	QVERIFY(TestFiles::write(mDir.filePath("d1/a.txt"), "x"));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, mDir.filePath("dialogs.thumbarium")));
+	bool			 waited = false;
+	const ScanOrder	 order	= orderFor(mDir.filePath("d1"), "Eins");
+	QTimer::singleShot(300, &win, [&] {
+		win.enqueue(order);
+		waited = (win.queue()->orders().at(0).state == ScanOrder::Waiting) && (QApplication::activeModalWidget() != nullptr);
+		if(QApplication::activeModalWidget() != nullptr) QApplication::activeModalWidget()->close();
+	});
+	QVERIFY(QMetaObject::invokeMethod(&win, "editSettings"));
+	QVERIFY(waited);
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
 }
 
 void TestUi::closeAndStart()

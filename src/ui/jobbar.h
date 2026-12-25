@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QList>
 #include <QWidget>
 
 #include "job.h"
@@ -12,7 +13,7 @@ class QLabel;
 class QProgressBar;
 class QToolButton;
 
-// Shows a running job in the status bar, or that there is something left to do.
+// Shows the running jobs in the status bar, or that there is something left to do.
 // The catalog can be used all the time.
 class JobBar : public QWidget
 {
@@ -25,33 +26,40 @@ class JobBar : public QWidget
 		// "name": what it is about, if there may be several
 		void start(Job *job, bool canPause, const QString &name = QString());
 		void setWaiting(int jobs);		// after this one
-		void finish();
+		void finish(Job *job);
+		void finish();			// all
 		void offer(const QString &text, const QString &tip);		// empty: nothing
-		void cancelJob();
-		bool isRunning() const { return mJob != nullptr; }
+		void cancelJob(Job *job = nullptr);		// none: all
+		bool isRunning() const { return !mLines.isEmpty(); }
 
 		static QString formatTime(qint64 seconds);
 
 	signals:
 		void continueRequested();
-		void pauseRequested();		// by the button, before the job is cancelled
+		void pauseRequested();		// by the button, before the jobs are cancelled
 		void listRequested();
-		void described(const QString &text, double fraction);
+		void described(Job *job, const QString &text, double fraction);
 
 	private:
-		Job			 *mJob = nullptr;
-		bool		  mCanPause = false;
+		struct Line {
+			Job			 *job = nullptr;
+			bool		  canPause = false;
+			QString		  name;
+			QString		  text;
+			QString		  tip;
+			double		  fraction = -1.0;
+			QElapsedTimer timer;		// since the effort is known
+			double		  firstFraction = 0.0;
+		};
+		QList<Line>	  mLines;
 		QLabel		 *mText;
 		QProgressBar *mBar;
 		QToolButton	 *mButton;		// pause, cancel or continue
 		QToolButton	 *mList;		// shows all jobs
-		QString		  mName;
-		QString		  mShown;
 		int			  mWaiting = 0;
-		void		  updateText();
-		QElapsedTimer mTimer;		// since the effort is known
-		double		  mFirstFraction = 0.0;
 
-		void showProgress(const JobProgress &state);
+		Line *lineOf(const Job *job);
+		void  showProgress(Job *job, const JobProgress &state);
+		void  update();
 		void setText(const QString &text, const QString &tip);
 };

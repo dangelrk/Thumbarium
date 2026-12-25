@@ -9,6 +9,8 @@
 #include <QFileInfo>
 #include <QStorageInfo>
 
+#include <algorithm>
+
 #ifdef Q_OS_MACOS
 #include <IOKit/IOBSD.h>
 #include <IOKit/IOKitLib.h>
@@ -77,6 +79,76 @@ bool Drive::isRotating(const QString &path)
 	Q_UNUSED(path)
 	return false;
 #endif
+}
+
+// nobody knows, so it could be any
+static const char *UnknownDisk = "?";
+
+bool Drive::isShared(const QStringList &one, const QStringList &two)
+{
+	if(one.isEmpty() || two.isEmpty() || one.contains(UnknownDisk) || two.contains(UnknownDisk)) return true;
+	return std::any_of(one.cbegin(), one.cend(), [&two](const QString &disk) { return two.contains(disk); });
+}
+
+#ifdef Q_OS_LINUX
+// a partition is part of its disk; LVM, LUKS and RAID are made of others
+static void addDisks(const QString &name, int depth, QStringList &result)
+{
+	const QString block = QFileInfo("/sys/class/block/" + name).canonicalFilePath();
+	if(block.isEmpty() || (depth > 8)) return;
+
+	const QStringList below = QDir(block + "/slaves").entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
+	for(const QString &part : below) addDisks(part, depth + 1, result);
+	if(!below.isEmpty()) return;
+	const QString disk = QFileInfo(QFile::exists(block + "/partition") ? QFileInfo(block).path() : block).fileName();
+	if(!result.contains(disk)) result << disk;
+}
+#endif
+
+QStringList Drive::disks(const QString &path)
+{
+	QStringList result;
+
+	if(isNetwork(path)) return {"network"};
+#if defined(Q_OS_MACOS)
+	// APFS has disks of its own, the real ones are above them
+	const QByteArray device = QStorageInfo(path).device();
+	if(!device.startsWith("/dev/")) return {UnknownDisk};
+	const io_service_t service = IOServiceGetMatchingService(MACH_PORT_NULL, IOBSDNameMatching(MACH_PORT_NULL, 0, device.mid(5).constData()));
+	if(service == IO_OBJECT_NULL) return {UnknownDisk};
+	io_iterator_t above = IO_OBJECT_NULL;
+	if(IORegistryEntryCreateIterator(service, kIOServicePlane, kIORegistryIterateRecursively | kIORegistryIterateParents, &above) == KERN_SUCCESS) {
+		for(io_registry_entry_t entry; (entry = IOIteratorNext(above)) != IO_OBJECT_NULL; IOObjectRelease(entry)) {
+			uint64_t id = 0;
+			if(!IOObjectConformsTo(entry, "IOBlockStorageDevice") || (IORegistryEntryGetRegistryEntryID(entry, &id) != KERN_SUCCESS)) continue;
+			if(const QString disk = QString::number(id); !result.contains(disk)) result << disk;
+		}
+		IOObjectRelease(above);
+	}
+	IOObjectRelease(service);
+#elif defined(Q_OS_WIN)
+	QString volume = QString::fromUtf8(QStorageInfo(path).device());
+	if(volume.endsWith('\\')) volume.chop(1);
+	const HANDLE handle = CreateFileW(reinterpret_cast<const wchar_t *>(volume.utf16()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+	if(handle == INVALID_HANDLE_VALUE) return {UnknownDisk};
+
+	DWORD				  size	 = 0;
+	STORAGE_DEVICE_NUMBER number = {};
+	alignas(VOLUME_DISK_EXTENTS) char buffer[sizeof(VOLUME_DISK_EXTENTS) + 31 * sizeof(DISK_EXTENT)] = {};
+	const VOLUME_DISK_EXTENTS *parts = reinterpret_cast<const VOLUME_DISK_EXTENTS *>(buffer);
+	if(DeviceIoControl(handle, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, nullptr, 0, buffer, sizeof(buffer), &size, nullptr)) {
+		for(DWORD i = 0; i < parts->NumberOfDiskExtents; i++) {
+			if(const QString disk = QString::number(parts->Extents[i].DiskNumber); !result.contains(disk)) result << disk;
+		}
+	} else if(DeviceIoControl(handle, IOCTL_STORAGE_GET_DEVICE_NUMBER, nullptr, 0, &number, sizeof(number), &size, nullptr)) {
+		result << QString("%1-%2").arg(number.DeviceType).arg(number.DeviceNumber);		// a CD has no extents, and is counted for itself
+	}
+	CloseHandle(handle);
+#elif defined(Q_OS_LINUX)
+	const QString device = QFileInfo(QString::fromLocal8Bit(QStorageInfo(path).device())).canonicalFilePath();
+	if(!device.isEmpty()) addDisks(QFileInfo(device).fileName(), 0, result);
+#endif
+	return result.isEmpty() ? QStringList{UnknownDisk} : result;
 }
 
 bool Drive::isNetwork(const QString &path)

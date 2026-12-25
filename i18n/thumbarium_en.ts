@@ -667,6 +667,13 @@
     </context>
     <context>
         <name>JobBar</name>
+        <message numerus="yes">
+            <source>%n media are being read</source>
+            <translation>
+                <numerusform>%n medium is being read</numerusform>
+                <numerusform>%n media are being read</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Jobs ...</source>
             <translation type="unfinished"></translation>
@@ -738,6 +745,18 @@
     </context>
     <context>
         <name>JobsWin</name>
+        <message>
+            <source>Waiting for the medium, please connect it</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>At the same time:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>So many media are read at the same time, if they are on different drives. Those on the same drive always wait for each other, and all network drives count as one.</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>Jobs</source>
             <translation type="unfinished"></translation>
@@ -2198,7 +2217,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Another program is writing to the catalog, waiting for it</source>
+            <source>Waiting until the catalog can be written</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

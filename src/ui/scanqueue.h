@@ -36,6 +36,10 @@ struct ScanOrder {
 	bool			contentOnly = false;
 	int				threads		= 0;	// 0: as it suits the drive
 
+	// where it is now, not remembered
+	QStringList		disks;				// empty: nobody has looked yet
+	bool			missing		= false;	// not connected
+
 	QString			text;				// how far it is, or how it ended
 	double			fraction = -1.0;	// 0..1, -1 while unknown
 
@@ -55,7 +59,6 @@ class ScanQueue : public QObject
 		const QList<ScanOrder> &orders() const { return mOrders; }
 		const ScanOrder *find(quint64 number) const;
 		const ScanOrder *ofMedium(DataBase::Id medium) const;	// open ones only
-		const ScanOrder *next() const;							// that waits
 		int				 count(ScanOrder::State state) const;
 		QStringList		 newNames() const;						// not in the catalog yet
 

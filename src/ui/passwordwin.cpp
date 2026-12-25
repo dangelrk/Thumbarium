@@ -28,6 +28,7 @@ PasswordWin::PasswordWin(Mode mode, QWidget *parent) : QDialog(parent), mMode(mo
 	setMinimumWidth(460);
 
 	QFormLayout *layout = new QFormLayout(this);
+	layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	if(mode == NewCatalog) {
 		mEncrypt = new QCheckBox(tr("Encrypt the pictures with a password"));
 		layout->addRow(mEncrypt);

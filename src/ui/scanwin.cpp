@@ -55,6 +55,7 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
 	mStart = buttons->addButton(tr("Read"), QDialogButtonBox::AcceptRole);
 
 	QFormLayout *layout = new QFormLayout(this);
+	layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	layout->addRow(tr("Drive or folder:"), line);
 	layout->addRow(tr("Name in the catalog:"), mName);
 	layout->addRow(tr("Type:"), mType);

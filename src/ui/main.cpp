@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2015-2026 Ronny Krueger
 
+#include "appearance.h"
 #include "documentreader.h"
 #include "icons.h"
 #include "mainwin.h"
@@ -34,6 +35,7 @@ int main(int argc, char *argv[])
 	if(german && qtTexts.load("qtbase_de", QLibraryInfo::path(QLibraryInfo::TranslationsPath))) app.installTranslator(&qtTexts);
 	if(texts.load(german ? ":/i18n/thumbarium_de.qm" : ":/i18n/thumbarium_en.qm")) app.installTranslator(&texts);
 
+	Appearance::apply();
 	QApplication::setWindowIcon(Icons::get("thumbarium"));
 
 	MainWin win;

@@ -51,6 +51,7 @@ ExportWin::ExportWin(const QList<Scope> &scopes, bool encrypted, QWidget *parent
 	mNote->setWordWrap(true);
 	mNote->setTextFormat(Qt::PlainText);
 	QFormLayout *form = new QFormLayout;
+	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	form->addRow(tr("Export:"), mScope);
 	form->addRow(tr("Title:"), mTitle);
 	form->addRow(tr("Folder:"), line);

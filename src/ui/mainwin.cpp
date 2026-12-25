@@ -3,6 +3,7 @@
 
 #include "mainwin.h"
 
+#include "appearance.h"
 #include "appsettings.h"
 #include "background.h"
 #include "catalogjobs.h"
@@ -220,6 +221,16 @@ void MainWin::createActions()
 			MapLink::setService(service);
 			entryChanged();
 		});
+	}
+	QMenu		 *looks	  = view->addMenu(tr("&Appearance"));
+	QActionGroup *schemes = new QActionGroup(this);
+	looks->setObjectName("appearance");
+	for(const auto &[scheme, text] : {std::make_pair(Appearance::System, tr("Like the &system")), std::make_pair(Appearance::Light, tr("&Light")), std::make_pair(Appearance::Dark, tr("&Dark"))}) {
+		QAction *look = looks->addAction(text);
+		look->setCheckable(true);
+		look->setChecked(Appearance::scheme() == scheme);
+		schemes->addAction(look);
+		connect(look, &QAction::triggered, this, [scheme = scheme] { Appearance::setScheme(scheme); });
 	}
 	view->addSeparator();
 	view->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder});
@@ -1368,7 +1379,7 @@ void MainWin::editFrames()
 			if(record.getPreview().kind == MediaPreview::Frame) *frames << record.getPreview();
 		}
 		return !query.lastError().isValid();
-	}, [this, window, frames](bool ok) {
+	}, [window, frames](bool ok) {
 		if(window == nullptr) return;
 		if(ok) {
 			window->setFrames(*frames);
@@ -1534,7 +1545,7 @@ void MainWin::editDetails()
 			read->append(detail.values(file.type == FileType::GT_AUDIO));
 		}
 		return true;
-	}, [this, window, known, read](bool ok) {
+	}, [window, known, read](bool ok) {
 		if(window == nullptr) return;
 		if(ok) {
 			window->setFields(EntryMeta::common(*known), EntryMeta::common(*read));
@@ -2085,7 +2096,7 @@ void MainWin::about()
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
 					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
 					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).</p>").arg(qVersion()));
-	box.addButton(QMessageBox::Close);
+	box.setDefaultButton(box.addButton(QMessageBox::Close));
 	QPushButton *qt = box.addButton(tr("About Qt"), QMessageBox::HelpRole);
 	box.exec();
 	if(box.clickedButton() == qt) QApplication::aboutQt();

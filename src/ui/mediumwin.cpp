@@ -39,6 +39,7 @@ MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent) : QDial
 	connect(buttons, &QDialogButtonBox::rejected, this, &MediumWin::reject);
 
 	QFormLayout *layout = new QFormLayout(this);
+	layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	layout->addRow(tr("Name in the catalog:"), mName);
 	layout->addRow(tr("Type:"), mType);
 	layout->addRow(tr("File types:"), mTypes);

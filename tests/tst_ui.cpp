@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Ronny Krueger
 
+#include "appearance.h"
 #include "appsettings.h"
 #include "catalogjobs.h"
 #include "entrydetail.h"
@@ -43,6 +44,7 @@
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QWheelEvent>
+#include <QStyle>
 #include <QTimeZone>
 #include <QTimer>
 #include <QStandardPaths>
@@ -92,6 +94,7 @@ class TestUi : public QObject
 		void unwantedQuestion();
 		void dialogs();
 		void aboutBox();
+		void appearance();
 		void closeQuestionOutlivesJob();
 		void quitWhileRunning();
 		void refreshQuestion();
@@ -171,6 +174,7 @@ void TestUi::initTestCase()
 {
 	QStandardPaths::setTestModeEnabled(true);		// not the settings of the user
 	QCoreApplication::setApplicationName("Thumbarium-Test");
+	QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);		// those of macOS do not notice what a test ticks
 	const QString language = qEnvironmentVariable("THUMBARIUM_QM");		// for pictures in another language
 	if(!language.isEmpty() && mTexts.load(language)) QCoreApplication::installTranslator(&mTexts);
 	QVERIFY(fill("place.thumbarium", 500));
@@ -398,7 +402,7 @@ void TestUi::pictureZoom()
 	wheel(QPointF(300, 200), 120);
 	QVERIFY(label.isFitted());
 	label.setZoomable(true);
-	label.setZoom(8.0 * label.devicePixelRatioF());
+	label.setZoom(4.0 * label.devicePixelRatioF());		// 16 is the most, also on a screen with double resolution
 	const QPointF at(300, 220);
 	const QRectF  before = label.target();
 	wheel(at, 120);
@@ -579,7 +583,7 @@ void TestUi::treeScrolls()
 	QTest::qWait(100);
 	shot(&win, "13-tree");
 	QVERIFY(tree->horizontalScrollBar()->isVisible());
-	QVERIFY(tree->verticalScrollBar()->isVisible());
+	QVERIFY(tree->verticalScrollBar()->isVisible() || tree->style()->styleHint(QStyle::SH_ScrollBar_Transient, nullptr, tree->verticalScrollBar()));		// macOS shows it only while scrolling
 	QVERIFY(tree->horizontalScrollBar()->maximum() > 0);
 }
 
@@ -1324,6 +1328,10 @@ void TestUi::exportPages()
 	connect(&stopped, &Job::progress, &stopped, [&stopped](const JobProgress &state) { if(state.total > 0) stopped.cancel(); }, Qt::DirectConnection);
 	QCOMPARE(runNow(stopped), Job::Cancelled);
 	QCOMPARE(QDir(target).entryList(QDir::Dirs), before);
+	HtmlExport late(file, options);		// when nearly everything is written
+	connect(&late, &Job::progress, &late, [&late](const JobProgress &state) { if((state.total > 0) && (state.count == state.total)) late.cancel(); }, Qt::DirectConnection);
+	QCOMPARE(runNow(late), Job::Cancelled);
+	QCOMPARE(QDir(target).entryList(QDir::Dirs), before);
 	options.folder = mDir.filePath("nowhere");
 	HtmlExport nowhere(file, options);
 	QCOMPARE(runNow(nowhere), Job::Failed);
@@ -1520,6 +1528,36 @@ void TestUi::unwantedQuestion()
 	QTRY_VERIFY(win.findChild<JobBar *>()->isRunning() == false);
 }
 
+void TestUi::appearance()
+{
+	const auto dark = [] {
+		const QPalette palette = QGuiApplication::palette();
+		return palette.color(QPalette::Window).lightness() < palette.color(QPalette::WindowText).lightness();
+	};
+	MainWin win;
+	show(win);
+	const bool	 usual = dark();
+	QList<QAction *> looks = win.findChild<QMenu *>("appearance")->actions();
+	QCOMPARE(looks.size(), 3);
+	QVERIFY(looks.at(0)->isChecked());
+#if QT_VERSION < QT_VERSION_CHECK(6, 8, 0) && defined(Q_OS_MACOS)
+	QSKIP("needs a newer Qt");
+#endif
+	if(QGuiApplication::platformName() == "offscreen") {
+#ifdef Q_OS_MACOS
+		QSKIP("needs real windows");
+#endif
+	}
+	looks.at(2)->trigger();
+	QTRY_VERIFY(dark());
+	QCOMPARE(Appearance::scheme(), Appearance::Dark);
+	looks.at(1)->trigger();
+	QTRY_VERIFY(!dark());
+	looks.at(0)->trigger();
+	QTRY_COMPARE(dark(), usual);
+	QCOMPARE(Appearance::scheme(), Appearance::System);
+}
+
 void TestUi::aboutBox()
 {
 	MainWin win;
@@ -1535,7 +1573,7 @@ void TestUi::aboutBox()
 	});
 	QVERIFY(QMetaObject::invokeMethod(&win, "about"));
 	QVERIFY(text.contains(THUMBARIUM_VERSION));
-	QVERIFY(text.contains(QLocale().toString(QDateTime(QDate(2026, 12, 23), QTime(10, 20, 30), QTimeZone::UTC).toLocalTime(), QLocale::ShortFormat)));
+	QVERIFY(text.contains(QLocale().toString(QDateTime(QDate(2026, 12, 23), QTime(10, 20, 30), QTimeZone::utc()).toLocalTime(), QLocale::ShortFormat)));
 }
 
 void TestUi::dialogs()
@@ -1740,6 +1778,11 @@ void TestUi::removePictures()
 	QTRY_COMPARE(strip->count(), count - 1);
 	remove();
 	QTRY_COMPARE(strip->count(), count - 2);
+	// with the key that is there for it
+#ifdef Q_OS_MACOS
+	QVERIFY(view->removeAction()->shortcuts().contains(QKeySequence(Qt::Key_Backspace)));
+#endif
+	QVERIFY(view->removeAction()->shortcuts().contains(QKeySequence(Qt::Key_Delete)));
 	QCOMPARE(asked, 2);
 	AppSettings().remove("askRemovePictures");
 }

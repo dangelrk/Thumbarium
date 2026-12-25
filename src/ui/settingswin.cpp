@@ -89,6 +89,7 @@ QWidget *SettingsWin::createMarks()
 
 	QWidget		*page = new QWidget;
 	QFormLayout *form = new QFormLayout(page);
+	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	form->addRow(note);
 	form->addRow(tr("File on the medium:"), mMarks);
 	form->addRow(tr("Its name:"), mMarkName);

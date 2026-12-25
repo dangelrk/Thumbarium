@@ -110,6 +110,7 @@ class EntryModel : public QAbstractListModel
 		void refresh(int first, int last);		// these rows may have been read meanwhile
 		void retryThumbs();						// the catalog can be read again
 		void setSorting(SortKey key, Qt::SortOrder order);
+		using QAbstractItemModel::sort;
 		void sort();
 		void setLimit(int limit) { mLimit = limit; }
 

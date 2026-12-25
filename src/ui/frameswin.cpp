@@ -35,7 +35,7 @@ FramesWin::FramesWin(const QString &name, const MediaSettings &settings, const P
 
 	mOld = list("oldFrames");
 	mNew = list("newFrames");
-	const auto ticks = [this](QListWidget *list, const QString &title) {
+	const auto ticks = [](QListWidget *list, const QString &title) {
 		QHBoxLayout *line = new QHBoxLayout;
 		QLabel		*text = new QLabel(title);
 		QFont		 bold = text->font();

@@ -48,7 +48,8 @@ TypeSelector::TypeSelector(QWidget *parent) : QWidget(parent)
 
 	mChoice = new QWidget;
 	QFormLayout *choice = new QFormLayout(mChoice);
-	choice->setContentsMargins(0, 0, 0, 0);
+	choice->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);		// as on other systems, macOS keeps them narrow
+	choice->setContentsMargins(0, 0, 0, 4);		// the style of macOS draws check boxes beyond their place
 	choice->addRow(mTypes);
 	choice->addRow(tr("Further suffixes:"), mFurther);
 	choice->addRow(mOthers);

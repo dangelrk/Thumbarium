@@ -40,6 +40,9 @@ MetaWin::MetaWin(const QStringList &fields, const QString &name, int files, cons
 	mTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
 	mTable->setColumnWidth(0, 190);
 	mTable->verticalHeader()->hide();
+#ifdef Q_OS_MACOS
+	mTable->setShowGrid(false);		// black, and the fields have frames of their own
+#endif
 	mTable->setSelectionMode(QAbstractItemView::NoSelection);
 	mTable->setTabKeyNavigation(false);
 

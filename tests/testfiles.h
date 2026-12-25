@@ -10,7 +10,9 @@
 #include <QTest>
 
 #include <QBuffer>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QPainter>
 #include <QtEndian>
@@ -40,6 +42,12 @@ namespace TestFiles
 	{
 		QFile file(name);
 		return file.open(QIODevice::WriteOnly) && (file.write(data) == data.size());
+	}
+
+	// On exFAT macOS removes its "._" files together with their files, Qt takes that for an error
+	inline bool removeFolder(const QString &path)
+	{
+		return QDir(path).removeRecursively() || !QFileInfo::exists(path);
 	}
 
 	inline QByteArray number(quint32 value)

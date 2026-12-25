@@ -214,6 +214,7 @@ StatisticsWin::StatisticsWin(const QString &catalog, DataBase::Id medium, const 
 
 	QWidget		*overview = new QWidget;
 	QFormLayout *form	  = new QFormLayout(overview);
+	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	QStringList	 labels	  = {tr("Folders:"), tr("All files:"), tr("Photos:"), tr("Films:"), tr("Music:"), tr("Documents:"), tr("Archives:"), tr("Fonts:"), tr("Other files:"), tr("Unreadable:"), tr("Not read yet:"), whole ? tr("Pictures in it:") : tr("Pictures in the catalog:")};
 	if(whole) {
 		labels.prepend(tr("Media:"));

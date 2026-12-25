@@ -21,6 +21,7 @@
 #include <QCryptographicHash>
 #include <QDirIterator>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
@@ -886,13 +887,42 @@ void TestCatalog::markInScan()
 	}
 }
 
-// The share Windows has for its own drives
-void TestCatalog::networkDrive()
+// A folder on a network drive: on Windows in the share it has for its own drives, on other
+// systems in the folder THUMBARIUM_SHARE, which has to be on one. Empty if there is none.
+static QString shareOf(const QString &local)
 {
 #ifdef Q_OS_WIN
-	const QString path = QDir::fromNativeSeparators(mSource.absolutePath());
-	const QString share = "//localhost/" + path.left(1) + "$" + path.mid(2);
-	if(!QDir(share).exists()) QSKIP("no share to try it with");
+	const QString path = QDir::fromNativeSeparators(local), share = "//localhost/" + path.left(1) + "$" + path.mid(2);
+#else
+	Q_UNUSED(local)
+	const QString base = qEnvironmentVariable("THUMBARIUM_SHARE");
+	if(base.isEmpty()) return QString();
+	const QString share = QDir(base).filePath("thumbarium-test-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+	if(!QDir().mkpath(share)) return QString();
+#endif
+	return QDir(share).exists() ? share : QString();
+}
+
+// what shareOf made
+static auto removedAtEnd(const QString &share)
+{
+	return qScopeGuard([share] {
+#ifdef Q_OS_WIN
+		Q_UNUSED(share)
+#else
+		if(!share.isEmpty()) QDir(share).removeRecursively();
+#endif
+	});
+}
+
+void TestCatalog::networkDrive()
+{
+	const QString share = shareOf(mSource.absolutePath());
+	if(share.isEmpty()) QSKIP("no share to try it with");
+	const auto end = removedAtEnd(share);
+#ifndef Q_OS_WIN
+	mSource.setPath(share);
+#endif
 	QVERIFY(Drive::isNetwork(share));
 	addPhoto("a.jpg");
 	addPhoto("b.jpg");
@@ -901,7 +931,7 @@ void TestCatalog::networkDrive()
 	ScanJob scan(mFile, share, "NAS", FolderRecord::FR_NETWORK);
 	QCOMPARE(run(scan), Job::Succeeded);
 	QVERIFY(!text("SELECT mark FROM Medium").isEmpty());
-	QCOMPARE(text("SELECT ifnull(serialwindows, '') FROM Medium"), QString());
+	QCOMPARE(text("SELECT ifnull(serialwindows, '') || ifnull(serialmacos, '') || ifnull(seriallinux, '') FROM Medium"), QString());
 	OriginalJob rename(mFile, OriginalJob::Rename, originals(mDB, "filename = 'a.jpg'"), "c.jpg");
 	QCOMPARE(run(rename), Job::Succeeded);
 	QCOMPARE(rename.problems(), QStringList());
@@ -929,18 +959,21 @@ void TestCatalog::networkDrive()
 	QCOMPARE(run(gone), Job::Succeeded);
 	QCOMPARE(gone.done(), 1);
 	QVERIFY(!mSource.exists("c.jpg") && mSource.exists("b.jpg"));
-#else
-	QSKIP("only on Windows");
-#endif
 }
 
 // Disks are exchanged by renaming folders
 void TestCatalog::otherDiskAtShare()
 {
+	const QString base = shareOf(mDir->path());
+	if(base.isEmpty()) QSKIP("no share to try it with");
+	const auto end = removedAtEnd(base);
 #ifdef Q_OS_WIN
-	const QString path = mDir->path(), base = "//localhost/" + path.left(1) + "$" + path.mid(2), name = ".thumbarium-id";
-	const QString disk = mDir->filePath("disk"), other = mDir->filePath("other"), away = mDir->filePath("away"), share = base + "/disk";
-	if(!QDir(base).exists()) QSKIP("no share to try it with");
+	const QDir	  disks(mDir->path());
+#else
+	const QDir	  disks(base);
+#endif
+	const QString name = ".thumbarium-id", share = base + "/disk";
+	const QString disk = disks.filePath("disk"), other = disks.filePath("other"), away = disks.filePath("away");
 	const auto exchange = [&] { return QDir().rename(disk, away) && QDir().rename(other, disk) && QDir().rename(away, other); };
 	const auto copy = [&](bool withMark) {
 		if(!QDir(other).removeRecursively() || !QDir().mkpath(other)) return false;
@@ -1002,9 +1035,6 @@ void TestCatalog::otherDiskAtShare()
 	QCOMPARE(run(local), Job::Succeeded);
 	QCOMPARE(MediumRecord::readMark(disk, name), number);
 	QVERIFY(QDir(disk).entryList({".thumbarium-*.part"}, QDir::Files | QDir::Hidden).isEmpty());
-#else
-	QSKIP("only on Windows");
-#endif
 }
 
 void TestCatalog::markAndUserFile()
@@ -1132,7 +1162,12 @@ void TestCatalog::copyOriginals()
 	QCOMPARE(run(job), Job::Succeeded);
 	QCOMPARE(job.problems(), QStringList());
 	QCOMPARE(job.done(), 3);
-	QCOMPARE(to.entryList(QDir::Files | QDir::Hidden, QDir::Name), QStringList({"a (2).jpg", "a.jpg", "b.txt", "leer.txt"}));
+	const auto listed = [&to] {
+		QStringList names = to.entryList(QDir::Files | QDir::Hidden, QDir::Name);
+		names.removeIf([](const QString &name) { return name.startsWith("._"); });		// of macOS on exFAT
+		return names;
+	};
+	QCOMPARE(listed(), QStringList({"a (2).jpg", "a.jpg", "b.txt", "leer.txt"}));
 	QCOMPARE(QFileInfo(to.filePath("a.jpg")).size(), 4);
 	QCOMPARE(QFileInfo(to.filePath("a (2).jpg")).lastModified(), QDateTime(QDate(2011, 2, 3), QTime(4, 5, 6)));
 	QCOMPARE(QFileInfo(to.filePath("b.txt")).size(), 3000000);
@@ -1152,7 +1187,7 @@ void TestCatalog::copyOriginals()
 	int		calls = 0;
 	QVERIFY(OriginalFile::copy(mSource.filePath("b.txt"), target.path(), [&calls] { return ++calls > 2; }, [](qint64) {}, error).isEmpty());
 	QVERIFY(error.isEmpty());
-	QCOMPARE(to.entryList(QDir::Files | QDir::Hidden).size(), 4);
+	QCOMPARE(listed().size(), 4);
 
 	OriginalJob nowhere(mFile, OriginalJob::Copy, originals(mDB), to.filePath("none"));
 	QCOMPARE(run(nowhere), Job::Succeeded);
@@ -1580,7 +1615,7 @@ void TestCatalog::refresh()
 	addPhoto("new folder/new.jpg");
 	QVERIFY(TestFiles::write(mSource.filePath("changed.jpg"), TestFiles::encoded(TestFiles::picture(900, 100, 2), "JPG")));
 	QVERIFY(QFile::remove(mSource.filePath("gone.jpg")));
-	QVERIFY(QDir(mSource.filePath("gone folder")).removeRecursively());
+	QVERIFY(TestFiles::removeFolder(mSource.filePath("gone folder")));
 
 	const QStringList before = state();
 	ScanJob			 job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
@@ -1664,7 +1699,7 @@ void TestCatalog::refreshUnreachable()
 {
 	addPhoto("a.jpg");
 	const DataBase::Id medium = scanSource();
-	QVERIFY(QDir(mSource.path()).removeRecursively());
+	QVERIFY(TestFiles::removeFolder(mSource.path()));
 
 	ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
 	QCOMPARE(run(job), Job::Failed);
@@ -1989,6 +2024,8 @@ void TestCatalog::encrypted()
 		const DataBase::Id first = query.value(0).toLongLong();
 		QVERIFY(query.next());
 		const DataBase::Id second = query.value(0).toLongLong();
+		QVERIFY(query.next());
+		const DataBase::Id third = query.value(0).toLongLong();		// not every file system lists by name
 		query.finish();
 		ThumbnailRecord thumb(&db);
 		QVERIFY(thumb.loadByEntry(first));
@@ -1999,7 +2036,7 @@ void TestCatalog::encrypted()
 		QVERIFY(detail.latitude.has_value());
 		QVERIFY(detail.load(&db, second));
 		QCOMPARE(detail.title, QString("Ein Titel"));
-		QVERIFY(detail.load(&db, second + 1));
+		QVERIFY(detail.load(&db, third));
 		QCOMPARE(detail.extra.value("description"), QString("Sonnenaufgang"));
 		QVERIFY(db.beginTransaction());
 		QVERIFY(EntryMeta::save(&db, first, {{"Geheimfeld", "Geheimwert"}}));
@@ -2284,7 +2321,7 @@ void TestCatalog::manyFolders()
 	const DataBase::Id medium = scanSource();
 	QCOMPARE(count("SELECT count(*) FROM Folder"), 1 + 60 + 6000);
 	QCOMPARE(count("SELECT count(*) FROM Folder f JOIN Folder p ON p.id = f.parent WHERE p.name = '7' AND CAST(f.name AS INTEGER) / 100 = 7"), 100);
-	for(int i = 5; i < 60; i++) QVERIFY(QDir(mSource.filePath(QString::number(i))).removeRecursively());
+	for(int i = 5; i < 60; i++) QVERIFY(TestFiles::removeFolder(mSource.filePath(QString::number(i))));
 	ScanJob::Summary summary;
 	QVERIFY(TestFiles::write(mSource.filePath("one.txt"), "x"));
 	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing, &summary), Job::Succeeded);
@@ -2589,7 +2626,7 @@ void TestCatalog::numbersGivenAgain()
 	addPhoto("sub/a.jpg");
 	addPhoto("b.jpg");
 	const DataBase::Id medium = scanSource();
-	QVERIFY(QDir(mSource.filePath("sub")).removeRecursively());
+	QVERIFY(TestFiles::removeFolder(mSource.filePath("sub")));
 
 	ScanJob job(mFile, mSource.path(), medium, [&](const ScanJob::Summary &) {
 		DataBase other;

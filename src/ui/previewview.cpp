@@ -232,7 +232,11 @@ PreviewView::PreviewView(QWidget *parent) : QWidget(parent)
 	mStrip->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	mRemove = new QAction(tr("Remove picture"), this);
 	mRemove->setToolTip(tr("Removes the selected pictures from the catalog, the film itself is not changed"));
+#ifdef Q_OS_MACOS
+	mRemove->setShortcuts({QKeySequence(Qt::Key_Backspace), QKeySequence(Qt::Key_Delete)});		// the only one most keyboards have comes first
+#else
 	mRemove->setShortcut(QKeySequence::Delete);
+#endif
 	mRemove->setShortcutContext(Qt::WidgetShortcut);		// only in the strip
 	mStrip->addAction(mRemove);
 	QToolButton *use = new QToolButton;

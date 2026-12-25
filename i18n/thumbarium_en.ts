@@ -884,6 +884,22 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>&amp;Appearance</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Like the &amp;system</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&amp;Light</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&amp;Dark</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>&amp;Help</source>
             <translation type="unfinished"></translation>
         </message>

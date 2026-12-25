@@ -13,6 +13,8 @@ namespace Drive
 	// Also true if the system does not know, as with many USB cases.
 	bool isRotating(const QString &path);
 	bool isNetwork(const QString &path);
+	// Certainly without moving parts: many readers at once are faster there
+	bool isSolid(const QString &path);
 }
 
 // The computer does not fall asleep while this exists. Made and deleted in the

@@ -119,10 +119,21 @@ Job::Result ScanJob::work()
 	db.setPatience(BusyStep);
 	if(!db.init() || !openCatalog(db)) return isCancelled() ? Cancelled : fail(db.errorText());
 	mSettings = *db.getSettings();
-	if(!mIsNew) mOwnSelection = CatalogSettings::ownSelection(&db, mMedium);
+	// not known because the catalog is busy is something else than not there
+	bool found = false;
+	if(!loadKnown(db, found)) return catalogError();
+	if(!mIsNew && !found) return fail(tr("The medium is not in the catalog."));
+	if(!mIsNew && !mExpectedToken.isEmpty() && (mToken != mExpectedToken)) mGone = true;
+	if(mGone) return catalogError();
 	mSelection = mOwnSelection ? *mOwnSelection : mSettings.selection();
 	if(mSelection.isEmpty()) return fail(tr("No file types are chosen, so there is nothing to read. Please choose them in the settings of the catalog, or for this medium."));
 
+	if(mExpected) {
+		mVolume	 = *mExpected;
+		mNetwork = mVolume.network;
+		mReal	 = QDir(mPath).exists() ? MediumRecord::isReal(mPath) : !mNetwork;
+		if(!isMediumThere() && !waitForMedium()) return isCancelled() ? Cancelled : fail(tr("The folder %1 cannot be reached.").arg(QDir::toNativeSeparators(mPath)));
+	}
 	const QString root = QDir(mPath).canonicalPath();
 	if(root.isEmpty()) return fail(tr("The folder %1 cannot be reached.").arg(QDir::toNativeSeparators(mPath)));
 	mPath = root;
@@ -133,21 +144,11 @@ Job::Result ScanJob::work()
 	}
 
 	if(mIsNew) {
-		if(db.folderExists(mName, FolderRecord::TopLevel)) return fail(tr("A medium with the name %1 already exists.").arg(mName));
+		if(found) return fail(tr("A medium with the name %1 already exists.").arg(mName));
 	} else {
-		FolderRecord folder(&db);
-		if(!folder.load(mMedium)) return fail(tr("The medium is not in the catalog."));
-		mName	   = folder.getName();
-		mType	   = folder.getType();
 		mInCatalog = true;
 
 		// never compare with the wrong CD, everything would look missing
-		mHasRecord = mRecord.load(&db, mMedium);
-		QSqlQuery query = db.newQuery();
-		query.prepare("SELECT token FROM Folder WHERE id = ?");
-		query.addBindValue(mMedium);
-		if(query.exec() && query.next()) mToken = query.value(0).toString();
-		query.finish();
 		if(!mAnyVolume && mHasRecord && (mRecord.match(mRecord.at(mPath)) == MediumRecord::Different)) return fail(wrongText());
 	}
 
@@ -155,6 +156,7 @@ Job::Result ScanJob::work()
 	mOptical  = mVolume.isOptical();
 	mRotating = !mOptical && Drive::isRotating(mPath);
 	mNetwork  = Drive::isNetwork(mPath);
+	mSolid	  = !mOptical && Drive::isSolid(mPath);
 	mReal	  = MediumRecord::isReal(mPath);
 
 	// Without the names of all files there is nothing to continue with, and it
@@ -182,7 +184,46 @@ Job::Result ScanJob::work()
 		if(res != Succeeded) return res;
 	}
 
+	mListed = true;
+
 	return readFiles(db);
+}
+
+// What the catalog has of the medium, or for a new one whether its name is taken
+bool ScanJob::loadKnown(DataBase &db, bool &found)
+{
+	return attempt(db, false, [&] {
+		QSqlQuery query = db.newQuery();
+
+		found = false;
+		if(mIsNew) {
+			query.prepare("SELECT 1 FROM Folder WHERE parent IS NULL AND name = ?");
+			query.addBindValue(mName);
+			if(!query.exec()) return false;
+			found = query.next();
+			return !query.lastError().isValid();
+		}
+
+		query.prepare("SELECT name, type, token, types FROM Folder WHERE id = ?");
+		query.addBindValue(mMedium);
+		if(!query.exec()) return false;
+		if(!query.next()) return !query.lastError().isValid();
+		mName		  = query.value(0).toString();
+		mType		  = static_cast<FolderRecord::Type>(query.value(1).toInt());
+		mToken		  = query.value(2).toString();
+		mOwnSelection = query.isNull(3) ? std::nullopt : std::optional<TypeSelection>(TypeSelection::fromText(query.value(3).toString()));
+		query.finish();
+
+		query.prepare("SELECT 1 FROM Medium WHERE folder = ?");
+		query.addBindValue(mMedium);
+		if(!query.exec()) return false;
+		mHasRecord = query.next();
+		if(query.lastError().isValid()) return false;
+		query.finish();
+		if(mHasRecord && !mRecord.load(&db, mMedium)) return false;
+		found = true;
+		return true;
+	});
 }
 
 // Shows what the job is waiting for, but keeps the numbers
@@ -1227,6 +1268,22 @@ bool ScanJob::loadCovers(DataBase &db, const QList<Task> &tasks)
 	});
 }
 
+int ScanJob::mostThreads()
+{
+	return qMax(1, QThread::idealThreadCount());
+}
+
+// One reader on a CD: the head would only jump back and forth. On a disk one reads and
+// the others work on what it has read, see mDrive. More than a few are faster only
+// if the drive keeps up, and each needs memory for its picture.
+int ScanJob::threads() const
+{
+	const int wanted = mThreads;
+
+	if(mOptical) return 1;
+	return (wanted > 0) ? qMin(wanted, mostThreads()) : qMin(mSolid ? 16 : 6, mostThreads());
+}
+
 // Step 3: previews and details of everything that is not read yet
 Job::Result ScanJob::readFiles(DataBase &db)
 {
@@ -1318,10 +1375,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 	mState.fraction = 0.0;
 	report(mState, true);
 
-	// one reader on a CD: the head would only jump back and forth. On a disk the
-	// others work on what has been read, see mDrive.
-	const int	 threads = mOptical ? 1 : qBound(1, QThread::idealThreadCount(), 6);
-	const double portion = mOptical ? 12.0 : threads * 12.0;
+	const auto portion = [this] { return threads() * 12.0; };
 
 	// If the medium disappears it is tried again, as soon as it is there
 	const auto read = [&](const std::function<bool(QList<Task> &)> &fetch, int readers, bool alone, bool quick, bool &empty) {
@@ -1353,12 +1407,12 @@ Job::Result ScanJob::readFiles(DataBase &db)
 				if(!collect(QString("folder = %1 AND +status IN (1, 5)").arg(preferred), wanted)) return catalogError();
 				for(qsizetype i = 0; (i < wanted.size()) && (mPreferred == preferred);) {
 					QList<Task> part;
-					for(double size = 0.0; (i < wanted.size()) && (size < portion / 4); i++) {
+					for(double size = 0.0; (i < wanted.size()) && (size < portion() / 4); i++) {
 						part << wanted.at(i);
 						size += effort(wanted.at(i).type);
 					}
 					bool		 none = false;
-					const Result res  = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads, false, quick, none);
+					const Result res  = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads(), false, quick, none);
 					if(res != Succeeded) return res;
 				}
 				if(isCancelled()) return Cancelled;
@@ -1369,8 +1423,8 @@ Job::Result ScanJob::readFiles(DataBase &db)
 			DataBase::Id next = last;
 			const Result res = read([&](QList<Task> &tasks) {
 				next = last;
-				return nextTasks(db, where, next, portion, tasks);
-			}, threads, false, quick, empty);
+				return nextTasks(db, where, next, portion(), tasks);
+			}, threads(), false, quick, empty);
 			if(res != Succeeded) return res;
 			last = next;
 		}
@@ -1384,11 +1438,11 @@ Job::Result ScanJob::readFiles(DataBase &db)
 	bool empty = false;
 	for(qsizetype i = 0; i < failed.size();) {
 		QList<Task> part;
-		for(double size = 0.0; (i < failed.size()) && (size < portion); i++) {
+		for(double size = 0.0; (i < failed.size()) && (size < portion()); i++) {
 			part << failed.at(i);
 			size += effort(failed.at(i).type);
 		}
-		const Result res = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads, false, false, empty);
+		const Result res = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads(), false, false, empty);
 		if(res != Succeeded) return res;
 	}
 

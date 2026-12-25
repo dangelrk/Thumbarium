@@ -29,6 +29,9 @@ class QSplitter;
 class QTimer;
 class QToolButton;
 class QTreeView;
+class JobsWin;
+class ScanQueue;
+struct ScanOrder;
 
 class MainWin : public QMainWindow
 {
@@ -43,6 +46,10 @@ class MainWin : public QMainWindow
 		// "password" encrypts a new catalog; for an existing one the user is asked.
 		bool useCatalog(const QString &fileName, bool create, const QString &password = QString());
 		bool startJob(Job *job, const std::function<void()> &finished = nullptr);
+		// Reads a medium as soon as those before it are done
+		void enqueue(const ScanOrder &order);
+		const ScanQueue *queue() const { return mQueue; }
+		void showJobs();
 
 		// Writes in the background: a scan may be writing just now. "done" tells
 		// whether it worked. "task" may run again after an error.
@@ -127,8 +134,24 @@ class MainWin : public QMainWindow
 			DataBase::Id medium = 0;
 			qint64		 files	= 0;
 			bool		 names	= false;	// even names are missing
+			QString		 name;
 		};
 		QList<Unfinished> mUnfinished;
+		QList<Unfinished> openMedia() const;		// of these, without those in the queue
+		void			  updateOffer();
+
+		// media that are read one after the other
+		ScanQueue *mQueue;
+		JobsWin	  *mJobsWin = nullptr;
+		quint64	   mRunning = 0;			// that is running, 0: another job or none
+		bool	   mFullReload = false;		// a job is done, what it removed is to disappear
+		void startNext();
+		bool orderFinished(Job *job);		// true: the user is told in the list
+		void pauseOrder(quint64 number);	// 0: all
+		void continueOrder(quint64 number);
+		bool lookAt(ScanOrder &order);		// false: the user gave up
+		bool isListed() const;
+		QString resultText(const ScanJob &job, bool isNew) const;
 
 		// how the list changes
 		enum Loading {
@@ -160,7 +183,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QMenu	*mStart;
-		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
+		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
 		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 

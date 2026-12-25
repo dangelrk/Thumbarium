@@ -101,12 +101,25 @@ class ScanJob final : public Job
 		// it. From any thread.
 		void prefer(DataBase::Id folder) { mPreferred = folder; }
 
+		// The medium somebody meant, if this may start much later: until it is there, the job
+		// waits, or fails if it is not patient. Another CD in the same drive is not taken for it.
+		void setExpected(const MediumRecord &volume) { mExpected = volume; }
+		// ... and which one of the catalog, as numbers are given again
+		void setToken(const QString &token) { mExpectedToken = token; }
+
+		// How many files are worked on at once, 0: as it suits the drive. From any thread,
+		// also while it runs. A CD always has one reader.
+		void setThreads(int threads) { mThreads = threads; }
+		static int mostThreads();
+
 		QString title() const override;
 
 		// valid once finished
 		const Summary &summary() const { return mSummary; }
 		int			   failedFiles() const { return mState.errors; }
-		DataBase::Id   medium() const { return mMedium; }
+		DataBase::Id   medium() const { return mMedium; }		// also after entered()
+		const QString &token() const { return mToken; }			// the same
+		bool		   isListed() const { return mListed; }		// only content was missing in the end
 
 		// Before a file or its picture is removed: others may show it, too
 		static bool releaseCover(DataBase &db, DataBase::Id entry, const QByteArray &newKey = QByteArray());
@@ -213,6 +226,11 @@ class ScanJob final : public Job
 		Photos			   mPhotos		= Automatic;
 		bool			   mContentOnly = false;
 		bool			   mPatient		= false;
+		bool			   mListed		= false;
+		bool			   mSolid		= false;
+		std::atomic<int>   mThreads{0};
+		std::optional<MediumRecord> mExpected;
+		QString			   mExpectedToken;
 		bool			   mLost		= false;	// the last portion was not read, as the medium is gone
 		std::atomic<DataBase::Id>	 mPreferred{0};
 		QHash<DataBase::Id, QString> mPaths;	// of all folders, relative to the medium
@@ -227,6 +245,8 @@ class ScanJob final : public Job
 		// connection, so a step must be able to run twice
 		bool attempt(DataBase &db, bool writing, const Step &step);
 		bool openCatalog(DataBase &db);
+		int	 threads() const;
+		bool loadKnown(DataBase &db, bool &found);
 		bool reconnect(DataBase &db);
 		bool isStillThere(DataBase &db);
 		void announce(const QString &step);

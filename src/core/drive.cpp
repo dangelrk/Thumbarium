@@ -9,9 +9,36 @@
 #include <QFileInfo>
 #include <QStorageInfo>
 
+#ifdef Q_OS_MACOS
+#include <IOKit/IOBSD.h>
+#include <IOKit/IOKitLib.h>
+#endif
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include <winioctl.h>
+#endif
+
+#if defined(Q_OS_MACOS)
+// "Solid State" or "Rotational", empty if the drive does not tell, as with some USB
+// cases. The disk itself is somewhere above the volume.
+static QString mediumType(const QString &path)
+{
+	const QByteArray device = QStorageInfo(path).device();
+	QString			 result;
+
+	if(!device.startsWith("/dev/")) return result;
+	const io_service_t service = IOServiceGetMatchingService(MACH_PORT_NULL, IOBSDNameMatching(MACH_PORT_NULL, 0, device.mid(5).constData()));
+	if(service == IO_OBJECT_NULL) return result;
+	const CFTypeRef found = IORegistryEntrySearchCFProperty(service, kIOServicePlane, CFSTR("Device Characteristics"), kCFAllocatorDefault, kIORegistryIterateRecursively | kIORegistryIterateParents);
+	IOObjectRelease(service);
+	if(found == nullptr) return result;
+	if(CFGetTypeID(found) == CFDictionaryGetTypeID()) {
+		const CFTypeRef type = CFDictionaryGetValue(static_cast<CFDictionaryRef>(found), CFSTR("Medium Type"));
+		if((type != nullptr) && (CFGetTypeID(type) == CFStringGetTypeID())) result = QString::fromCFString(static_cast<CFStringRef>(type));
+	}
+	CFRelease(found);
+	return result;
+}
 #endif
 
 bool Drive::isRotating(const QString &path)
@@ -44,9 +71,11 @@ bool Drive::isRotating(const QString &path)
 		if(file.open(QIODevice::ReadOnly)) return file.readAll().trimmed() != "0";
 	}
 	return true;
+#elif defined(Q_OS_MACOS)
+	return QStorageInfo(path).device().startsWith("/dev/") && (mediumType(path) != "Solid State");
 #else
 	Q_UNUSED(path)
-	return false;		// Apple Silicon has no such disks inside, and does not tell about others
+	return false;
 #endif
 }
 
@@ -58,6 +87,18 @@ bool Drive::isNetwork(const QString &path)
 #else
 	static const QByteArrayList types = {"nfs", "nfs4", "cifs", "smb3", "smbfs", "afpfs", "webdav", "fuse.sshfs"};
 	return types.contains(volume.fileSystemType());
+#endif
+}
+
+bool Drive::isSolid(const QString &path)
+{
+	if(isNetwork(path)) return false;
+#if defined(Q_OS_MACOS)
+	return mediumType(path) == "Solid State";
+#elif defined(Q_OS_LINUX)
+	return QStorageInfo(path).device().startsWith("/dev/") && !isRotating(path);
+#else
+	return !isRotating(path);
 #endif
 }
 

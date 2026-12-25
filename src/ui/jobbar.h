@@ -22,7 +22,9 @@ class JobBar : public QWidget
 		explicit JobBar(QWidget *parent = nullptr);
 
 		// "canPause": what is done stays and it goes on from there another time
-		void start(Job *job, bool canPause);
+		// "name": what it is about, if there may be several
+		void start(Job *job, bool canPause, const QString &name = QString());
+		void setWaiting(int jobs);		// after this one
 		void finish();
 		void offer(const QString &text, const QString &tip);		// empty: nothing
 		void cancelJob();
@@ -32,6 +34,9 @@ class JobBar : public QWidget
 
 	signals:
 		void continueRequested();
+		void pauseRequested();		// by the button, before the job is cancelled
+		void listRequested();
+		void described(const QString &text, double fraction);
 
 	private:
 		Job			 *mJob = nullptr;
@@ -39,6 +44,11 @@ class JobBar : public QWidget
 		QLabel		 *mText;
 		QProgressBar *mBar;
 		QToolButton	 *mButton;		// pause, cancel or continue
+		QToolButton	 *mList;		// shows all jobs
+		QString		  mName;
+		QString		  mShown;
+		int			  mWaiting = 0;
+		void		  updateText();
 		QElapsedTimer mTimer;		// since the effort is known
 		double		  mFirstFraction = 0.0;
 

@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#include "jobswin.h"
+
+#include "appsettings.h"
+
+#include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(queue)
+{
+	setWindowTitle(tr("Jobs"));
+
+	mList = new QTreeWidget;
+	mList->setObjectName("orders");
+	mList->setRootIsDecorated(false);
+	mList->setUniformRowHeights(true);
+	mList->setAlternatingRowColors(true);
+	mList->setHeaderLabels({tr("Medium"), tr("State"), tr("Progress"), tr("Threads")});
+	mList->header()->setStretchLastSection(false);
+	mList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+	mList->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+
+	const auto button = [this](const QString &text, const char *name, auto slot) {
+		QPushButton *result = new QPushButton(text);
+		result->setObjectName(name);
+		result->setAutoDefault(false);
+		connect(result, &QPushButton::clicked, this, slot);
+		return result;
+	};
+	mPause	  = button(tr("Pause"), "pause", [this] { emit pauseRequested(current()); });
+	mContinue = button(tr("Continue"), "continue", [this] { emit continueRequested(current()); });
+	mRemove	  = button(tr("Remove"), "remove", [this] { mQueue->remove(current()); });
+	mUp		  = button(tr("Up"), "up", [this] { mQueue->move(current(), -1); });
+	mDown	  = button(tr("Down"), "down", [this] { mQueue->move(current(), 1); });
+	mPauseAll = button(tr("Pause all"), "pauseAll", [this] { emit pauseRequested(0); });
+	mContinueAll = button(tr("Continue all"), "continueAll", [this] { emit continueRequested(0); });
+	mClear	  = button(tr("Remove finished"), "clear", [this] { mQueue->removeFinished(); });
+	mRemove->setToolTip(tr("Only from this list. What has been read stays in the catalog."));
+
+	mThreads = new QSpinBox;
+	mThreads->setObjectName("threads");
+	mThreads->setRange(0, ScanJob::mostThreads());
+	mThreads->setSpecialValueText(tr("Automatic"));
+	mThreads->setToolTip(tr("How many files of this medium are worked on at once. By default it depends on the drive and the processor; more need more memory. A CD is always read by one, and on a hard disk only one reads while the others work on what it has read."));
+	connect(mThreads, &QSpinBox::valueChanged, this, [this](int threads) { if(current() != 0) emit threadsChanged(current(), threads); });
+
+	QHBoxLayout *one = new QHBoxLayout;
+	for(QPushButton *widget : {mPause, mContinue, mRemove, mUp, mDown}) one->addWidget(widget);
+	one->addStretch();
+	one->addWidget(new QLabel(tr("Threads:")));
+	one->addWidget(mThreads);
+
+	QDialogButtonBox *all = new QDialogButtonBox(QDialogButtonBox::Close);
+	for(QPushButton *widget : {mPauseAll, mContinueAll, mClear}) all->addButton(widget, QDialogButtonBox::ActionRole);
+	connect(all, &QDialogButtonBox::rejected, this, &JobsWin::reject);
+
+	QVBoxLayout *layout = new QVBoxLayout(this);
+	layout->addWidget(mList, 1);
+	layout->addLayout(one);
+	layout->addWidget(all);
+	resize(760, 320);
+	restoreGeometry(AppSettings().value("jobsGeometry").toByteArray());
+	connect(this, &QDialog::finished, this, [this] { AppSettings().setValue("jobsGeometry", saveGeometry()); });
+
+	connect(mList, &QTreeWidget::currentItemChanged, this, &JobsWin::updateButtons);
+	connect(mQueue, &ScanQueue::changed, this, &JobsWin::fill);
+	connect(mQueue, &ScanQueue::progressed, this, [this](quint64 number) {
+		for(int i = 0; i < mList->topLevelItemCount(); i++) {
+			const ScanOrder *order = mQueue->find(number);
+			if((order != nullptr) && (mList->topLevelItem(i)->data(0, Qt::UserRole).toULongLong() == number)) showOrder(mList->topLevelItem(i), *order);
+		}
+	});
+	fill();
+}
+
+quint64 JobsWin::current() const
+{
+	return (mList->currentItem() == nullptr) ? 0 : mList->currentItem()->data(0, Qt::UserRole).toULongLong();
+}
+
+void JobsWin::fill()
+{
+	const quint64 selected = current();
+
+	{
+		const QSignalBlocker block(mList);
+		mList->clear();
+		for(const ScanOrder &order : mQueue->orders()) {
+			QTreeWidgetItem *item = new QTreeWidgetItem(mList);
+			item->setData(0, Qt::UserRole, order.number);
+			showOrder(item, order);
+			if(order.number == selected) mList->setCurrentItem(item);
+		}
+		if((mList->currentItem() == nullptr) && (mList->topLevelItemCount() > 0)) mList->setCurrentItem(mList->topLevelItem(0));
+	}
+	updateButtons();
+}
+
+void JobsWin::showOrder(QTreeWidgetItem *item, const ScanOrder &order)
+{
+	QString state = order.text;
+
+	if(order.state == ScanOrder::Waiting)	  state = tr("Waiting for its turn");
+	else if(order.state == ScanOrder::Paused) state = tr("Paused");
+	else if(state.isEmpty())				  state = (order.state == ScanOrder::Running) ? tr("Starting ...") : (order.state == ScanOrder::Done) ? tr("Done") : tr("Failed");
+
+	const QString one = state.simplified();
+	item->setText(0, order.name);
+	item->setToolTip(0, "<span>" + order.path.toHtmlEscaped() + "</span>");
+	item->setText(1, one);
+	item->setToolTip(1, "<span>" + state.toHtmlEscaped().replace('\n', "<br>") + "</span>");
+	item->setText(2, (order.state == ScanOrder::Done) ? "100 %" : (order.fraction >= 0.0) ? QString("%1 %").arg(static_cast<int>(order.fraction * 100)) : QString());
+	item->setText(3, (order.threads > 0) ? QString::number(order.threads) : tr("Automatic"));
+	item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
+}
+
+void JobsWin::updateButtons()
+{
+	const ScanOrder *order	 = mQueue->find(current());
+	const bool		 open	 = (order != nullptr) && order->isOpen();
+	const bool		 running = open && (order->state == ScanOrder::Running);
+	const int		 index	 = mList->indexOfTopLevelItem(mList->currentItem());
+
+	mPause->setEnabled(open && (order->state != ScanOrder::Paused));
+	mContinue->setEnabled((order != nullptr) && ((order->state == ScanOrder::Paused) || (order->state == ScanOrder::Failed)));
+	mRemove->setEnabled((order != nullptr) && !running);
+	mUp->setEnabled(open && !running && (index > 0));
+	mDown->setEnabled(open && !running && (index + 1 < mList->topLevelItemCount()));
+	mPauseAll->setEnabled(mQueue->count(ScanOrder::Waiting) + mQueue->count(ScanOrder::Running) > 0);
+	mContinueAll->setEnabled(mQueue->count(ScanOrder::Paused) > 0);
+	mClear->setEnabled(mQueue->count(ScanOrder::Done) + mQueue->count(ScanOrder::Failed) > 0);
+
+	const QSignalBlocker block(mThreads);
+	mThreads->setEnabled(open);
+	mThreads->setValue((order != nullptr) ? order->threads : 0);
+}

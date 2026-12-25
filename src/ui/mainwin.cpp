@@ -18,6 +18,8 @@
 #include "passwordwin.h"
 #include "originalfile.h"
 #include "previewwin.h"
+#include "jobswin.h"
+#include "scanqueue.h"
 #include "scanwin.h"
 #include "settingswin.h"
 #include "statisticswin.h"
@@ -83,6 +85,7 @@ MainWin::MainWin(QWidget *parent) : QMainWindow(parent)
 	setWindowTitle("Thumbarium");
 	resize(1360, 820);
 
+	mQueue = new ScanQueue(this);
 	createActions();
 	createWidgets();
 	updateIcons();
@@ -102,7 +105,7 @@ MainWin::MainWin(QWidget *parent) : QMainWindow(parent)
 
 MainWin::~MainWin()
 {
-	delete mJob;		// cancels and waits
+	delete std::exchange(mJob, nullptr);		// cancels and waits
 	mEntries->setReaders(nullptr, nullptr, nullptr);
 	mReaders.reset();
 	if(mDB != nullptr) Cipher::forget(mDB->cipher().catalog());
@@ -127,6 +130,8 @@ void MainWin::createActions()
 	mRetry	  = action(tr("Read &unreadable files again"), QKeySequence(), &MainWin::retryFailed);
 	mEdit	  = action(tr("Re&name medium or change its type ..."), QKeySequence("F2"), &MainWin::editMedium);
 	mMediumStatistics = action(tr("&Statistics of this medium ..."), QKeySequence("Ctrl+Shift+I"), &MainWin::showMediumStatistics);
+	mJobs	  = action(tr("&Jobs ..."), QKeySequence("Ctrl+J"), &MainWin::showJobs);
+	mJobs->setObjectName("showJobs");
 	mRemove	  = action(tr("Remove &medium ..."), QKeySequence(), &MainWin::removeMedium);
 	mImport	  = action(tr("&Import CdCat catalog ..."), QKeySequence(), &MainWin::importCdCat);
 	mCompact  = action(tr("&Compact catalog"), QKeySequence(), &MainWin::compactCatalog);
@@ -202,7 +207,7 @@ void MainWin::createActions()
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
 	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
-	mediumMenu->addActions({mAdd, mRefresh, mRetry, mEdit, mMediumStatistics, mRemove});
+	mediumMenu->addActions({mAdd, mRefresh, mRetry, mJobs, mEdit, mMediumStatistics, mRemove});
 	mediumMenu->addSeparator();
 	mediumMenu->addActions({mEditMode, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mediumMenu->setToolTipsVisible(true);
@@ -468,6 +473,14 @@ void MainWin::createWidgets()
 	statusBar()->addWidget(mCount, 1);
 	mJobBar = new JobBar;
 	connect(mJobBar, &JobBar::continueRequested, this, &MainWin::continueReading);
+	connect(mJobBar, &JobBar::listRequested, this, &MainWin::showJobs);
+	// the button there means everything, or else the next one would start at once
+	connect(mJobBar, &JobBar::pauseRequested, this, [this] { mQueue->setAll(ScanOrder::Waiting, ScanOrder::Paused); });
+	connect(mJobBar, &JobBar::described, this, [this](const QString &text, double fraction) { if(mRunning != 0) mQueue->showProgress(mRunning, text, fraction); });
+	connect(mQueue, &ScanQueue::changed, this, [this] {
+		mJobBar->setWaiting(mQueue->count(ScanOrder::Waiting));
+		if(mJob == nullptr) updateOffer();
+	});
 	statusBar()->addPermanentWidget(mJobBar);
 	statusBar()->addPermanentWidget(mSize);
 
@@ -545,6 +558,7 @@ void MainWin::updateActions()
 {
 	const bool open	  = (mDB != nullptr);
 	const bool idle	  = (mJob == nullptr);
+	const bool scans  = idle || (qobject_cast<ScanJob *>(mJob) != nullptr);		// more can wait behind them
 	const bool medium = open && (currentMedium() != FolderRecord::TopLevel);
 	const bool chosen = open && mList->currentIndex().isValid();
 	const bool entry  = chosen && !mEntries->item(mList->currentIndex().row()).isFolder;
@@ -553,9 +567,10 @@ void MainWin::updateActions()
 	mNew->setEnabled(idle);
 	mOpen->setEnabled(idle);
 	mClose->setEnabled(open && idle);
-	mAdd->setEnabled(open && idle);
-	mRefresh->setEnabled(medium && idle);
-	mRetry->setEnabled(medium && idle);
+	mAdd->setEnabled(open && scans);
+	mRefresh->setEnabled(medium && scans);
+	mRetry->setEnabled(medium && scans);
+	mJobs->setEnabled(open);
 	mEdit->setEnabled(medium && idle);
 	mMediumStatistics->setEnabled(medium);
 	mRemove->setEnabled(medium && idle);
@@ -665,10 +680,12 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	const QString name = QFileInfo(fileName).completeBaseName();
 	setWindowTitle((mDB->cipher().isActive() ? tr("%1 (encrypted)").arg(name) : name) + " - Thumbarium");
 	AppSettings().setValue("lastCatalog", QFileInfo(fileName).absoluteFilePath());
+	mQueue->open(fileName, create);
 	loadFolders(true);
 	loadFileTypes();
 	loadUnfinished();
 	updateActions();
+	if(mQueue->orders().size() > 1) showJobs();		// remembered from the last time
 
 	return true;
 }
@@ -689,6 +706,7 @@ void MainWin::replaceCatalog(DataBase *db)
 
 	mExpanded = {FolderRecord::TopLevel};
 	mUnfinished.clear();
+	mQueue->open(QString(), false);
 	mAgain->stop();
 	mJobBar->finish();
 	mJobBar->offer(QString(), QString());
@@ -855,9 +873,10 @@ void MainWin::treeLoaded(const FolderTreePointer &tree, bool another)
 	mEntries->setTree(tree);
 
 	if(another || (selected != currentFolder())) loadEntries(Another);
-	else if((mJob != nullptr) && mEntries->isSearch()) mEntries->loadNew();		// what was found stays valid
+	else if((mJob != nullptr) && mEntries->isSearch() && !mFullReload) mEntries->loadNew();		// what was found stays valid
 	else if(!mEntries->isBusy()) loadEntries(Quiet);
-	else if(mJob == nullptr) mReloadLater = true;		// what it finds until then can be seen
+	else if((mJob == nullptr) || mFullReload) mReloadLater = true;		// what it finds until then can be seen
+	mFullReload = false;
 	if(again) {
 		mEntries->retryThumbs();
 		if(mList->currentIndex().isValid()) entryChanged();
@@ -928,7 +947,7 @@ void MainWin::loadUnfinished()
 		if(!query.exec("SELECT folder, scanned FROM Medium")) return false;
 		while(query.next()) {
 			const DataBase::Id medium = query.value(0).toLongLong();
-			media.insert(medium, {medium, 0, query.value(1).toLongLong() == 0});
+			media.insert(medium, {medium, 0, query.value(1).toLongLong() == 0, QString()});
 		}
 		if(query.lastError().isValid()) return false;
 		for(auto it = folders.cbegin(); it != folders.cend(); ++it) {
@@ -937,23 +956,46 @@ void MainWin::loadUnfinished()
 		}
 
 		QList<Unfinished> result;		// the latest first
-		QStringList		  lines;
-		qint64			  files = 0;
 		for(const Unfinished &medium : std::as_const(media)) {
 			if((medium.files == 0) && !medium.names) continue;
 			result << medium;
-			files += medium.files;
-			const QString name = tree.path(medium.medium);
-			lines << (medium.names ? tr("%1: not all names are known yet").arg(name) : tr("%1: %2 files").arg(name, QLocale().toString(medium.files)));
+			result.last().name = tree.path(medium.medium);
 		}
 		std::sort(result.begin(), result.end(), [](const Unfinished &a, const Unfinished &b) { return a.medium > b.medium; });
-		reading.deliver([this, result, lines, files] {
+		reading.deliver([this, result] {
 			mUnfinished = result;
-			if(result.isEmpty()) mJobBar->offer(QString(), QString());
-			else				 mJobBar->offer((files > 0) ? tr("%1 files not read yet").arg(QLocale().toString(files)) : tr("A medium is not read to the end"), lines.join('\n'));
+			updateOffer();
 		});
 		return true;
 	});
+}
+
+QList<MainWin::Unfinished> MainWin::openMedia() const
+{
+	QList<Unfinished> result;
+
+	for(const Unfinished &medium : mUnfinished) if(mQueue->ofMedium(medium.medium) == nullptr) result << medium;
+	return result;
+}
+
+// What "Continue" in the status bar would do: paused jobs come first
+void MainWin::updateOffer()
+{
+	QStringList lines;
+	qint64		files = 0;
+
+	if(const int paused = mQueue->count(ScanOrder::Paused); paused > 0) {
+		for(const ScanOrder &order : mQueue->orders()) if(order.state == ScanOrder::Paused) lines << order.name;
+		mJobBar->offer((paused == 1) ? tr("Not finished: %1").arg(lines.constFirst()) : tr("%n job(s) not finished", nullptr, paused), lines.join('\n'));
+		return;
+	}
+	const QList<Unfinished> media = openMedia();
+	for(const Unfinished &medium : media) {
+		files += medium.files;
+		lines << (medium.names ? tr("%1: not all names are known yet").arg(medium.name) : tr("%1: %2 files").arg(medium.name, QLocale().toString(medium.files)));
+	}
+	if(media.isEmpty()) mJobBar->offer(QString(), QString());
+	else				mJobBar->offer((files > 0) ? tr("%1 files not read yet").arg(QLocale().toString(files)) : tr("A medium is not read to the end"), lines.join('\n'));
 }
 
 void MainWin::unreachable()
@@ -1735,7 +1777,8 @@ bool MainWin::startJob(Job *job, const std::function<void()> &finished)
 			announceNews();
 		});
 	}
-	mJobBar->start(job, scan != nullptr);
+	const ScanOrder *order = mQueue->find(mRunning);
+	mJobBar->start(job, scan != nullptr, (order != nullptr) ? order->name : QString());
 	updateActions();
 	job->start();
 
@@ -1754,9 +1797,12 @@ void MainWin::jobFinished()
 
 	// one that is on its way may be too old
 	mFoldersLoading = false;
+	mFullReload		= true;
 	loadFolders();
 	loadFileTypes();
 	loadUnfinished();
+	const std::function<void()> finished = mJobFinished;
+	const bool					told	 = orderFinished(job);
 	updateActions();
 
 	if(mCloseAfterJob) {
@@ -1764,12 +1810,209 @@ void MainWin::jobFinished()
 		close();
 		return;
 	}
+	startNext();
+	updateOffer();
 	if(job->result() == Job::Failed) {
-		QMessageBox::critical(this, job->title(), job->errorText());
-	} else if(mJobFinished) {
-		mJobFinished();
+		if(!told) QMessageBox::critical(this, job->title(), job->errorText());
+	} else if(finished) {
+		finished();
 	}
 	job->deleteLater();
+}
+
+void MainWin::enqueue(const ScanOrder &order)
+{
+	ScanOrder wanted = order;
+
+	if(const ScanOrder *known = mQueue->ofMedium(order.medium)) {
+		if(known->state != ScanOrder::Paused) {
+			showJobs();
+			return;
+		}
+		// Another order for the same medium takes its place, but not what was chosen before
+		if(wanted.photos == ScanJob::Automatic) wanted.photos = known->photos;
+		wanted.threads = known->threads;
+		mQueue->remove(known->number);
+	}
+	for(const ScanOrder &known : mQueue->orders()) {
+		if((order.medium != 0) || !known.isOpen() || (QDir::cleanPath(known.path) != QDir::cleanPath(order.path))) continue;
+		showJobs();		// the same folder twice
+		return;
+	}
+	mQueue->add(wanted);
+	startNext();
+	if(mQueue->count(ScanOrder::Waiting) > 0) showJobs();		// one alone is seen in the status bar
+}
+
+// One after the other
+void MainWin::startNext()
+{
+	if((mJob != nullptr) || mCloseAfterJob || (mDB == nullptr) || (mQueue->next() == nullptr)) return;
+
+	const ScanOrder order  = *mQueue->next();
+	const quint64	number = order.number;
+	const QString	name   = order.name;
+	ScanJob		   *job	   = nullptr;
+	if(order.medium == 0) {
+		job = new ScanJob(mDB->file(), order.path, name, order.type);
+		job->setSelection(order.selection);
+	} else {
+		const auto cancelled = std::make_shared<const Job *>(nullptr);		// the job below
+		// Not a blocking connection: if the window goes away, nobody answers
+		const auto ask = [this, cancelled](auto question, auto none) {
+			struct Answer {
+				QSemaphore	   ready;
+				decltype(none) value;
+			};
+			const auto answer = std::make_shared<Answer>();
+			answer->value	  = none;
+			QMetaObject::invokeMethod(this, [question, answer] {
+				answer->value = question();
+				answer->ready.release();
+			}, Qt::QueuedConnection);
+			while(!answer->ready.tryAcquire(1, 100)) {
+				if(*cancelled && (*cancelled)->isCancelled()) return none;
+			}
+			return answer->value;
+		};
+		const ScanJob::ConfirmFunction confirm = [this, ask, name](const ScanJob::Summary &summary) {
+			return ask([this, name, summary] { return confirmRefresh(name, summary); }, ScanJob::Cancel);
+		};
+		job		   = new ScanJob(mDB->file(), order.path, order.medium, confirm);
+		*cancelled = job;
+		job->setLostMark([this, ask, name](bool other) { return ask([this, name, other] { return askLostMark(name, other); }, ScanJob::StopRefresh); });
+		job->setToken(order.token);
+	}
+	job->setExpected(order.volume);
+	job->setAnyVolume(order.anyVolume);
+	job->setRetryFailed(order.retryFailed);
+	job->setContentOnly(order.contentOnly);
+	job->setPhotos(order.photos);
+	job->setThreads(order.threads);
+	// from now on it can be continued, even after a crash
+	connect(job, &ScanJob::entered, this, [this, job, number] {
+		const ScanOrder *known = mQueue->find(number);
+		if((known == nullptr) || (known->medium != 0) || (job->medium() == 0)) return;
+		mQueue->change(number, [job](ScanOrder &changed) {
+			changed.medium = job->medium();
+			changed.token  = job->token();
+		});
+	});
+
+	mRunning	  = number;
+	mChooseFolder = false;
+	mQueue->change(number, [](ScanOrder &changed) {
+		changed.state = ScanOrder::Running;
+		changed.text.clear();
+		changed.fraction = -1.0;
+	});
+	const bool isNew = (order.medium == 0);
+	startJob(job, [this, job, name, isNew, medium = order.medium, retry = order.retryFailed] {
+		const auto &summary = job->summary();
+		if(mCloseAfterJob) return;
+		if(!isNew) {
+			if(mChooseFolder) QTimer::singleShot(0, this, [this, medium, name, retry] { refresh(medium, name, retry, true); });
+			if(job->result() != Job::Cancelled) statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
+			return;
+		}
+		if(job->result() == Job::Cancelled) return;		// the status bar offers to continue
+		const QString text = resultText(*job, true);
+		if(((job->failedFiles() > 0) || !summary.unreadable.isEmpty()) && !isListed()) QMessageBox::warning(this, job->title(), text);
+		else statusBar()->showMessage(text.section('\n', 0, 0), 10000);
+	});
+}
+
+// Several jobs or an open list: nobody has to confirm each result there
+bool MainWin::isListed() const
+{
+	return ((mJobsWin != nullptr) && mJobsWin->isVisible()) || (mQueue->count(ScanOrder::Waiting) + mQueue->count(ScanOrder::Running) > 0);
+}
+
+QString MainWin::resultText(const ScanJob &job, bool isNew) const
+{
+	const auto &summary = job.summary();
+
+	if(!isNew) return tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job.failedFiles());
+	QString text = tr("The medium has been read.");
+	if(job.failedFiles() > 0) text += "\n\n" + tr("%n file(s) could not be read. The filter \"Unreadable files\" shows them.", nullptr, job.failedFiles());
+	if(!summary.unreadable.isEmpty()) text += "\n\n" + tr("Folders without access:") + "\n" + summary.unreadable.mid(0, 10).join('\n');
+	return text;
+}
+
+bool MainWin::orderFinished(Job *finished)
+{
+	const quint64	 number = mRunning;
+	const ScanJob	*job	= qobject_cast<ScanJob *>(finished);
+	const ScanOrder *order	= mQueue->find(number);
+
+	mRunning = 0;
+	if((number == 0) || (job == nullptr) || (order == nullptr)) return false;
+
+	const bool isNew = (order->type != FolderRecord::FR_UNKNOWN);
+	if((job->result() == Job::Cancelled) && !job->isCancelled()) {		// by the answer to a question
+		mQueue->remove(number);
+		return true;
+	}
+	mQueue->change(number, [&](ScanOrder &changed) {
+		if(job->medium() != 0) {
+			changed.medium = job->medium();
+			changed.token  = job->token();
+		}
+		if(job->isListed()) {		// it need not be compared once more
+			changed.contentOnly = true;
+			changed.anyVolume	= false;
+		}
+		changed.state = (job->result() == Job::Succeeded) ? ScanOrder::Done : (job->result() == Job::Failed) ? ScanOrder::Failed : ScanOrder::Paused;
+		changed.text  = (job->result() == Job::Succeeded) ? resultText(*job, isNew) : (job->result() == Job::Failed) ? job->errorText() : QString();
+	});
+	if((job->result() != Job::Failed) || mCloseAfterJob || !isListed()) return false;
+	showJobs();
+	return true;
+}
+
+void MainWin::pauseOrder(quint64 number)
+{
+	if(number == 0) {
+		mQueue->setAll(ScanOrder::Waiting, ScanOrder::Paused);
+		number = mRunning;
+	}
+	if((number != 0) && (number == mRunning)) {
+		mJobBar->cancelJob();
+		return;
+	}
+	const ScanOrder *order = mQueue->find(number);
+	if((order != nullptr) && (order->state == ScanOrder::Waiting)) mQueue->change(number, [](ScanOrder &changed) { changed.state = ScanOrder::Paused; });
+}
+
+void MainWin::continueOrder(quint64 number)
+{
+	const ScanOrder *order = mQueue->find(number);
+
+	if(number == 0) {
+		mQueue->setAll(ScanOrder::Paused, ScanOrder::Waiting);
+	} else if((order != nullptr) && ((order->state == ScanOrder::Paused) || (order->state == ScanOrder::Failed))) {
+		const ScanOrder *other = mQueue->ofMedium(order->medium);
+		if((other != nullptr) && (other->number != number)) return;		// there is a newer one
+		mQueue->change(number, [](ScanOrder &changed) { changed.state = ScanOrder::Waiting; });
+	}
+	startNext();
+}
+
+void MainWin::showJobs()
+{
+	if(mDB == nullptr) return;
+	if(mJobsWin == nullptr) {
+		mJobsWin = new JobsWin(mQueue, this);
+		mJobsWin->setObjectName("jobsWindow");
+		connect(mJobsWin, &JobsWin::pauseRequested, this, &MainWin::pauseOrder);
+		connect(mJobsWin, &JobsWin::continueRequested, this, &MainWin::continueOrder);
+		connect(mJobsWin, &JobsWin::threadsChanged, this, [this](quint64 number, int threads) {
+			mQueue->change(number, [threads](ScanOrder &changed) { changed.threads = threads; });
+			if(ScanJob *job = (number == mRunning) ? qobject_cast<ScanJob *>(mJob) : nullptr) job->setThreads(threads);
+		});
+	}
+	mJobsWin->show();
+	mJobsWin->raise();
 }
 
 void MainWin::closeEvent(QCloseEvent *event)
@@ -1783,6 +2026,7 @@ void MainWin::closeEvent(QCloseEvent *event)
 	if(mJob != nullptr) {
 		event->ignore();
 		mCloseAfterJob = true;
+		mQueue->setAll(ScanOrder::Waiting, ScanOrder::Paused);		// they are remembered
 		mJobBar->cancelJob();		// closes when it is done
 		return;
 	}
@@ -1801,27 +2045,37 @@ void MainWin::closeEvent(QCloseEvent *event)
 	settings.setValue("descending", mDescending->isChecked());
 	settings.setValue("showTags", mShowTags->isChecked());
 	settings.setValue("enlargePreview", mEnlarge->isChecked());
+	if(mJobsWin != nullptr) mJobsWin->close();
 	event->accept();
 }
 
 void MainWin::addMedium()
 {
 	if(!checkCatalog()) return;
-	ScanWin dialog(mDB, this);
+	ScanWin dialog(mDB, this, mQueue->newNames());
 	if(!dialog.exec()) return;
 
-	ScanJob *job = new ScanJob(mDB->file(), dialog.path(), dialog.name(), dialog.type());
-	job->setPhotos(dialog.photos());
-	job->setSelection(dialog.ownSelection());
-	startJob(job, [this, job] {
-		if(job->result() == Job::Cancelled) return;		// the status bar offers to continue
-		QString		text  = tr("The medium has been read.");
-		const auto &summary = job->summary();
-		if(job->failedFiles() > 0) text += "\n\n" + tr("%n file(s) could not be read. The filter \"Unreadable files\" shows them.", nullptr, job->failedFiles());
-		if(!summary.unreadable.isEmpty()) text += "\n\n" + tr("Folders without access:") + "\n" + summary.unreadable.mid(0, 10).join('\n');
-		if((job->failedFiles() > 0) || !summary.unreadable.isEmpty()) QMessageBox::warning(this, job->title(), text);
-		else statusBar()->showMessage(text, 10000);
-	});
+	ScanOrder order;
+	order.name		= dialog.name();
+	order.path		= dialog.path();
+	order.type		= dialog.type();
+	order.photos	= dialog.photos();
+	order.selection = dialog.ownSelection();
+	if(!lookAt(order)) return;
+	enqueue(order);
+}
+
+// What is there now, so that nothing else is taken for it later
+bool MainWin::lookAt(ScanOrder &order)
+{
+	const auto	  volume = std::make_shared<MediumRecord>();
+	MediumRecord  record;
+	const bool	  known	   = (order.medium != 0) && record.load(mDB, order.medium);
+	const QString markName = (known && !record.markName.isEmpty()) ? record.markName : mDB->getSettings()->markName();
+
+	if(!Background::run(this, tr("Looking at the drive ..."), [volume, path = order.path, markName] { *volume = MediumRecord::fromPath(path, markName); })) return false;
+	order.volume = *volume;
+	return true;
 }
 
 // Runs in the main thread while the job waits for the answer
@@ -1890,9 +2144,14 @@ void MainWin::refreshMedium()
 // The selected medium, or else one that is there
 void MainWin::continueReading()
 {
-	if(mUnfinished.isEmpty()) return;
+	if(mQueue->count(ScanOrder::Paused) > 0) {
+		continueOrder(0);
+		if(mQueue->count(ScanOrder::Waiting) > 0) showJobs();
+		return;
+	}
+	const QList<Unfinished> media	= openMedia();
+	if(media.isEmpty()) return;
 
-	const QList<Unfinished> media	= mUnfinished;
 	const DataBase::Id		current = currentMedium();
 	Unfinished				chosen	= media.constFirst();
 	bool					found	= (media.size() == 1);
@@ -1938,9 +2197,13 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	bool		 anyVolume = false;
 	bool		 several   = false;
 
-	if((medium == FolderRecord::TopLevel) || (mJob != nullptr) || !checkCatalog()) return;
+	if((medium == FolderRecord::TopLevel) || ((mJob != nullptr) && (qobject_cast<ScanJob *>(mJob) == nullptr)) || !checkCatalog()) return;
 
-	mChooseFolder = false;
+	if(const ScanOrder *known = mQueue->ofMedium(medium); (known != nullptr) && (known->state != ScanOrder::Paused)) {
+		showJobs();		// it is there already
+		return;
+	}
+
 	if(!chooseFolder && record.load(mDB, medium)) {
 		const auto places = std::make_shared<QList<MediumRecord::Place>>();
 		if(!Background::run(this, tr("Looking for the medium ..."), [places, record] { *places = record.locateOnce(); })) return;
@@ -1966,38 +2229,20 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 		anyVolume = true;
 	}
 
-	const auto cancelled = std::make_shared<const Job *>(nullptr);		// the job below
-	// Not a blocking connection: if the window goes away, nobody answers
-	const auto ask = [this, cancelled](auto question, auto none) {
-		struct Answer {
-			QSemaphore	   ready;
-			decltype(none) value;
-		};
-		const auto answer = std::make_shared<Answer>();
-		answer->value	  = none;
-		QMetaObject::invokeMethod(this, [question, answer] {
-			answer->value = question();
-			answer->ready.release();
-		}, Qt::QueuedConnection);
-		while(!answer->ready.tryAcquire(1, 100)) {
-			if(*cancelled && (*cancelled)->isCancelled()) return none;
-		}
-		return answer->value;
-	};
-	const ScanJob::ConfirmFunction confirm = [this, ask, name](const ScanJob::Summary &summary) {
-		return ask([this, name, summary] { return confirmRefresh(name, summary); }, ScanJob::Cancel);
-	};
-	ScanJob *job = new ScanJob(mDB->file(), path, medium, confirm);
-	*cancelled = job;
-	job->setLostMark([this, ask, name](bool other) { return ask([this, name, other] { return askLostMark(name, other); }, ScanJob::StopRefresh); });
-	job->setAnyVolume(anyVolume);
-	job->setRetryFailed(retryFailed);
-	job->setContentOnly(contentOnly);
-	startJob(job, [this, job, medium, name, retryFailed] {
-		const auto &summary = job->summary();
-		if(mChooseFolder && !mCloseAfterJob) QTimer::singleShot(0, this, [this, medium, name, retryFailed] { refresh(medium, name, retryFailed, true); });
-		if(job->result() != Job::Cancelled) statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
-	});
+	ScanOrder order;
+	order.name		  = name;
+	order.path		  = path;
+	order.medium	  = medium;
+	order.anyVolume	  = anyVolume;
+	order.retryFailed = retryFailed;
+	order.contentOnly = contentOnly;
+	QSqlQuery query = mDB->newQuery();
+	query.prepare("SELECT token FROM Folder WHERE id = ?");
+	query.addBindValue(medium);
+	if(query.exec() && query.next()) order.token = query.value(0).toString();
+	query.finish();
+	if(!lookAt(order)) return;
+	enqueue(order);
 }
 
 // The file by which it was recognized is not there any more, or it is that of another disk
@@ -2046,7 +2291,10 @@ void MainWin::removeMedium()
 	if(box.clickedButton() != remove) return;
 
 	RemoveJob *job = new RemoveJob(mDB->file(), medium);
-	connect(job, &RemoveJob::removed, this, [this] { loadFolders(); });
+	connect(job, &RemoveJob::removed, this, [this, medium] {
+		mQueue->removeMedium(medium);
+		loadFolders();
+	});
 	startJob(job);
 }
 

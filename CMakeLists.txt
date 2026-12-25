@@ -64,7 +64,7 @@ target_link_libraries(thumbarium_lib PRIVATE
 if(WIN32)
     target_link_libraries(thumbarium_lib PRIVATE bcrypt ws2_32 psapi)
 elseif(APPLE)
-    target_link_libraries(thumbarium_lib PRIVATE "-framework CoreFoundation" iconv)
+    target_link_libraries(thumbarium_lib PRIVATE "-framework CoreFoundation" "-framework IOKit" iconv)
 else()
     target_link_libraries(thumbarium_lib PRIVATE m)
     # nothing in these libraries may replace what Qt uses

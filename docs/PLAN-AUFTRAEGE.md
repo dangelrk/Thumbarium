@@ -1,16 +1,16 @@
 # Plan: mehrere Medien einlesen
 
-Stand: Dezember 2026, am Code geprüft, noch nicht umgesetzt.
+Stand: Dezember 2026. Umgesetzt für 0.4: Abschnitt 0, die Warteschlange, das Fenster
+„Aufträge“ und die Threads je Laufwerk. Offen: das parallele Einlesen (Schritt 4).
 
-Heute kennt das Hauptfenster genau einen Auftrag (`MainWin::mJob`). Solange er
-läuft, sind „Medium hinzufügen“ und „Auffrischen“ gesperrt. Künftig gilt:
+Heute wird ein Medium nach dem anderen gelesen. Künftig gilt:
 Verschiedene Laufwerke laufen parallel, dasselbe Laufwerk kommt in die Warteschlange.
 
 Schon heute vertragen sich zwei Aufträge auf verschiedenen Medien eines Katalogs:
 Der Stand der Dateien und die Albumbilder sind je Medium getrennt, und jede Änderung
 prüft, ob das Medium noch dasselbe ist.
 
-## 0. Vorher beheben
+## 0. Vorher beheben (erledigt)
 
 - `ScanJob::work()` liest Medium, Seriennummern und eigene Dateitypen ohne
   `attempt()`. Ist der Katalog gerade belegt, gilt das als „nicht vorhanden“: Die Prüfung
@@ -38,10 +38,13 @@ prüft, ob das Medium noch dasselbe ist.
 
 ## 2. Damit sie sich nicht stören
 
-- Threads: Die feste Grenze von 6 fällt für SSDs weg, siehe Messung. Auf einer SSD gilt die Zahl
-  der Kerne (höchstens 16), geteilt durch die laufenden Aufträge und vor jeder Portion neu bestimmt.
-  Jeder Auftrag behält seinen eigenen Pool: Ein gemeinsames Kontingent würde blockiert,
-  wenn Threads auf eine langsame Platte warten.
+- Threads, umgesetzt: Lesen und Bearbeiten sind getrennt. Eine CD hat immer einen Thread. Auf
+  einer Festplatte liest einer (höchstens zwei wären sinnvoll, gemessen ist das nicht), bis zu 6
+  bearbeiten. Auf einer sicher erkannten SSD gilt die Zahl der Kerne bis 16, sonst 6. Wer mehr
+  will, stellt die Zahl je Auftrag von Hand ein, bis zur Zahl der Kerne, auch während er läuft.
+- Threads, offen: Laufen mehrere Aufträge, wird die Zahl geteilt und vor jeder Portion neu
+  bestimmt. Jeder Auftrag behält seinen eigenen Pool: Ein gemeinsames Kontingent würde
+  blockiert, wenn Threads auf eine langsame Platte warten.
 - Schreiben: SQLite lässt immer nur einen schreiben. Eine Sperre im Programm verteilt es
   der Reihe nach, auch an die Änderungen des Benutzers. Sie gilt nur für einen einzelnen
   Versuch, und Warten lässt sich abbrechen. Die Meldung „Ein anderes Programm schreibt“
@@ -59,8 +62,8 @@ prüft, ob das Medium noch dasselbe ist.
 ### Dasselbe Laufwerk?
 
 - macOS: über die IORegistry bis zum physischen Gerät. Der Name `diskN` reicht
-  nicht, APFS legt eigene Nummern an. Dort steht meist auch, ob es eine SSD ist; heute gilt am
-  Mac jede Platte als SSD.
+  nicht, APFS legt eigene Nummern an. Ob es eine SSD ist, wird dort
+  schon gelesen; manche USB-Gehäuse sagen es nicht und gelten dann als Festplatte.
 - Windows: `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`, für CDs die Gerätenummer mit Gerätetyp.
 - Linux: `/sys/class/block`, bei LVM, LUKS und RAID über `slaves/`.
 - Alle Netzlaufwerke zählen zusammen als eines, weil ein NAS unter mehreren Namen
@@ -70,7 +73,7 @@ prüft, ob das Medium noch dasselbe ist.
 ## 3. Fenster „Aufträge“
 
 - Eine Zeile je Auftrag: Medium, Zustand, Fortschritt, Restzeit, Pause oder Entfernen.
-- „Alle anhalten“, „Alle fortsetzen“, Reihenfolge durch Ziehen.
+- „Alle anhalten“, „Alle fortsetzen“, Reihenfolge über „Nach oben“ und „Nach unten“.
 - Die Statusleiste zeigt die Summe („2 laufen, 1 wartet“), ein Klick öffnet das Fenster.
 - Ergebnisse stehen in der Zeile. Rückfragen kommen wirklich nacheinander, nennen das
   Medium und verschwinden mit ihrem Auftrag.
@@ -87,9 +90,9 @@ prüft, ob das Medium noch dasselbe ist.
 
 ## Reihenfolge
 
-1. Fehler aus Abschnitt 0
-2. Auftragsverwaltung mit reiner Warteschlange
-3. Fenster „Aufträge“
+1. Fehler aus Abschnitt 0 (erledigt)
+2. Auftragsverwaltung mit reiner Warteschlange (erledigt)
+3. Fenster „Aufträge“ (erledigt)
 4. Paralleles Einlesen: Laufwerke erkennen, Threads teilen, Schreiben regeln
 5. Tests: zwei Medien parallel, dasselbe Laufwerk, CD beim Warten gewechselt, Abziehen,
    zwei Kopien mit gleicher `.thumbarium-id`, Beenden, Absturz bei zwei Aufträgen
@@ -102,7 +105,7 @@ Testdateien. Filme brauchen je Thread zusätzlich zwei zum Dekodieren.
 | Threads | 480 Fotos (24 MP) | Speicher | 26 Filme (1080p) | Speicher |
 |---|---|---|---|---|
 | 4 | 8,2 s | 138 MB | 38,6 s | 168 MB |
-| 6 (heute) | 5,5 s | 183 MB | 30,3 s | 237 MB |
+| 6 (bis 0.3) | 5,5 s | 183 MB | 30,3 s | 237 MB |
 | 10 | 3,6 s | 275 MB | 25,2 s | 369 MB |
 | 14 | 3,2 s | 389 MB | 24,9 s | 501 MB |
 

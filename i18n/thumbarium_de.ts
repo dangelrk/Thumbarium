@@ -668,6 +668,17 @@
     <context>
         <name>JobBar</name>
         <message>
+            <source>Jobs ...</source>
+            <translation>Aufträge ...</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n waiting</source>
+            <translation>
+                <numerusform>%n wartet</numerusform>
+                <numerusform>%n warten</numerusform>
+            </translation>
+        </message>
+        <message>
             <source>Pause</source>
             <translation>Pause</translation>
         </message>
@@ -726,7 +737,117 @@
         </message>
     </context>
     <context>
+        <name>JobsWin</name>
+        <message>
+            <source>Jobs</source>
+            <translation>Aufträge</translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation>Medium</translation>
+        </message>
+        <message>
+            <source>State</source>
+            <translation>Zustand</translation>
+        </message>
+        <message>
+            <source>Progress</source>
+            <translation>Fortschritt</translation>
+        </message>
+        <message>
+            <source>Threads</source>
+            <translation>Threads</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>Pause</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Fortsetzen</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Entfernen</translation>
+        </message>
+        <message>
+            <source>Up</source>
+            <translation>Nach oben</translation>
+        </message>
+        <message>
+            <source>Down</source>
+            <translation>Nach unten</translation>
+        </message>
+        <message>
+            <source>Pause all</source>
+            <translation>Alle anhalten</translation>
+        </message>
+        <message>
+            <source>Continue all</source>
+            <translation>Alle fortsetzen</translation>
+        </message>
+        <message>
+            <source>Remove finished</source>
+            <translation>Fertige entfernen</translation>
+        </message>
+        <message>
+            <source>Only from this list. What has been read stays in the catalog.</source>
+            <translation>Nur aus dieser Liste. Was schon gelesen ist, bleibt im Katalog.</translation>
+        </message>
+        <message>
+            <source>Automatic</source>
+            <translation>Automatisch</translation>
+        </message>
+        <message>
+            <source>How many files of this medium are worked on at once. By default it depends on the drive and the processor; more need more memory. A CD is always read by one, and on a hard disk only one reads while the others work on what it has read.</source>
+            <translation>Wie viele Dateien dieses Mediums gleichzeitig bearbeitet werden. Normalerweise richtet es sich nach Laufwerk und Prozessor; mehr brauchen mehr Speicher. Eine CD liest immer nur einer, und auf einer Festplatte liest nur einer, während die anderen das Gelesene bearbeiten.</translation>
+        </message>
+        <message>
+            <source>Threads:</source>
+            <translation>Threads:</translation>
+        </message>
+        <message>
+            <source>Waiting for its turn</source>
+            <translation>Wartet, bis es an der Reihe ist</translation>
+        </message>
+        <message>
+            <source>Paused</source>
+            <translation>Angehalten</translation>
+        </message>
+        <message>
+            <source>Starting ...</source>
+            <translation>Startet ...</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>Fertig</translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation>Fehlgeschlagen</translation>
+        </message>
+    </context>
+    <context>
         <name>MainWin</name>
+        <message>
+            <source>&amp;Jobs ...</source>
+            <translation>Auf&amp;träge ...</translation>
+        </message>
+        <message>
+            <source>Not finished: %1</source>
+            <translation>Nicht fertig: %1</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n job(s) not finished</source>
+            <translation>
+                <numerusform>%n Auftrag nicht fertig</numerusform>
+                <numerusform>%n Aufträge nicht fertig</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Looking at the drive ...</source>
+            <translation>Laufwerk wird angesehen ...</translation>
+        </message>
         <message>
             <source>Compiled on %1</source>
             <translation>Kompiliert am %1</translation>

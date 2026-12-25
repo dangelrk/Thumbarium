@@ -668,6 +668,17 @@
     <context>
         <name>JobBar</name>
         <message>
+            <source>Jobs ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n waiting</source>
+            <translation>
+                <numerusform>%n waiting</numerusform>
+                <numerusform>%n waiting</numerusform>
+            </translation>
+        </message>
+        <message>
             <source>Pause</source>
             <translation type="unfinished"></translation>
         </message>
@@ -726,7 +737,117 @@
         </message>
     </context>
     <context>
+        <name>JobsWin</name>
+        <message>
+            <source>Jobs</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>State</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Progress</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Threads</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Up</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Down</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Pause all</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Continue all</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Remove finished</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Only from this list. What has been read stays in the catalog.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Automatic</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>How many files of this medium are worked on at once. By default it depends on the drive and the processor; more need more memory. A CD is always read by one, and on a hard disk only one reads while the others work on what it has read.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Threads:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Waiting for its turn</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Paused</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Starting ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>MainWin</name>
+        <message>
+            <source>&amp;Jobs ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Not finished: %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n job(s) not finished</source>
+            <translation>
+                <numerusform>%n job not finished</numerusform>
+                <numerusform>%n jobs not finished</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Looking at the drive ...</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>Compiled on %1</source>
             <translation type="unfinished"></translation>

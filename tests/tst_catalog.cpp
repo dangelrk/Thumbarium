@@ -128,6 +128,7 @@ class TestCatalog : public QObject
 		void removeCancelled();
 		void removeInPortions();
 		void catalogInUse();
+		void expectedMedium();
 		void shortDropout();
 		void keepsWhatIsKnown();
 		void numbersGivenAgain();
@@ -1601,6 +1602,39 @@ void TestCatalog::catalogInUse()
 	QCOMPARE(second.result(), Job::Succeeded);
 	QVERIFY(mDB->open());
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 1);
+}
+
+// From the queue: by then another disk may be in the same place, or the number in the
+// catalog may belong to another medium
+void TestCatalog::expectedMedium()
+{
+	addPhoto("a.jpg");
+	const QString name = ".ident";
+	QVERIFY(MediumRecord::writeMark(mSource.path(), name, MediumRecord::newMark()));
+	const MediumRecord volume = MediumRecord::fromPath(mSource.path(), name);
+	QVERIFY(!volume.mark.isEmpty());
+
+	MediumRecord other = volume;
+	other.mark = MediumRecord::newMark();
+	ScanJob wrong(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	wrong.setExpected(other);
+	wrong.start();
+	QVERIFY(wrong.wait(20000));
+	QCOMPARE(wrong.result(), Job::Failed);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 0);
+
+	ScanJob right(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	right.setExpected(volume);
+	right.start();
+	QVERIFY(right.wait(20000));
+	QCOMPARE(right.result(), Job::Succeeded);
+	QVERIFY(right.isListed() && !right.token().isEmpty());
+
+	ScanJob reused(mFile, mSource.path(), right.medium(), [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+	reused.setToken("another");
+	reused.start();
+	QVERIFY(reused.wait(20000));
+	QCOMPARE(reused.result(), Job::Failed);
 }
 
 void TestCatalog::refresh()

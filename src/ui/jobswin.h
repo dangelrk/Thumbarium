@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#pragma once
+
+#include <QDialog>
+
+#include "scanqueue.h"
+
+class QPushButton;
+class QSpinBox;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+// All media that are read, wait for it or are done. Stays open next to the main window.
+class JobsWin : public QDialog
+{
+	Q_OBJECT
+
+	public:
+		explicit JobsWin(ScanQueue *queue, QWidget *parent = nullptr);
+
+	signals:
+		void pauseRequested(quint64 number);		// 0: all
+		void continueRequested(quint64 number);
+		void threadsChanged(quint64 number, int threads);
+
+	private:
+		ScanQueue	*mQueue;
+		QTreeWidget *mList;
+		QPushButton *mPause, *mContinue, *mRemove, *mUp, *mDown, *mPauseAll, *mContinueAll, *mClear;
+		QSpinBox	*mThreads;
+
+		quint64 current() const;
+		void	fill();
+		void	showOrder(QTreeWidgetItem *item, const ScanOrder &order);
+		void	updateButtons();
+};

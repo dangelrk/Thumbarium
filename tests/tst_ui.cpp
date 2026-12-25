@@ -16,6 +16,8 @@
 #include "passwordwin.h"
 #include "resample.h"
 #include "previewwin.h"
+#include "jobswin.h"
+#include "scanqueue.h"
 #include "scanwin.h"
 #include "settingswin.h"
 #include "statisticswin.h"
@@ -53,6 +55,7 @@
 #include <QTranslator>
 #include <QToolButton>
 #include <QTreeView>
+#include <QSpinBox>
 #include <QDirIterator>
 #include <QRegularExpression>
 #include <QtTest>
@@ -101,6 +104,8 @@ class TestUi : public QObject
 		void closeQuestionOutlivesJob();
 		void quitWhileRunning();
 		void refreshQuestion();
+		void jobQueue();
+		void queueIsRemembered();
 		void closeAndStart();
 		void discardQuestions();
 		void removePictures();
@@ -1771,6 +1776,110 @@ void TestUi::quitWhileRunning()
 	answer(200, QMessageBox::Yes);
 	win.close();
 	QTRY_VERIFY(!win.isVisible());
+}
+
+static ScanOrder orderFor(const QString &path, const QString &name)
+{
+	ScanOrder order;
+	order.name	 = name;
+	order.path	 = path;
+	order.type	 = FolderRecord::FR_FOLDER;
+	order.volume = MediumRecord::fromPath(path);
+	return order;
+}
+
+void TestUi::jobQueue()
+{
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(2000, 1500), "JPG");
+	QStringList		 paths;
+	for(const char *name : {"q1", "q2", "q3"}) {
+		QDir source(mDir.filePath(name));
+		QVERIFY(source.mkpath("."));
+		for(int i = 0; i < (paths.isEmpty() ? 300 : 5); i++) QVERIFY(TestFiles::write(source.filePath(QString("%1.jpg").arg(i)), jpeg));
+		paths << source.path();
+	}
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, mDir.filePath("queue.thumbarium")));
+	const auto state = [&win](int i) { return win.queue()->orders().at(i).state; };
+
+	win.enqueue(orderFor(paths.at(0), "Eins"));
+	QVERIFY(win.findChild<JobsWin *>() == nullptr);		// one alone is seen in the status bar
+	win.enqueue(orderFor(paths.at(1), "Zwei"));
+	win.enqueue(orderFor(paths.at(2), "Drei"));
+	win.enqueue(orderFor(paths.at(2), "Vier"));		// the same folder
+	QCOMPARE(win.queue()->orders().size(), 3);
+	JobsWin *jobs = win.findChild<JobsWin *>();
+	QVERIFY((jobs != nullptr) && jobs->isVisible());
+	QCOMPARE(state(0), ScanOrder::Running);
+	QCOMPARE(state(1), ScanOrder::Waiting);
+	QVERIFY(win.queue()->newNames().contains("Drei"));
+	QVERIFY(win.findChild<QAction *>("closeCatalog")->isEnabled() == false);
+
+	// the last one first, and the number of threads while it runs
+	QTreeWidget *list = jobs->findChild<QTreeWidget *>("orders");
+	QCOMPARE(list->topLevelItemCount(), 3);
+	list->setCurrentItem(list->topLevelItem(2));
+	jobs->findChild<QPushButton *>("up")->click();
+	QCOMPARE(win.queue()->orders().at(1).name, QString("Drei"));
+	list->setCurrentItem(list->topLevelItem(0));
+	jobs->findChild<QSpinBox *>("threads")->setValue(1);
+	QCOMPARE(win.queue()->orders().at(0).threads, 1);
+	QTRY_VERIFY_WITH_TIMEOUT(win.queue()->orders().at(0).medium != 0, 20000);		// it is in the catalog now
+	QTRY_VERIFY(!win.queue()->orders().at(0).text.isEmpty());
+	shot(jobs, "16-jobs");
+
+	// the paused one makes room for the next
+	jobs->findChild<QPushButton *>("pause")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(state(2), ScanOrder::Done, 30000);
+	QCOMPARE(state(1), ScanOrder::Done);
+	QCOMPARE(state(0), ScanOrder::Paused);
+	QTRY_VERIFY(!win.findChild<JobBar *>()->isRunning());
+	jobs->findChild<QPushButton *>("continueAll")->click();
+	jobs->findChild<QSpinBox *>("threads")->setValue(0);
+	QTRY_COMPARE_WITH_TIMEOUT(state(0), ScanOrder::Done, 60000);
+	jobs->findChild<QPushButton *>("clear")->click();
+	QVERIFY(win.queue()->orders().isEmpty());
+
+	DataBase db;
+	db.setFile(mDir.filePath("queue.thumbarium"));
+	QVERIFY(db.init() && db.open());
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("SELECT count(*), sum(status <> 0) FROM Entry") && query.next());
+	QCOMPARE(query.value(0).toInt(), 310);
+	QCOMPARE(query.value(1).toInt(), 0);
+	QVERIFY(query.exec("SELECT count(*) FROM Folder WHERE parent IS NULL") && query.next());
+	QCOMPARE(query.value(0).toInt(), 3);
+}
+
+// Quitting keeps what is not done; the next time it waits for the user
+void TestUi::queueIsRemembered()
+{
+	const QString file = mDir.filePath("remember.thumbarium");
+	{
+		MainWin win;
+		show(win);
+		QVERIFY(create(win, file));
+		ScanOrder order = orderFor(mDir.filePath("q1"), "Eins");
+		order.photos	= ScanJob::SmallOnly;
+		order.threads	= 1;
+		win.enqueue(order);
+		win.enqueue(orderFor(mDir.filePath("q2"), "Zwei"));
+		answer(200, QMessageBox::Yes);
+		win.close();
+		QTRY_VERIFY_WITH_TIMEOUT(!win.isVisible(), 20000);
+	}
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+	QCOMPARE(win.queue()->count(ScanOrder::Paused), 2);
+	QCOMPARE(win.queue()->orders().at(0).photos, ScanJob::SmallOnly);
+	QCOMPARE(win.queue()->orders().at(0).threads, 1);
+	QVERIFY(win.findChild<JobsWin *>()->isVisible());
+	QTest::qWait(300);
+	QVERIFY(!win.findChild<JobBar *>()->isRunning());
+	win.findChild<JobsWin *>()->findChild<QPushButton *>("continueAll")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->count(ScanOrder::Done), 2, 60000);
 }
 
 void TestUi::closeAndStart()

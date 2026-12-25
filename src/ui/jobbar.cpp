@@ -16,6 +16,11 @@ JobBar::JobBar(QWidget *parent) : QWidget(parent)
 	mText	= new QLabel;
 	mBar	= new QProgressBar;
 	mButton = new QToolButton;
+	mList	= new QToolButton;
+	mList->setObjectName("jobs");
+	mList->setText(tr("Jobs ..."));
+	mList->hide();
+	connect(mList, &QToolButton::clicked, this, &JobBar::listRequested);
 	mText->setTextFormat(Qt::PlainText);
 	mBar->setFixedWidth(140);
 	mBar->setTextVisible(true);
@@ -27,22 +32,45 @@ JobBar::JobBar(QWidget *parent) : QWidget(parent)
 	layout->addWidget(mText);
 	layout->addWidget(mBar);
 	layout->addWidget(mButton);
+	layout->addWidget(mList);
 
 	connect(mButton, &QToolButton::clicked, this, [this] {
-		if(mJob != nullptr) cancelJob();
-		else				emit continueRequested();
+		if(mJob == nullptr) {
+			emit continueRequested();
+			return;
+		}
+		if(mCanPause) emit pauseRequested();
+		cancelJob();
 	});
 	hide();
 }
 
 void JobBar::setText(const QString &text, const QString &tip)
 {
-	mText->setText(text);
+	mShown = text;
+	updateText();
 	for(QWidget *widget : {static_cast<QWidget *>(mText), static_cast<QWidget *>(mBar)}) widget->setToolTip(tip.isEmpty() ? QString() : "<span>" + tip.toHtmlEscaped().replace('\n', "<br>") + "</span>");
 }
 
-void JobBar::start(Job *job, bool canPause)
+void JobBar::updateText()
 {
+	QString text = mShown;
+
+	if((mJob != nullptr) && !mName.isEmpty()) text.prepend(mName + ": ");
+	if((mJob != nullptr) && (mWaiting > 0))	  text += " (" + tr("%n waiting", nullptr, mWaiting) + ")";
+	mText->setText(text);
+}
+
+void JobBar::setWaiting(int jobs)
+{
+	mWaiting = jobs;
+	mList->setVisible(jobs > 0);
+	updateText();
+}
+
+void JobBar::start(Job *job, bool canPause, const QString &name)
+{
+	mName	  = name;
 	mJob	  = job;
 	mCanPause = canPause;
 	mTimer.invalidate();
@@ -84,6 +112,7 @@ void JobBar::cancelJob()
 	mButton->setEnabled(false);
 	mBar->setRange(0, 0);
 	setText(tr("Stopping, waiting for the drive ..."), QString());
+	emit described(mShown, -1.0);
 }
 
 QString JobBar::formatTime(qint64 seconds)
@@ -124,5 +153,6 @@ void JobBar::showProgress(const JobProgress &state)
 		if((mTimer.elapsed() > 5000) && (progress > 0.0005)) parts << tr("%1 left").arg(formatTime(static_cast<qint64>(mTimer.elapsed() / 1000.0 / progress * (1.0 - fraction))));
 	}
 
+	emit described(parts.join(", ") + (state.item.isEmpty() ? QString() : "\n" + state.item), fraction);
 	setText(parts.join(", "), mJob->title() + (state.item.isEmpty() ? QString() : "\n" + state.item));
 }

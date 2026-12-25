@@ -22,7 +22,7 @@
 
 #include <memory>
 
-ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
+ScanWin::ScanWin(DataBase *db, QWidget *parent, const QStringList &taken) : QDialog(parent), mDB(db), mTaken(taken)
 {
 	setWindowTitle(tr("Add medium"));
 	setMinimumWidth(520);
@@ -92,6 +92,11 @@ QComboBox *ScanWin::createTypeBox()
 	return box;
 }
 
+bool ScanWin::isTaken(const QString &name) const
+{
+	return mTaken.contains(name) || mDB->folderExists(name, FolderRecord::TopLevel);
+}
+
 QString ScanWin::path() const
 {
 	return QDir::fromNativeSeparators(mPath->text().trimmed());
@@ -132,7 +137,7 @@ void ScanWin::choosePath()
 	const QString	   name	  = whole ? medium.label : QDir(chosen).dirName();
 	if(!name.isEmpty() && (mName->text().isEmpty() || (mName->text() == mProposedName))) {
 		mProposedName = name;
-		for(int i = 2; mDB->folderExists(mProposedName, FolderRecord::TopLevel); i++) mProposedName = QString("%1 (%2)").arg(name).arg(i);
+		for(int i = 2; isTaken(mProposedName); i++) mProposedName = QString("%1 (%2)").arg(name).arg(i);
 		mName->setText(mProposedName);
 	}
 	if(medium.isOptical()) {
@@ -162,7 +167,7 @@ void ScanWin::accept()
 		QMessageBox::warning(this, windowTitle(), tr("This folder does not exist."));
 		return;
 	}
-	if(mDB->folderExists(name(), FolderRecord::TopLevel)) {
+	if(isTaken(name())) {
 		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name or use \"Refresh\".").arg(name().toHtmlEscaped()));
 		return;
 	}

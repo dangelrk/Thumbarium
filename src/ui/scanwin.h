@@ -21,7 +21,8 @@ class ScanWin : public QDialog
 	Q_OBJECT
 
 	public:
-		ScanWin(DataBase *db, QWidget *parent = nullptr);
+		// "taken": names that are not in the catalog yet, but will be
+		ScanWin(DataBase *db, QWidget *parent = nullptr, const QStringList &taken = {});
 
 		QString			   path() const;
 		QString			   name() const;
@@ -39,6 +40,8 @@ class ScanWin : public QDialog
 
 	private:
 		DataBase	*mDB;
+		QStringList	 mTaken;
+		bool		 isTaken(const QString &name) const;
 		QLineEdit	*mPath;
 		QLineEdit	*mName;
 		QComboBox	*mType;

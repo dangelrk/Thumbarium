@@ -79,7 +79,7 @@ Job::Result RemoveJob::work()
 	report(state, true);
 
 	const QString	   error = tr("The catalog cannot be written.");
-	const QString	   gone	 = tr("The medium \"%1\" is no longer in the catalog as it was, another program has changed it. Nothing was removed.").arg(mName);
+	const QString	   gone	 = tr("The medium \"%1\" is no longer in the catalog as it was, another program has changed it.").arg(mName);
 	bool			   same	 = false;
 	QList<DataBase::Id> folders;
 	QSqlQuery			query = db.newQuery();
@@ -137,7 +137,7 @@ Job::Result RemoveJob::work()
 	}
 	if(!ok || !db.commit()) {
 		db.rollback();
-		return fail(error);
+		return fail(same ? error : gone);
 	}
 
 	// the medium is gone now, whatever happens to the file size

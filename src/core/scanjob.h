@@ -221,6 +221,7 @@ class ScanJob final : public Job
 		QList<NewFile>	   mNewFiles;
 		QList<ChangedFile> mChanged;
 		QList<Shifted>	   mShifted;		// the same files, but their time moved by whole hours
+		QHash<int, int>	   mHours;			// by how many hours the times moved, and of how many files
 		QList<Unread>	   mUnread;			// unchanged, but there is more to know now
 		QList<NewName>	   mFileNames;		// only spelled differently
 		QList<NewName>	   mFolderNames;

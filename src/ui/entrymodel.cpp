@@ -211,7 +211,8 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 		const QString normal = text.normalized(QString::NormalizationForm_C);
 		if(!filter.regex) return normal.contains(filter.text, Qt::CaseInsensitive);
 		const QRegularExpressionMatch match = pattern.match(normal);
-		tooComplex = tooComplex || !match.isValid();
+		// a very long text is too much even for good ones, that one is left out
+		tooComplex = tooComplex || (!match.isValid() && (normal.size() <= 1000));
 		return match.hasMatch();
 	};
 	if(fits(item.name)) return true;

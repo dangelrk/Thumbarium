@@ -1974,7 +1974,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Files with this name are not listed when a medium is read, it would seem to be missing.</source>
+            <source>Files with such a name are not listed when a medium is read, so this one would seem to be missing.</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -2211,7 +2211,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>The medium &quot;%1&quot; is no longer in the catalog as it was, another program has changed it. Nothing was removed.</source>
+            <source>The medium &quot;%1&quot; is no longer in the catalog as it was, another program has changed it.</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

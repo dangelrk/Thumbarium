@@ -44,7 +44,7 @@ QString OriginalFile::nameProblem(const QString &name)
 
 QString OriginalFile::originalProblem(const QString &name)
 {
-	if(FolderListing::isIgnored(name)) return QCoreApplication::translate("OriginalFile", "Files with this name are not listed when a medium is read, it would seem to be missing.");
+	if(FolderListing::isIgnored(name)) return QCoreApplication::translate("OriginalFile", "Files with such a name are not listed when a medium is read, so this one would seem to be missing.");
 	return nameProblem(name);
 }
 

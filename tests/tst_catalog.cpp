@@ -2753,12 +2753,23 @@ void TestCatalog::daylightSavingTime()
 	count("UPDATE Entry SET mtime = mtime + 3600 WHERE filename = 'a.jpg'");
 	count("UPDATE Entry SET mtime = mtime + 600 WHERE filename = 'b.jpg'");
 
-	const int		 before = count("SELECT mtime FROM Entry WHERE filename = 'a.jpg'");
 	ScanJob::Summary summary;
 	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
 	QCOMPARE(summary.changed, 1);
-	// the catalog has the time of now, or the original could not be renamed any more
-	QCOMPARE(count("SELECT mtime FROM Entry WHERE filename = 'a.jpg'"), before - 3600);
+
+	// The clock moved for all: without a fingerprint only the time tells that an original is
+	// still the same. With one the content has to be compared, so there it stays.
+	count("UPDATE Entry SET mtime = mtime + 3600 WHERE filename = 'b.jpg'");		// the other one still has it from above
+	count("UPDATE Entry SET fingerprint = NULL WHERE filename = 'b.jpg'");
+	const int a = count("SELECT mtime FROM Entry WHERE filename = 'a.jpg'"), b = count("SELECT mtime FROM Entry WHERE filename = 'b.jpg'");
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT mtime FROM Entry WHERE filename = 'a.jpg'"), a);
+	QCOMPARE(count("SELECT mtime FROM Entry WHERE filename = 'b.jpg'"), b - 3600);
+
+	// only one moved: that may be another file
+	count("UPDATE Entry SET mtime = mtime - 7200, fingerprint = NULL WHERE filename = 'b.jpg'");
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT mtime FROM Entry WHERE filename = 'b.jpg'"), b - 3600 - 7200);
 }
 
 void TestCatalog::changedToUnreadable()

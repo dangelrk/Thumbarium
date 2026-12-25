@@ -352,6 +352,7 @@ void MainWin::createWidgets()
 	mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateCount);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateActions);
+	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { mKeepChanged = true; });
 	connect(mList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::entryChanged);
 	// after the view did its part
 	connect(mEntries, &QAbstractItemModel::modelAboutToBeReset, this, &MainWin::keepPlace);
@@ -1134,11 +1135,15 @@ void MainWin::keepPlace()
 	}
 	// Exactly what is selected: also nothing, or without the current one. When it comes
 	// back from an empty list there is nothing new to know.
-	if(current.isValid()) {
+	const QModelIndexList selected = mList->selectionModel()->selectedIndexes();
+	if(current.isValid() || !selected.isEmpty()) {
 		mKeepFiles.clear();
-		mKeepSelected = mList->selectionModel()->isSelected(current);
-		const QModelIndexList selected = mList->selectionModel()->selectedIndexes();
-		for(const QModelIndex &index : selected) if(!mEntries->item(index.row()).isFolder) mKeepFiles << mEntries->item(index.row()).id;
+		mKeepSelected = current.isValid() && mList->selectionModel()->isSelected(current);
+		if(current.isValid()) mKeepCurrent = keptOf(mEntries->item(current.row()));
+		for(const QModelIndex &index : selected) {
+			const EntryModel::Item &item = mEntries->item(index.row());
+			if(!item.isFolder) mKeepFiles.insert(item.id, keptOf(item));
+		}
 	}
 	mKeepScroll = mList->verticalScrollBar()->value();
 	mKeepTop	= 0;
@@ -1172,17 +1177,35 @@ void MainWin::sortNow(const std::function<void()> &sort)
 	mFollow = false;
 }
 
-// "row": where the current one is now
+// The same file: maybe changed, or renamed just now, but not both
+bool MainWin::isKept(const Kept &before, const EntryModel::Item &item)
+{
+	return (before.folder == item.folder) && ((before.name == item.name) || ((before.size == item.size) && (before.modified == item.modified)));
+}
+
+// Where the current one is now, -1 if it is not there
+int MainWin::keptRow() const
+{
+	if(mKeepEntry == 0) return -1;
+	const int row = mKeepFolder ? mEntries->rowOfFolder(mKeepEntry) : mEntries->rowOf(mKeepEntry);
+	return ((row >= 0) && (mKeepFolder || isKept(mKeepCurrent, mEntries->item(row)))) ? row : -1;
+}
+
+// "row": see keptRow(). Without it the others stay selected.
 void MainWin::selectKept(int row)
 {
 	QItemSelection files;
 	int			   first = -1;
 
-	mList->selectionModel()->setCurrentIndex(mEntries->index(row), QItemSelectionModel::NoUpdate);
-	if(mKeepFolder && mKeepSelected) files.select(mEntries->index(row), mEntries->index(row));
+	if(row >= 0) mList->selectionModel()->setCurrentIndex(mEntries->index(row), QItemSelectionModel::NoUpdate);
+	if((row >= 0) && mKeepFolder && mKeepSelected) files.select(mEntries->index(row), mEntries->index(row));
 	// in ranges, one by one would take forever
-	for(int i = mEntries->folderCount(); i <= mEntries->rowCount(); i++) {
-		const bool wanted = (i < mEntries->rowCount()) && mKeepFiles.contains(mEntries->item(i).id);
+	for(int i = mEntries->folderCount(); !mKeepFiles.isEmpty() && (i <= mEntries->rowCount()); i++) {
+		bool wanted = false;
+		if(i < mEntries->rowCount()) {
+			const auto kept = mKeepFiles.constFind(mEntries->item(i).id);
+			wanted = (kept != mKeepFiles.constEnd()) && isKept(*kept, mEntries->item(i));
+		}
 		if(wanted && (first < 0)) first = i;
 		if(wanted || (first < 0)) continue;
 		files.select(mEntries->index(first), mEntries->index(i - 1));
@@ -1193,7 +1216,7 @@ void MainWin::selectKept(int row)
 
 void MainWin::restorePlace()
 {
-	const int row = (mKeepEntry == 0) ? -1 : mKeepFolder ? mEntries->rowOfFolder(mKeepEntry) : mEntries->rowOf(mKeepEntry);
+	const int row = keptRow();
 
 	if(mAnother) {
 		mList->setBatchSize(LayoutBatch);
@@ -1208,11 +1231,12 @@ void MainWin::restorePlace()
 		if(top >= 0) mList->verticalScrollBar()->setValue(mKeepScroll + mList->visualRect(mEntries->index(top)).top() - mKeepOffset);
 	}
 	const bool follow = mAnother || mFollow || mKeepVisible;
-	mAnother = false;
-	if(row >= 0) {
+	mAnother	 = false;
+	mKeepChanged = false;
+	if((row >= 0) || !mKeepFiles.isEmpty()) {
 		const QSignalBlocker block(mList->selectionModel());
 		selectKept(row);
-		if(follow) mList->scrollTo(mEntries->index(row));
+		if(follow && (row >= 0)) mList->scrollTo(mEntries->index(row));
 	}
 	// Nothing to show again for the same file: that would take away the picture
 	// that was chosen of a film
@@ -1227,8 +1251,9 @@ void MainWin::listLoaded(bool quietly)
 	// Later nothing moves by itself, somebody may be looking at it
 	if(!quietly && !mEntries->isSorted() && !mList->currentIndex().isValid() && (mList->verticalScrollBar()->value() == 0)) mEntries->sort();
 
-	const int row = ((mKeepEntry == 0) || mList->currentIndex().isValid()) ? -1 : mKeepFolder ? mEntries->rowOfFolder(mKeepEntry) : mEntries->rowOf(mKeepEntry);
-	if(row >= 0) selectKept(row);
+	// some may have come only after the first ones
+	const int row = keptRow();
+	if(!mKeepChanged && ((row >= 0) || !mKeepFiles.isEmpty()) && (!mList->currentIndex().isValid() || (mList->currentIndex().row() == row))) selectKept(row);
 	mKeepEntry = 0;
 	mKeepFiles.clear();
 	mFollow	   = false;
@@ -1255,6 +1280,7 @@ void MainWin::sortingChanged()
 	sortNow([this] { mEntries->setSorting(static_cast<EntryModel::SortKey>(mSort->currentIndex()), mDescending->isChecked() ? Qt::DescendingOrder : Qt::AscendingOrder); });
 	if(!mList->currentIndex().isValid()) mList->scrollToTop();
 	mKeepEntry = 0;
+	mKeepFiles.clear();
 }
 
 void MainWin::updateCount()
@@ -1899,7 +1925,7 @@ void MainWin::jobFinished(Job *job)
 	const auto tell = [&] {
 		updateOffer();
 		if(job->result() == Job::Failed) {
-			if(!told) QMessageBox::critical(this, job->title(), job->errorText());
+			if(!told) QMessageBox::critical(this, job->title(), plain(job->errorText()));
 		} else if(done.finished) {
 			done.finished();
 		}
@@ -1925,7 +1951,8 @@ void MainWin::enqueue(const ScanOrder &order)
 		}
 		// Another order for the same medium takes its place, but not what was chosen before
 		if(wanted.photos == ScanJob::Automatic) wanted.photos = known->photos;
-		wanted.threads = known->threads;
+		wanted.threads	   = known->threads;
+		wanted.retryFailed = wanted.retryFailed || known->retryFailed;
 		mQueue->remove(known->number);
 	}
 	for(const ScanOrder &known : mQueue->orders()) {

@@ -231,8 +231,18 @@ class MainWin : public QMainWindow
 		bool				mAnother	 = false;	// another list comes: forget the place in this one
 		DataBase::Id		mKeepEntry	 = 0;		// to be selected again
 		bool				mKeepFolder	 = false;	// ... which is one
-		QSet<DataBase::Id>	mKeepFiles;				// all that were selected
+		// All that were selected. Numbers are given again: another file must never be
+		// selected in place of one that was removed, the originals may be deleted next.
+		struct Kept {
+			DataBase::Id folder	  = 0;
+			QString		 name;
+			qint64		 size	  = 0;
+			qint64		 modified = 0;
+		};
+		QHash<DataBase::Id, Kept> mKeepFiles;
+		Kept				mKeepCurrent;			// what mKeepEntry was
 		bool				mKeepSelected = false;	// the current one, if it is a folder
+		bool				mKeepChanged = false;	// somebody has selected something else since
 		bool				mKeepVisible = false;
 		int					mKeepScroll	 = 0;
 		DataBase::Id		mKeepTop	 = 0;		// the first one on the screen
@@ -249,6 +259,9 @@ class MainWin : public QMainWindow
 		void		 keepPlace();
 		void		 restorePlace();
 		void		 selectKept(int row);
+		int			 keptRow() const;
+		static Kept	 keptOf(const EntryModel::Item &item) { return {item.folder, item.name, item.size, item.modified}; }
+		static bool	 isKept(const Kept &before, const EntryModel::Item &item);
 		static QString tooComplexText();
 		int			 firstVisible() const;
 		void		 sortNow(const std::function<void()> &sort);

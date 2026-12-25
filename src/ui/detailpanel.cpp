@@ -129,15 +129,19 @@ void DetailPanel::updateIcons()
 // The places where a name may break are invisible, but with them in it nobody finds the file
 void DetailPanel::cleanClipboard(QClipboard::Mode mode)
 {
-	QClipboard	 *clipboard = QGuiApplication::clipboard();
-	const auto	  letters	= [](QString value) { return value.removeIf([](QChar c) { return !c.isPrint() || c.isSpace(); }); };
-	QString		  text		= clipboard->text(mode);
+	const QChar place(0x200b);
+	const QString name = mName->selectedText(), data = mData->selectedText();
 
-	if(!text.contains(QChar(0x200b))) return;
-	// nothing that comes from elsewhere; not every system tells at this moment whose it is
-	const QString copied = letters(text);
-	if((copied != letters(mName->selectedText())) && (copied != letters(mData->selectedText()))) return;
-	clipboard->setText(text.remove(QChar(0x200b)), mode);
+	// Asked first: what others have copied is none of our business. Not every system
+	// tells at this moment whose it is.
+	if(!name.contains(place) && !data.contains(place)) return;
+	// lines and columns are separated in another way there
+	const auto	  letters	= [](QString value) { return value.removeIf([](QChar c) { return c.isSpace() || c.isNonCharacter(); }); };
+	QClipboard	 *clipboard = QGuiApplication::clipboard();
+	QString		  text		= clipboard->text(mode);
+	const QString copied	= letters(text);
+	if(!text.contains(place) || ((copied != letters(name)) && (copied != letters(data)))) return;
+	clipboard->setText(text.remove(place), mode);
 }
 
 void DetailPanel::addRow(const QString &label, const QString &text, const QString &link)

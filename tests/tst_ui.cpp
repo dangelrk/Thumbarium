@@ -119,6 +119,8 @@ class TestUi : public QObject
 		void oneMediumWithoutList();
 		void failedIsRemembered();
 		void selectionStays();
+		void selectionOfRemoved();
+		void selectionInBatches();
 		void complexPattern();
 		void copiedName();
 		void renamedOrder();
@@ -2739,6 +2741,81 @@ void TestUi::selectionStays()
 	QVERIFY(check());
 }
 
+static QStringList selectedNames(const MainWin &win)
+{
+	QStringList			  result;
+	const QModelIndexList selected = win.findChild<QListView *>("files")->selectionModel()->selectedIndexes();
+	for(const QModelIndex &index : selected) result << win.entries()->item(index.row()).name;
+	result.sort();
+	return result;
+}
+
+// The number of a removed file is given to the next one, but not that it was selected
+void TestUi::selectionOfRemoved()
+{
+	const QString file = mDir.filePath("reused.thumbarium");
+	QVERIFY(fill("reused.thumbarium", 20));
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+	QVERIFY(findAll(win));
+	QListView  *list   = win.findChild<QListView *>("files");
+	const auto	select = [&](const QList<DataBase::Id> &files) {		// the last one is the current one
+		list->clearSelection();
+		for(const DataBase::Id id : files) list->selectionModel()->setCurrentIndex(win.entries()->index(win.entries()->rowOf(id)), QItemSelectionModel::Select);
+	};
+	const auto replace = [&](const QString &name) {
+		DataBase db;
+		db.setFile(file);
+		if(!db.init() || !db.open()) return false;
+		QSqlQuery query = db.newQuery();
+		return query.exec("DELETE FROM Entry WHERE id = 20") && query.exec("INSERT INTO Entry (filename, folder, generictype, filesize, mtime) SELECT '" + name + "', folder, 1, length('" + name + "') * 100, 99 FROM Entry WHERE id = 1") && (query.lastInsertId().toInt() == 20);
+	};
+	const auto reload = [&] {
+		win.findChild<QLineEdit *>("search")->setText((win.findChild<QLineEdit *>("search")->text() == ".jpg") ? "jpg" : ".jpg");
+		return QTest::qWaitFor([&] { return win.entries()->isBusy(); }, 2000) && ready(win);
+	};
+	select({3, 20});
+	QVERIFY(replace("Neu.jpg") && reload());
+	QVERIFY(win.entries()->rowOf(20) >= 0);
+	QCOMPARE(selectedNames(win), QStringList("Bild 3.jpg"));
+	select({20, 3});
+	QVERIFY(replace("Neuer.jpg") && reload());
+	QCOMPARE(selectedNames(win), QStringList("Bild 3.jpg"));
+
+	// without a current one, or when it is not in the list any more
+	list->selectionModel()->clear();
+	list->selectionModel()->select(QItemSelection(win.entries()->index(0), win.entries()->index(2)), QItemSelectionModel::Select);
+	const QStringList before = selectedNames(win);
+	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortSize);
+	QCOMPARE(selectedNames(win), before);
+	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortName);
+	select({10, 11, 12, 1});
+	win.findChild<QLineEdit *>("search")->setText("Bild 11");
+	QTRY_VERIFY(!win.isLoading() && (win.entries()->fileCount() == 1));
+	QCOMPARE(selectedNames(win), QStringList("Bild 11.jpg"));
+}
+
+void TestUi::selectionInBatches()
+{
+	QVERIFY(fill("batches.thumbarium", 200000));
+	MainWin win;
+	show(win);
+	win.entries()->setLimit(1000000);
+	QVERIFY(open(win, mDir.filePath("batches.thumbarium")));
+	QLineEdit *search = win.findChild<QLineEdit *>("search");
+	QListView *list	  = win.findChild<QListView *>("files");
+	const auto find	  = [&](const QString &text) {
+		search->setText(text);
+		return QTest::qWaitFor([&] { return win.entries()->isBusy(); }, 5000) && QTest::qWaitFor([&] { return !win.isLoading() && (win.entries()->fileCount() == 200000); }, 60000);
+	};
+	QVERIFY(find("Bild"));
+	list->setCurrentIndex(win.entries()->index(win.entries()->rowOf(5)));
+	list->selectionModel()->select(win.entries()->index(win.entries()->rowOf(199995)), QItemSelectionModel::Select);
+	QVERIFY(find("Bil"));
+	QCOMPARE(selectedNames(win), (QStringList{"Bild 199995.jpg", "Bild 5.jpg"}));
+}
+
 // Some expressions would take minutes for a single name
 void TestUi::complexPattern()
 {
@@ -2788,6 +2865,10 @@ void TestUi::copiedName()
 	name->setSelection(0, static_cast<int>(name->text().size()));
 	QTest::keySequence(name, QKeySequence::Copy);
 	QTRY_COMPARE(QGuiApplication::clipboard()->text(), item.name);
+	const QString foreign = QString::fromUtf8("\xf0\x9f\x98\x80") + QChar(0x200b);		// of another program
+	QGuiApplication::clipboard()->setText(foreign);
+	QTest::qWait(50);
+	QCOMPARE(QGuiApplication::clipboard()->text(), foreign);
 	QGuiApplication::clipboard()->setText(before);
 }
 

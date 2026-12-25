@@ -434,6 +434,7 @@ void ScanJob::forgetListing()
 	mNewFiles.clear();
 	mChanged.clear();
 	mShifted.clear();
+	mHours.clear();
 	mUnread.clear();
 	mFileNames.clear();
 	mFolderNames.clear();
@@ -663,7 +664,12 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 		if(entry.name != file.name) mFileNames << NewName{entry.id, file.name, entry.name};
 
 		const bool equal = FolderListing::isSame(entry.size, entry.modified, file);
-		if(equal && (qAbs(entry.modified - file.modified) > 2)) mShifted << Shifted{entry.id, entry.modified, file.modified};
+		if(equal) {
+			const int hours = qRound((file.modified - entry.modified) / 3600.0);
+			mHours[hours]++;
+			// With a fingerprint the content decides before an original is changed, that must stay so
+			if((hours != 0) && (entry.unread || entry.passed)) mShifted << Shifted{entry.id, entry.modified, file.modified};
+		}
 		if(!equal) {
 			mSummary.changed++;
 			mChanged << ChangedFile{entry.id, entry.status, file};
@@ -1008,8 +1014,14 @@ Job::Result ScanJob::enterChanges(DataBase &db)
 		return query.exec();
 	});
 
-	// By whole hours, see isSame(). An original is only changed if its time is the one
-	// in the catalog.
+	// By whole hours, see isSame(). An original is only changed if its time is the one in
+	// the catalog. A clock moves nearly all files alike, otherwise it may be another file.
+	int equal = 0;
+	for(const int files : std::as_const(mHours)) equal += files;
+	mShifted.removeIf([&](const Shifted &file) {
+		const int files = mHours.value(qRound((file.now - file.before) / 3600.0));
+		return (files < 2) || (files < equal * 0.9);
+	});
 	ok = ok && portions(mShifted.size(), "UPDATE Entry SET mtime = ? WHERE id = ? AND mtime = ?", [&](QSqlQuery &query, qsizetype i) {
 		query.bindValue(0, mShifted.at(i).now);
 		query.bindValue(1, mShifted.at(i).id);

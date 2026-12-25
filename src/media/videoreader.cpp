@@ -309,7 +309,7 @@ QImage Film::frameAt(qint64 ms, bool exact, int maxSide)
 
 	// Some formats only find a time, not a key frame, and nothing before the
 	// next key frame can be decoded. If that comes too late, start earlier.
-	for(const qint64 earlier : {0, 2000, 10000, -1}) {
+	for(const qint64 earlier : {0, 2000, 10000, 60000, 300000, -1}) {
 		const int64_t start = (earlier < 0) ? ((mStream->start_time != AV_NOPTS_VALUE) ? mStream->start_time : 0) : target - units(earlier);
 		if(av_seek_frame(mFormat, mStream->index, start, AVSEEK_FLAG_BACKWARD) < 0) {
 			if(earlier < 0) break;

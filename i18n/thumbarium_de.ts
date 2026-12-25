@@ -1974,8 +1974,8 @@
             <translation>Die Datei ließ sich nicht bis zum Ende lesen.</translation>
         </message>
         <message>
-            <source>Files with this name are not listed when a medium is read, it would seem to be missing.</source>
-            <translation>Dateien mit diesem Namen werden beim Einlesen eines Mediums übergangen, sie würde als fehlend gelten.</translation>
+            <source>Files with such a name are not listed when a medium is read, so this one would seem to be missing.</source>
+            <translation>Dateien mit so einem Namen werden beim Einlesen übergangen, diese würde danach als fehlend gelten.</translation>
         </message>
     </context>
     <context>
@@ -2211,8 +2211,8 @@
             <translation>Medium entfernen</translation>
         </message>
         <message>
-            <source>The medium &quot;%1&quot; is no longer in the catalog as it was, another program has changed it. Nothing was removed.</source>
-            <translation>Das Medium „%1“ ist nicht mehr so im Katalog wie vorher, ein anderes Programm hat ihn geändert. Es wurde nichts entfernt.</translation>
+            <source>The medium &quot;%1&quot; is no longer in the catalog as it was, another program has changed it.</source>
+            <translation>Das Medium „%1“ ist nicht mehr so im Katalog wie vorher, ein anderes Programm hat ihn geändert.</translation>
         </message>
     </context>
     <context>

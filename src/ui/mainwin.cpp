@@ -1563,6 +1563,7 @@ void MainWin::editDetails()
 		const auto skipped = std::make_shared<int>(0);
 		write([refs, edits, skipped](DataBase &db) { return EntryMeta::write(&db, refs, edits, *skipped); }, [this, refs, skipped, done](bool ok) {
 			done(ok ? QString() : tr("The catalog cannot be written."));
+			if(ok) mEntries->recount();
 			if(ok && (*skipped > 0)) QMessageBox::warning(this, tr("Details"), tr("%n file(s) are no longer in the catalog as they were, nothing was written for them.", nullptr, *skipped));
 			for(const EntryRef &file : refs) if(file.id == mDetail->entry()) entryChanged();
 		});
@@ -1787,6 +1788,7 @@ void MainWin::closeEvent(QCloseEvent *event)
 	}
 
 	if(!finishWrites()) {
+		mCloseAfterJob = false;		// the user wants to stay
 		event->ignore();
 		return;
 	}

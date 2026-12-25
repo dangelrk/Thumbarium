@@ -137,6 +137,7 @@ class EntryModel : public QAbstractListModel
 		typedef QHash<DataBase::Id, qint64> Hits;
 		const Hits &hits() const { return mHits; }
 		bool		isCounting() const { return mCounting; }
+		void		recount() { countHits(true); }		// what is searched has changed
 
 		int		 rowCount(const QModelIndex &parent = QModelIndex()) const override;
 		QVariant data(const QModelIndex &index, int role) const override;

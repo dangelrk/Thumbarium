@@ -118,7 +118,7 @@ const QList<Tags::Language> &Tags::languages()
 static int languageIndex(const QString &code)
 {
 	const QList<Tags::Language> &list  = Tags::languages();
-	const auto					 found = std::find_if(list.cbegin(), list.cend(), [&code](const Tags::Language &language) { return language.code == code; });
+	const auto					 found = std::find_if(list.cbegin(), list.cend(), [&code](const Tags::Language &language) { return language.tags.contains(code); });		// a Norwegian system says "nb" or "nn"
 
 	return (found == list.cend()) ? -1 : static_cast<int>(found - list.cbegin());
 }

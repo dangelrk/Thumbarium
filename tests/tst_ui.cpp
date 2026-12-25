@@ -33,6 +33,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QScrollBar>
+#include <QSqlError>
 #include <QSlider>
 #include <QListWidget>
 #include <QMenu>
@@ -598,6 +599,8 @@ void TestUi::audioTags()
 	pick(QString());
 	QCOMPARE(Tags::audioLanguage(), QString());
 	QVERIFY(Tags::of(item).contains(Tag{Tag::Audio, "AC3"}));
+	Tags::setAudioLanguage("nb");		// what a Norwegian system says
+	QCOMPARE(Tags::audioLanguage(), QString("no"));
 	pick("de");
 
 	// the catalog has it
@@ -659,6 +662,19 @@ void TestUi::hitsInTree()
 	QTRY_VERIFY(!place(-1).data(FolderModel::HitsRole).isValid());
 	search->setText("Bild 2");
 	QTRY_COMPARE(hits(2), 2);
+
+	// somebody entered details meanwhile
+	search->setText("Oma");
+	QTRY_VERIFY(!place(-1).data(FolderModel::HitsRole).isValid() && !win.entries()->isCounting() && !win.isLoading());
+	{
+		DataBase db;
+		db.setFile(mDir.filePath("hits.thumbarium"));
+		QVERIFY(db.init() && db.open());
+		QSqlQuery query = db.newQuery();
+		QVERIFY2(query.exec("INSERT INTO Detail (entry, codec, title) SELECT min(id), 'jpeg', 'Oma' FROM Entry"), qPrintable(query.lastError().text()));
+	}
+	win.entries()->recount();
+	QTRY_COMPARE(hits(-1), 1);
 	search->clear();
 	QTRY_VERIFY(!place(-1).data(FolderModel::HitsRole).isValid());
 }

@@ -35,6 +35,7 @@ class FolderTree
 		int				   find(DataBase::Id id) const { return mIndex.value(id, -1); }
 		QString			   path(DataBase::Id id, const QString &separator = " / ") const;	// with the medium
 		DataBase::Id	   medium(DataBase::Id id) const;		// TopLevel if it is unknown
+		QString			   token(DataBase::Id medium) const { return mTokens.value(medium); }		// tells it from another one with the same number
 		QSet<DataBase::Id> below(DataBase::Id id) const;		// and itself
 		bool			   isSame(const FolderTree &other) const;
 		// All files up to this number are in one of these folders, later ones perhaps not
@@ -43,6 +44,7 @@ class FolderTree
 	private:
 		QList<Node>				 mNodes;
 		QHash<DataBase::Id, int> mIndex;
+		QHash<DataBase::Id, QString> mTokens;	// of the media
 		DataBase::Id			 mHighest = 0;
 };
 typedef std::shared_ptr<const FolderTree> FolderTreePointer;

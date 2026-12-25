@@ -4,6 +4,7 @@
 #include "appearance.h"
 #include "appsettings.h"
 #include "catalogjobs.h"
+#include "detailpanel.h"
 #include "entrydetail.h"
 #include "entrymeta.h"
 #include "exportwin.h"
@@ -25,6 +26,8 @@
 #include "testfiles.h"
 
 #include <QCheckBox>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -115,6 +118,10 @@ class TestUi : public QObject
 		void exclusiveComesFirst();
 		void oneMediumWithoutList();
 		void failedIsRemembered();
+		void selectionStays();
+		void complexPattern();
+		void copiedName();
+		void renamedOrder();
 		void closeAndStart();
 		void discardQuestions();
 		void removePictures();
@@ -2509,7 +2516,7 @@ void TestUi::removeIsFast()
 
 	QElapsedTimer timer;
 	timer.start();
-	RemoveJob job(file, 1);
+	RemoveJob job(file, 1, QString(), "CD");
 	job.start();
 	QVERIFY(job.wait(60000));
 	qInfo() << "10000 files removed in" << timer.elapsed() << "ms";
@@ -2679,6 +2686,151 @@ void TestUi::outageInSearch()
 	QCOMPARE(files.size(), 60000);
 	win.findChild<JobBar *>()->cancelJob();
 	QVERIFY(ready(win));
+}
+
+// Whatever reloads or sorts the list: exactly the same files, or the wrong ones are deleted
+void TestUi::selectionStays()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
+	QVERIFY(findAll(win));
+	QListView *list = win.findChild<QListView *>("files");
+	QComboBox *sort = win.findChild<QComboBox *>("sort");
+	const auto names = [&] {
+		QStringList			  result;
+		const QModelIndexList selected = list->selectionModel()->selectedIndexes();
+		for(const QModelIndex &index : selected) result << win.entries()->item(index.row()).name;
+		result.sort();
+		return result;
+	};
+	const auto click = [&](int row, Qt::KeyboardModifiers keys) { QTest::mouseClick(list->viewport(), Qt::LeftButton, keys, list->visualRect(win.entries()->index(row)).center()); };
+	const auto check = [&] {
+		const QStringList before  = names();
+		const QString	  current = win.entries()->item(list->currentIndex().row()).name;
+		for(const int key : {EntryModel::SortSize, EntryModel::SortName}) {
+			sort->setCurrentIndex(key);
+			if((names() != before) || (win.entries()->item(list->currentIndex().row()).name != current)) return false;
+		}
+		return true;
+	};
+
+	click(0, Qt::NoModifier);
+	QVERIFY(check());
+	click(1, Qt::ControlModifier);
+	click(2, Qt::ControlModifier);
+	QCOMPARE(names().size(), 3);
+	QVERIFY(check());
+	click(2, Qt::ControlModifier);		// the current one is not selected any more
+	QCOMPARE(names().size(), 2);
+	QVERIFY(check());
+	click(0, Qt::NoModifier);
+	click(3, Qt::ControlModifier);
+	click(3, Qt::ControlModifier);
+	QCOMPARE(names().size(), 1);
+	QVERIFY(check());
+	click(0, Qt::NoModifier);
+	click(0, Qt::ControlModifier);
+	QCOMPARE(names(), QStringList());
+	QVERIFY(check());
+	list->selectAll();
+	click(4, Qt::ControlModifier);
+	QCOMPARE(names().size(), 499);
+	QVERIFY(check());
+}
+
+// Some expressions would take minutes for a single name
+void TestUi::complexPattern()
+{
+	const QString file = mDir.filePath("complex.thumbarium");
+	{
+		DataBase db;
+		db.setFile(file);
+		QVERIFY(db.init() && db.create() && TestFiles::selectTypes(db) && db.beginTransaction());
+		const DataBase::Id folder = db.resolveFolderPath("CD", "A", FolderRecord::FR_CD, true);
+		QSqlQuery query = db.newQuery();
+		query.prepare("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) INSERT INTO Entry (filename, folder, generictype, filesize, mtime) SELECT 'Holiday_pictures_of_the_family_' || i || '.jpg', ?, 1, i, i FROM n");
+		query.addBindValue(folder);
+		QVERIFY(query.exec() && db.commit());
+	}
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+	win.findChild<QAction *>("regex")->setChecked(true);
+	QElapsedTimer timer;
+	timer.start();
+	win.findChild<QLineEdit *>("search")->setText("^(\\w+\\s?)*$");
+	QTRY_VERIFY_WITH_TIMEOUT(win.entries()->isTooComplex(), 5000);
+	QTRY_VERIFY_WITH_TIMEOUT(!win.entries()->isBusy() && !win.entries()->isCounting(), 5000);
+	QVERIFY(win.entries()->hits().isEmpty());
+	QVERIFY(timer.elapsed() < 8000);
+	win.findChild<QLineEdit *>("search")->setText("family_12.\\.jpg$");
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->fileCount(), 10, 5000);
+	QVERIFY(!win.entries()->isTooComplex());
+	win.findChild<QAction *>("regex")->setChecked(false);
+}
+
+void TestUi::copiedName()
+{
+	DetailPanel		 panel;
+	EntryModel::Item item;
+	item.id	  = 1;
+	item.name = "IMG_2019-07-01.jpg";
+	item.type = FileType::GT_IMAGE;
+	panel.setAttribute(Qt::WA_DontShowOnScreen);
+	panel.show();
+	panel.showEntry(nullptr, item, FolderTree());
+	const QString before = QGuiApplication::clipboard()->text();
+	QLabel		 *name	 = nullptr;
+	for(QLabel *label : panel.findChildren<QLabel *>()) if(label->text().contains("IMG")) name = label;
+	QVERIFY(name != nullptr);
+	name->setFocus();
+	name->setSelection(0, static_cast<int>(name->text().size()));
+	QTest::keySequence(name, QKeySequence::Copy);
+	QTRY_COMPARE(QGuiApplication::clipboard()->text(), item.name);
+	QGuiApplication::clipboard()->setText(before);
+}
+
+// The list of jobs follows a new name, and does what was asked for last
+void TestUi::renamedOrder()
+{
+	const QString file = mDir.filePath("renamed.thumbarium"), source = mDir.filePath("renamed");
+	QVERIFY(pictures(source, 2));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, source, "Alt", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+	QVERIFY(ready(win));
+	QTreeView *tree = win.findChild<QTreeView *>();
+	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
+	ScanOrder order = orderFor(source, "Alt");
+	order.medium	= tree->currentIndex().data(FolderModel::IdRole).toLongLong();
+	order.state		= ScanOrder::Paused;
+	ScanQueue *queue = const_cast<ScanQueue *>(win.queue());
+	queue->add(order);
+	ScanOrder other = orderFor(source, "Neu");
+	other.state		= ScanOrder::Paused;
+	const quint64 second = queue->add(other);
+
+	const auto rename = [](const QString &name) {
+		QTimer::singleShot(400, qApp, [name] {
+			MediumWin *dialog = qobject_cast<MediumWin *>(QApplication::activeModalWidget());
+			if(dialog == nullptr) return;
+			dialog->findChildren<QLineEdit *>().at(0)->setText(name);
+			answer(300, QMessageBox::Ok);		// if the name is taken
+			dialog->accept();
+			if(dialog->isVisible()) dialog->reject();
+		});
+	};
+	rename("Neu");		// another one that is still to be read is called so
+	QVERIFY(QMetaObject::invokeMethod(&win, "editMedium"));
+	QCOMPARE(queue->orders().at(0).name, QString("Alt"));
+	queue->remove(second);
+	rename("Neu");
+	QVERIFY(QMetaObject::invokeMethod(&win, "editMedium"));
+	QCOMPARE(queue->orders().at(0).name, QString("Neu"));
 }
 
 THUMBARIUM_TEST_MAIN(TestUi)

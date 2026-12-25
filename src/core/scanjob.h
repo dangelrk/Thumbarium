@@ -168,6 +168,11 @@ class ScanJob final : public Job
 			int					status = 0;	// before
 			FolderListing::File file;
 		};
+		struct Shifted {
+			DataBase::Id id		= 0;
+			qint64		 before = 0;
+			qint64		 now	= 0;
+		};
 		struct NewName {
 			DataBase::Id id = 0;
 			QString		 name;
@@ -215,6 +220,7 @@ class ScanJob final : public Job
 		qsizetype		   mNodesDone = 0;	// of these, in the catalog
 		QList<NewFile>	   mNewFiles;
 		QList<ChangedFile> mChanged;
+		QList<Shifted>	   mShifted;		// the same files, but their time moved by whole hours
 		QList<Unread>	   mUnread;			// unchanged, but there is more to know now
 		QList<NewName>	   mFileNames;		// only spelled differently
 		QList<NewName>	   mFolderNames;

@@ -3,6 +3,8 @@
 
 #include "originalfile.h"
 
+#include "folderlisting.h"
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -38,6 +40,12 @@ QString OriginalFile::nameProblem(const QString &name)
 	if(reserved.match(name).hasMatch())				 return QCoreApplication::translate("OriginalFile", "Windows does not allow this name.");
 	if((name.size() > 255) || (name.toUtf8().size() > 255)) return QCoreApplication::translate("OriginalFile", "The name is too long.");
 	return QString();
+}
+
+QString OriginalFile::originalProblem(const QString &name)
+{
+	if(FolderListing::isIgnored(name)) return QCoreApplication::translate("OriginalFile", "Files with this name are not listed when a medium is read, it would seem to be missing.");
+	return nameProblem(name);
 }
 
 QString OriginalFile::storedName(const QString &name)

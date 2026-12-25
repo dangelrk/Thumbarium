@@ -24,7 +24,11 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QStorageInfo>
 #include <QtTest>
+
+#include <atomic>
+#include <memory>
 
 #include <thread>
 
@@ -132,6 +136,12 @@ class TestCatalog : public QObject
 		void writersTakeTurns();
 		void twoJobs();
 		void sharedDrives();
+		void removeOther();
+		void newMediumDropsOut();
+		void ignoredNames();
+		void nameWithColon();
+		void busyIsNotDamaged();
+		void damagedDetailsStay();
 		void shortDropout();
 		void keepsWhatIsKnown();
 		void numbersGivenAgain();
@@ -160,6 +170,7 @@ class TestCatalog : public QObject
 			QSqlQuery query = mDB->newQuery();
 			return (query.exec(sql) && query.next()) ? query.value(0).toString() : QString();
 		}
+		QString token(DataBase::Id medium) { return text(QString("SELECT token FROM Folder WHERE id = %1").arg(medium)); }
 		bool intact()
 		{
 			QSqlQuery query = mDB->newQuery();
@@ -1700,11 +1711,133 @@ void TestCatalog::twoJobs()
 	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 200);
 }
 
+// Another program has removed the medium, and the next one got its number
+void TestCatalog::removeOther()
+{
+	addPhoto("a.jpg");
+	const DataBase::Id medium = scanSource();
+	const QString	   before = token(medium);
+	RemoveJob first(mFile, medium, before, "CD");
+	QCOMPARE(run(first), Job::Succeeded);
+	QCOMPARE(scanSource(), medium);
+
+	RemoveJob second(mFile, medium, before, "CD");
+	QCOMPARE(run(second), Job::Failed);
+	QVERIFY(second.errorText().contains("CD"));
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 1);
+	RemoveJob third(mFile, medium, token(medium), "CD");
+	QCOMPARE(run(third), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 0);
+}
+
+// Where the drive was there is an empty folder for a moment
+void TestCatalog::newMediumDropsOut()
+{
+	for(int i = 0; i < 5; i++) addPhoto(QString("%1.jpg").arg(i), i);
+	const QString path = mSource.path(), away = path + "-away", id = ".thumbarium-id";
+	QVERIFY(MediumRecord::writeMark(path, id, MediumRecord::newMark()));
+	ScanJob		  job(mFile, path, "CD", FolderRecord::FR_HDD);
+	int			  dropped = 0;
+	job.setPatient(true);
+	connect(&job, &Job::progress, &job, [&](const JobProgress &state) {
+		if((dropped > 0) || (state.step != ScanJob::tr("Listing folders"))) return;
+		dropped += QDir().rename(path, away) && QDir().mkpath(path) && MediumRecord::writeMark(path, id, MediumRecord::newMark());		// clearly not the medium
+	}, Qt::DirectConnection);
+	connect(&job, &ScanJob::mediumAway, &job, [&](bool gone) {
+		if(gone) dropped += QDir(path).removeRecursively() && QDir().rename(away, path);
+	}, Qt::DirectConnection);
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(dropped, 2);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 5);
+	QCOMPARE(job.summary().added, 5);
+}
+
+void TestCatalog::ignoredNames()
+{
+	for(const char *name : {"._a.jpg", ".Trash-1", "Desktop.ini", ".thumbarium-x"}) QVERIFY2(!OriginalFile::originalProblem(name).isEmpty(), name);
+	for(const char *name : {"a.jpg", "_a.jpg", ".hidden.jpg"}) QVERIFY2(OriginalFile::originalProblem(name).isEmpty(), name);
+}
+
+// A Mac stores a slash in a name like this
+void TestCatalog::nameWithColon()
+{
+#ifdef Q_OS_WIN
+	QSKIP("not possible on Windows");
+#endif
+	QVERIFY(QDir().mkpath(mSource.path() + "/:Fotos"));
+	for(const char *name : {"/:a.jpg", "/:Fotos/b.jpg"}) QVERIFY(TestFiles::write(mSource.path() + name, TestFiles::encoded(TestFiles::picture(400, 300), "JPG")));
+	QVERIFY(scanSource() != 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 2);
+}
+
+void TestCatalog::busyIsNotDamaged()
+{
+	std::atomic<bool> done{false};
+	std::unique_ptr<QThread> writer(QThread::create([this, &done] {
+		DataBase db;
+		db.setFile(mFile);
+		if(!db.init() || !db.open()) return;
+		QSqlQuery query = db.newQuery();
+		while(!done) {
+			query.exec("BEGIN EXCLUSIVE");
+			query.exec("COMMIT");
+		}
+	}));
+	writer->start();
+	QStringList wrong;
+	int			opened = 0;
+	for(int i = 0; i < 1500; i++) {
+		DataBase db;
+		db.setFile(mFile);
+		db.setPatience(1);
+		if(!db.init()) continue;
+		if(db.open())		  opened++;
+		else if(!db.isBusy()) wrong << db.errorText();
+	}
+	done = true;
+	writer->wait();
+	QCOMPARE(wrong, QStringList());
+	QVERIFY(opened > 0);
+}
+
+// What cannot be decrypted is not lost by changing something else
+void TestCatalog::damagedDetailsStay()
+{
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir->filePath("details.thumbarium"));
+	QVERIFY(db.create("Geheim 123") && db.beginTransaction());
+	const DataBase::Id folder = db.resolveFolderPath("CD", QString(), FolderRecord::FR_CD, true);
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec(QString("INSERT INTO Entry (filename, folder) VALUES ('a.jpg', %1)").arg(folder)));
+	const EntryRef file{query.lastInsertId().toLongLong(), folder, "a.jpg"};
+	QVERIFY(EntryMeta::save(&db, file.id, {{"Ort", "Berlin"}, {"Wer", "Anna"}}));
+	QVERIFY(query.exec("UPDATE Meta SET sealed = randomblob(60) WHERE position = 0") && db.commit());
+
+	bool			  broken = false;
+	EntryMeta::Values values;
+	QVERIFY(EntryMeta::load(&db, file.id, values, &broken));
+	QVERIFY(broken);
+	QCOMPARE(values, EntryMeta::Values({{"Wer", "Anna"}}));
+	int skipped = 0, damaged = 0;
+	QVERIFY(EntryMeta::write(&db, {file}, {{"Jahr", {"1984"}, false}}, skipped, &damaged));
+	QCOMPARE(damaged, 1);
+	QVERIFY(query.exec("SELECT count(*) FROM Meta") && query.next());
+	QCOMPARE(query.value(0).toInt(), 2);
+}
+
 void TestCatalog::sharedDrives()
 {
 	const QStringList here = Drive::disks(mSource.path());
 	QVERIFY(!here.isEmpty());
 	QVERIFY(Drive::isShared(here, Drive::disks(mDir->path())));
+#ifdef Q_OS_WIN
+	const bool local = !Drive::isNetwork(mSource.path());
+#else
+	const bool local = QStorageInfo(mSource.path()).device().startsWith("/dev/");
+#endif
+	if(local) QVERIFY2(!here.contains("?"), "the drive of the temporary folder is not recognized");
 	QVERIFY(!Drive::isShared({"1"}, {"2", "3"}));
 	QVERIFY(Drive::isShared({"1", "2"}, {"2", "3"}));
 	QVERIFY(Drive::isShared({"?"}, {"2"}));		// nobody knows
@@ -2620,9 +2753,12 @@ void TestCatalog::daylightSavingTime()
 	count("UPDATE Entry SET mtime = mtime + 3600 WHERE filename = 'a.jpg'");
 	count("UPDATE Entry SET mtime = mtime + 600 WHERE filename = 'b.jpg'");
 
+	const int		 before = count("SELECT mtime FROM Entry WHERE filename = 'a.jpg'");
 	ScanJob::Summary summary;
 	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
 	QCOMPARE(summary.changed, 1);
+	// the catalog has the time of now, or the original could not be renamed any more
+	QCOMPARE(count("SELECT mtime FROM Entry WHERE filename = 'a.jpg'"), before - 3600);
 }
 
 void TestCatalog::changedToUnreadable()
@@ -2705,7 +2841,7 @@ void TestCatalog::remove()
 	const qint64	   size	  = QFileInfo(mFile).size();
 	const QStringList  before = state();
 
-	RemoveJob job(mFile, medium);
+	RemoveJob job(mFile, medium, token(medium), "CD");
 	QCOMPARE(run(job), Job::Succeeded);
 	QCOMPARE(state(), before);
 	for(const char *table : {"Folder", "Entry", "Preview", "Detail", "Medium"}) QCOMPARE(count(QString("SELECT count(*) FROM %1").arg(table)), 0);
@@ -2820,7 +2956,7 @@ void TestCatalog::removeInPortions()
 	for(int i = 0; i < 30; i++) addPhoto(QString("a/%1/x/a.jpg").arg(i), i);
 	const DataBase::Id medium = scanSource();
 
-	RemoveJob job(mFile, medium);
+	RemoveJob job(mFile, medium, token(medium), "CD");
 	job.setPortion(4);
 	QCOMPARE(run(job), Job::Succeeded);
 	for(const char *table : {"Folder", "Entry", "Preview", "Detail", "Medium"}) QCOMPARE(count(QString("SELECT count(*) FROM %1").arg(table)), 0);
@@ -2833,7 +2969,7 @@ void TestCatalog::removeInPortions()
 	}
 	const DataBase::Id again = scanSource();
 	const int files = 1030;
-	RemoveJob second(mFile, again);
+	RemoveJob second(mFile, again, token(again), "CD");
 	second.setPortion(1);
 	connect(&second, &Job::progress, &second, [&second](const JobProgress &state) { if(state.count > 0) second.cancel(); }, Qt::DirectConnection);
 	QCOMPARE(run(second), Job::Cancelled);
@@ -2907,7 +3043,7 @@ void TestCatalog::removeCancelled()
 	for(int i = 0; i < 5; i++) addPhoto(QString("%1/a.jpg").arg(i), i);
 	const DataBase::Id medium = scanSource();
 
-	RemoveJob job(mFile, medium);
+	RemoveJob job(mFile, medium, token(medium), "CD");
 	connect(&job, &Job::progress, &job, [&job](const JobProgress &) { job.cancel(); }, Qt::DirectConnection);
 	QCOMPARE(run(job), Job::Cancelled);
 	QCOMPARE(count("SELECT count(*) FROM Entry"), 5);

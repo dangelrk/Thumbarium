@@ -56,7 +56,10 @@ bool RecordBase::save()
 		return false;
 	}
 
-	if(!res) return false;
+	if(!res) {
+		if(ownTA) mDB->rollback();		// or the catalog stays locked for all others
+		return false;
+	}
 
 	setIsNew(false);
 	setIsChanged(false);
@@ -87,7 +90,10 @@ bool RecordBase::remove()
 		return false;
 	}
 
-	if(!res) return false;
+	if(!res) {
+		if(ownTA) mDB->rollback();		// or the catalog stays locked for all others
+		return false;
+	}
 
 	setIsNew(true);
 	setIsChanged(true);

@@ -20,11 +20,12 @@ const char *EntryMeta::tableDefinition()
 	return "CREATE TABLE Meta (entry INTEGER NOT NULL REFERENCES Entry (id) ON DELETE CASCADE, position INTEGER NOT NULL, name TEXT, value TEXT, sealed BLOB, PRIMARY KEY (entry, position)) WITHOUT ROWID";
 }
 
-bool EntryMeta::load(DataBase *db, DataBase::Id entry, Values &values)
+bool EntryMeta::load(DataBase *db, DataBase::Id entry, Values &values, bool *damaged)
 {
 	QSqlQuery query = db->newQuery();
 
 	values.clear();
+	if(damaged != nullptr) *damaged = false;
 	query.setForwardOnly(true);
 	query.prepare("SELECT position, name, value, sealed FROM Meta WHERE entry = ? ORDER BY position");
 	query.addBindValue(entry);
@@ -36,6 +37,7 @@ bool EntryMeta::load(DataBase *db, DataBase::Id entry, Values &values)
 			QDataStream		 stream(data);
 			stream.setVersion(QDataStream::Qt_6_0);
 			stream >> value.name >> value.value;
+			if((damaged != nullptr) && ((stream.status() != QDataStream::Ok) || value.name.isEmpty())) *damaged = true;
 		}
 		if(!value.name.isEmpty()) values << value;
 	}
@@ -130,11 +132,12 @@ EntryMeta::Values EntryMeta::edited(const Values &values, const QList<Edit> &edi
 	return result;
 }
 
-bool EntryMeta::write(DataBase *db, const QList<EntryRef> &files, const QList<Edit> &edits, int &skipped)
+bool EntryMeta::write(DataBase *db, const QList<EntryRef> &files, const QList<Edit> &edits, int &skipped, int *damaged)
 {
 	const int portion = 500;		// a scan may be waiting
 
 	skipped = 0;
+	if(damaged != nullptr) *damaged = 0;
 	for(qsizetype i = 0; i < files.size(); i += portion) {
 		if(!db->beginTransaction()) return false;
 		bool ok = true;
@@ -144,7 +147,12 @@ bool EntryMeta::write(DataBase *db, const QList<EntryRef> &files, const QList<Ed
 			ok = files.at(k).check(db, same);
 			if(ok && !same) skipped++;
 			if(!ok || !same) continue;
-			ok = load(db, files.at(k).id, values);
+			bool broken = false;
+			ok = load(db, files.at(k).id, values, &broken);
+			if(ok && broken) {		// writing the others would remove for good what may still be saved
+				if(damaged != nullptr) (*damaged)++;
+				continue;
+			}
 			const Values after = edited(values, edits);
 			if(ok && (after != values)) ok = save(db, files.at(k).id, after);
 		}

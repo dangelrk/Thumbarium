@@ -134,11 +134,16 @@ bool DataBase::init()
 	return isValid();
 }
 
-// settings every connection needs
-bool DataBase::prepareConnection()
+// The lower eight bits tell the kind: SQLITE_BUSY, SQLITE_LOCKED
+static bool isBusyCode(const QString &code)
 {
-	QSqlQuery query(mHandle);
+	const int kind = code.toInt() & 0xff;
+	return (kind == 5) || (kind == 6);
+}
 
+// settings every connection needs
+bool DataBase::prepareConnection(QSqlQuery &query)
+{
 	// no WAL: the catalog has to stay a single file that can be copied.
 	// Without spilling, readers are only locked out for the commit itself.
 	return query.exec("PRAGMA foreign_keys = ON")
@@ -163,6 +168,9 @@ bool DataBase::open(const QString &password)
 		return false;
 	}
 
+	// All in one go: with the first look nobody can lock it any more until the end. In
+	// between, a busy catalog would seem to be a damaged one.
+	QSqlQuery(mHandle).exec("BEGIN");
 	const int application = pragma("application_id");
 	mBusy = false;
 	if((application < 0) && !mError.isEmpty()) {
@@ -173,12 +181,18 @@ bool DataBase::open(const QString &password)
 		mError = tr("The catalog was made by a newer version of Thumbarium.");
 	} else if(pragma("user_version") < SchemaVersion) {
 		mError = tr("The catalog was made by an older version of Thumbarium. Please make a new one and read the media again.");
-	} else if(!prepareConnection()) {
-		mError = mHandle.lastError().text();
 	} else {
 		const Cipher::Result result = mCipher.load(this, password);
 		resetSettings();
-		if((result == Cipher::Ready) && mSettings->load(this)) return true;
+		if((result == Cipher::Ready) && mSettings->load(this)) {
+			QSqlQuery query(mHandle);
+			if(query.exec("COMMIT") && prepareConnection(query)) return true;
+			mError = query.lastError().text();
+			mBusy  = isBusyCode(query.lastError().nativeErrorCode());
+			query.clear();
+			close();
+			return false;
+		}
 
 		mNeedsPassword = (result == Cipher::PasswordNeeded) || (result == Cipher::PasswordWrong);
 		if(result == Cipher::PasswordNeeded)	 mError = tr("The catalog is protected with a password.");
@@ -199,13 +213,6 @@ bool DataBase::revive()
 	}
 	close();
 	return open();
-}
-
-// The lower eight bits tell the kind: SQLITE_BUSY, SQLITE_LOCKED
-static bool isBusyCode(const QString &code)
-{
-	const int kind = code.toInt() & 0xff;
-	return (kind == 5) || (kind == 6);
 }
 
 bool DataBase::create(const QString &password)
@@ -305,7 +312,7 @@ bool DataBase::createTables(const QString &password)
 	statements << CatalogSettings::tableDefinitions() << EntryMeta::tableDefinition();
 
 	QSqlQuery query(mHandle);
-	bool	  res = prepareConnection();
+	bool	  res = prepareConnection(query);
 	for(const QString &sql : statements) {
 		if(sql.startsWith("CREATE") && !mActiveTransaction) res = res && beginTransaction();
 		res = res && query.exec(sql);

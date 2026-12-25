@@ -3,6 +3,7 @@
 
 #include "scanwin.h"
 
+#include "plaintext.h"
 #include "background.h"
 #include "appsettings.h"
 #include "icons.h"
@@ -168,7 +169,7 @@ void ScanWin::accept()
 		return;
 	}
 	if(isTaken(name())) {
-		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name or use \"Refresh\".").arg(name().toHtmlEscaped()));
+		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name or use \"Refresh\".").arg(plain(name())));
 		return;
 	}
 	QDialog::accept();

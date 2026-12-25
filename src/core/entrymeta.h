@@ -36,11 +36,12 @@ namespace EntryMeta
 
 	const char *tableDefinition();
 
-	bool load(DataBase *db, DataBase::Id entry, Values &values);
+	// "damaged": some of them are encrypted and cannot be opened, these are left out
+	bool load(DataBase *db, DataBase::Id entry, Values &values, bool *damaged = nullptr);
 	bool save(DataBase *db, DataBase::Id entry, const Values &values);		// in a transaction
 
 	QList<Field> common(const QList<Values> &files);
 	Values		 edited(const Values &values, const QList<Edit> &edits);
 	// In transactions of its own. Files that are not there any more are counted as skipped.
-	bool		 write(DataBase *db, const QList<EntryRef> &files, const QList<Edit> &edits, int &skipped);
+	bool		 write(DataBase *db, const QList<EntryRef> &files, const QList<Edit> &edits, int &skipped, int *damaged = nullptr);
 }

@@ -66,6 +66,7 @@ class ScanQueue : public QObject
 		void	change(quint64 number, const std::function<void(ScanOrder &)> &change);
 		void	remove(quint64 number);
 		void	removeMedium(DataBase::Id medium);
+		void	renameMedium(DataBase::Id medium, const QString &name);
 		void	move(quint64 number, int by);
 		void	removeFinished();
 		void	setAll(ScanOrder::State from, ScanOrder::State to);

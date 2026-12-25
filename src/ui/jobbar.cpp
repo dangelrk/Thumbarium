@@ -45,10 +45,16 @@ JobBar::JobBar(QWidget *parent) : QWidget(parent)
 	hide();
 }
 
+// a name in it must not become HTML
+static QString tipOf(const QString &text)
+{
+	return text.isEmpty() ? QString() : "<span>" + text.toHtmlEscaped().replace('\n', "<br>") + "</span>";
+}
+
 void JobBar::setText(const QString &text, const QString &tip)
 {
 	mText->setText(text);
-	for(QWidget *widget : {static_cast<QWidget *>(mText), static_cast<QWidget *>(mBar)}) widget->setToolTip(tip.isEmpty() ? QString() : "<span>" + tip.toHtmlEscaped().replace('\n', "<br>") + "</span>");
+	for(QWidget *widget : {static_cast<QWidget *>(mText), static_cast<QWidget *>(mBar)}) widget->setToolTip(tipOf(tip));
 }
 
 JobBar::Line *JobBar::lineOf(const Job *job)
@@ -135,7 +141,7 @@ void JobBar::offer(const QString &text, const QString &tip, bool canContinue)
 	mBar->hide();
 	mList->setVisible(mWaiting > 0);
 	mButton->setText(tr("Continue"));
-	mButton->setToolTip(tip);
+	mButton->setToolTip(tipOf(tip));
 	mButton->setEnabled(true);
 	mButton->setVisible(canContinue);
 	setVisible(!text.isEmpty());

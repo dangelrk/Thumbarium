@@ -14,6 +14,8 @@ namespace OriginalFile
 	// What is wrong with a new name, empty if nothing is. The rules of all systems at
 	// once: the medium may be used on another one tomorrow.
 	QString nameProblem(const QString &name);
+	// ... of an original: some names are left out when a medium is read
+	QString originalProblem(const QString &name);
 
 	// the name as this system will show it afterwards
 	QString storedName(const QString &name);

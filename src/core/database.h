@@ -92,7 +92,7 @@ class DataBase
 		void	resetSettings();
 		bool	createTables(const QString &password);
 		bool	replaceBy(const QString &fileName);
-		bool	prepareConnection();
+		bool	prepareConnection(QSqlQuery &query);
 		int		pragma(const QString &name);
 		bool	execute(const char *sql);
 		Id		getFolderID(const QString &name, Id parent);

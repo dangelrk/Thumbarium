@@ -20,6 +20,7 @@ struct FolderListing {
 
 	QStringList folders;			// without links, they could lead out of the medium or in circles
 	QList<File> files;
+	bool		vanished = false;	// files went away in between, perhaps with the whole drive
 	bool		complete = false;	// false: unreadable, or the drive gave up in the middle
 
 	// The same file as before? FAT stores the time in steps of two seconds, and as local
@@ -30,6 +31,13 @@ struct FolderListing {
 	// opens "a.txt." there gets "a.txt", another file. Spaces alone do no harm. For a name
 	// or a whole path.
 	static bool isReachable(const QString &path);
+
+	// What operating systems and this program leave on a medium: read() leaves it out
+	static bool isIgnored(const QString &name);
+
+	// QDir::filePath() takes a name that begins with a colon for something inside the
+	// program. On a Mac such names are easily made, by typing a slash.
+	static QString filePath(const QString &folder, const QString &name) { return folder.endsWith('/') ? folder + name : folder + '/' + name; }
 
 	static FolderListing read(const QString &path, const std::function<bool()> &stop);
 };

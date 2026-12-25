@@ -110,6 +110,10 @@ struct ReadOptions {
 	// file. Empty: always.
 	std::function<bool(const QByteArray &key)> wantCover;
 
+	// Before a picture is decoded that needs a lot of memory: waits until no other one
+	// does, false if it was cancelled. Only asked when the turn above is given back.
+	std::function<bool()> large;
+
 	// Films: exactly these pictures, because somebody has chosen them. What is behind
 	// the end is left out; if nothing remains, they are chosen as usual.
 	QList<qint64> times;
@@ -124,7 +128,10 @@ namespace MediaReader
 	QList<QByteArray> fingerprints(QIODevice *device);
 
 	// shared by the readers
-	void		 readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);
+	void		 readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options = ReadOptions());
+	// A picture inside another file, null if it claims to be huge. With "side" it may
+	// come smaller, but not smaller than that.
+	QImage		 decode(const QByteArray &data, int side = 0);
 	QByteArray	 toJpeg(const QImage &image, int quality);
 	MediaPreview makePreview(const QImage &image, MediaPreview::Kind kind, int maxSide, int quality);
 }

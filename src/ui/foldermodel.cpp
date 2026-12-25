@@ -29,7 +29,7 @@ bool FolderTree::load(const CatalogReader::Reading &reading)
 	if(!query.exec("SELECT max(id) FROM Entry") || !query.next()) return false;
 	mHighest = query.value(0).toLongLong();
 	query.finish();
-	query.prepare("SELECT id, parent, name, type FROM Folder WHERE id > ? ORDER BY id LIMIT ?");
+	query.prepare("SELECT id, parent, name, type, token FROM Folder WHERE id > ? ORDER BY id LIMIT ?");
 	for(int count = Page; count == Page;) {
 		if(reading.isStopped()) return false;
 		query.bindValue(0, last);
@@ -41,6 +41,7 @@ bool FolderTree::load(const CatalogReader::Reading &reading)
 			node.id	  = last;
 			node.name = query.value(2).toString();
 			node.type = static_cast<FolderRecord::Type>(query.value(3).toInt());
+			if(!query.isNull(4)) mTokens.insert(last, query.value(4).toString());
 			parents << query.value(1).toLongLong();
 			mIndex.insert(last, static_cast<int>(mNodes.size()));
 			mNodes.append(node);
@@ -108,7 +109,7 @@ QSet<DataBase::Id> FolderTree::below(DataBase::Id id) const
 
 bool FolderTree::isSame(const FolderTree &other) const
 {
-	return std::equal(mNodes.cbegin(), mNodes.cend(), other.mNodes.cbegin(), other.mNodes.cend(), [](const Node &a, const Node &b) {
+	return (mTokens == other.mTokens) && std::equal(mNodes.cbegin(), mNodes.cend(), other.mNodes.cbegin(), other.mNodes.cend(), [](const Node &a, const Node &b) {
 		return (a.id == b.id) && (a.parent == b.parent) && (a.type == b.type) && (a.name == b.name);
 	});
 }

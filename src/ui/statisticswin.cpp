@@ -272,7 +272,7 @@ void StatisticsWin::showData(const Data &data)
 	const QLocale locale;
 	const bool	  whole = (mMedium == FolderRecord::TopLevel);
 	const auto	  sum	= [&locale](const Sum &value) {
-		QStringList parts = {tr("%1 files").arg(locale.toString(value.files)), locale.formattedDataSize(value.size)};
+		QStringList parts = {tr("%Ln file(s)", nullptr, static_cast<int>(value.files)), locale.formattedDataSize(value.size)};
 		if(value.duration > 0) parts << playingTime(value.duration);
 		return parts.join(", ");
 	};

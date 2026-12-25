@@ -54,6 +54,19 @@ static bool releasePages(DataBase &db, const Job &job, const ReportFunction &rep
 	return true;
 }
 
+// Within a transaction, so that it stays true until the end of it
+bool RemoveJob::isMeant(DataBase &db, bool &same) const
+{
+	QSqlQuery query = db.newQuery();
+
+	query.prepare("SELECT token, name FROM Folder WHERE id = ? AND parent IS NULL");
+	query.addBindValue(mMedium);
+	if(!query.exec()) return false;
+	// one made by an older version may have none
+	same = query.next() && (mToken.isEmpty() ? (query.value(1).toString() == mName) : (query.value(0).toString() == mToken));
+	return true;
+}
+
 Job::Result RemoveJob::work()
 {
 	DataBase db;
@@ -66,10 +79,17 @@ Job::Result RemoveJob::work()
 	report(state, true);
 
 	const QString	   error = tr("The catalog cannot be written.");
+	const QString	   gone	 = tr("The medium \"%1\" is no longer in the catalog as it was, another program has changed it. Nothing was removed.").arg(mName);
+	bool			   same	 = false;
 	QList<DataBase::Id> folders;
 	QSqlQuery			query = db.newQuery();
 
 	if(!db.beginTransaction()) return fail(error);
+	const bool known = isMeant(db, same);
+	if(!known || !same) {
+		db.rollback();
+		return fail(known ? gone : error);
+	}
 
 	query.prepare("WITH RECURSIVE Tree (id) AS (SELECT ? UNION ALL SELECT f.id FROM Folder f JOIN Tree t ON f.parent = t.id) SELECT id FROM Tree");
 	query.addBindValue(mMedium);
@@ -102,7 +122,7 @@ Job::Result RemoveJob::work()
 			ok = query.exec();
 		}
 		partly = true;
-		ok	   = ok && db.commit() && db.beginTransaction();
+		ok	   = ok && db.commit() && db.beginTransaction() && isMeant(db, same) && same;
 	}
 
 	if(ok && !isCancelled()) {

@@ -1611,13 +1611,19 @@
             <source>%1: not all names are known yet</source>
             <translation>%1: noch nicht alle Namen bekannt</translation>
         </message>
-        <message>
-            <source>%1: %2 files</source>
-            <translation>%1: %2 Dateien</translation>
+        <message numerus="yes">
+            <source>%Ln file(s)</source>
+            <translation>
+                <numerusform>%Ln Datei</numerusform>
+                <numerusform>%Ln Dateien</numerusform>
+            </translation>
         </message>
-        <message>
-            <source>%1 files not read yet</source>
-            <translation>%1 Dateien noch nicht gelesen</translation>
+        <message numerus="yes">
+            <source>%Ln file(s) not read yet</source>
+            <translation>
+                <numerusform>%Ln Datei noch nicht gelesen</numerusform>
+                <numerusform>%Ln Dateien noch nicht gelesen</numerusform>
+            </translation>
         </message>
         <message>
             <source>A medium is not read to the end</source>
@@ -1725,6 +1731,21 @@
             <source>Remove from catalog</source>
             <translation>Aus dem Katalog entfernen</translation>
         </message>
+        <message numerus="yes">
+            <source>%n file(s) have encrypted details that are damaged. They were left as they are, or the damaged ones would be lost for good.</source>
+            <translation>
+                <numerusform>%n Datei hat verschlüsselte Angaben, die beschädigt sind. Sie wurde nicht geändert, sonst wären die beschädigten Angaben endgültig verloren.</numerusform>
+                <numerusform>%n Dateien haben verschlüsselte Angaben, die beschädigt sind. Sie wurden nicht geändert, sonst wären die beschädigten Angaben endgültig verloren.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Add medium</source>
+            <translation>Medium hinzufügen</translation>
+        </message>
+        <message>
+            <source>This regular expression is too complex, so the search was stopped. Please write it more simply, for example without repetitions inside repetitions.</source>
+            <translation>Dieser reguläre Ausdruck ist zu aufwendig, die Suche wurde deshalb abgebrochen. Bitte einfacher schreiben, zum Beispiel ohne Wiederholungen in Wiederholungen.</translation>
+        </message>
     </context>
     <context>
         <name>MediaReader</name>
@@ -1787,6 +1808,10 @@
         <message>
             <source>%1 channels</source>
             <translation>%1 Kanäle</translation>
+        </message>
+        <message>
+            <source>This is not a picture that can be shown</source>
+            <translation>Das ist kein Bild, das angezeigt werden kann</translation>
         </message>
     </context>
     <context>
@@ -1948,6 +1973,10 @@
             <source>The file could not be read to the end.</source>
             <translation>Die Datei ließ sich nicht bis zum Ende lesen.</translation>
         </message>
+        <message>
+            <source>Files with this name are not listed when a medium is read, it would seem to be missing.</source>
+            <translation>Dateien mit diesem Namen werden beim Einlesen eines Mediums übergangen, sie würde als fehlend gelten.</translation>
+        </message>
     </context>
     <context>
         <name>OriginalJob</name>
@@ -2086,8 +2115,8 @@
             <translation>Ohne das Passwort sind die Bilder verloren, niemand kann sie wiederherstellen.</translation>
         </message>
         <message>
-            <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable. This can only be decided now, not later.</source>
-            <translation>Verschlüsselt werden alle Bilder, Kamera und Position von Fotos sowie Titel und Autor von Dokumenten. Datei- und Ordnernamen, Größen und Datum bleiben lesbar. Das lässt sich nur jetzt festlegen, nicht später.</translation>
+            <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.</source>
+            <translation>Verschlüsselt werden alle Bilder, Kamera und Position von Fotos sowie Titel und Autor von Dokumenten. Datei- und Ordnernamen, Größen und Datum bleiben lesbar, ebenso technische Angaben wie die Länge von Filmen, die Größe von Bildern und Sprachen. Das lässt sich nur jetzt festlegen, nicht später.</translation>
         </message>
         <message>
             <source>Older copies of the catalog can still be opened with the old password.</source>
@@ -2180,6 +2209,10 @@
         <message>
             <source>Removing medium</source>
             <translation>Medium entfernen</translation>
+        </message>
+        <message>
+            <source>The medium &quot;%1&quot; is no longer in the catalog as it was, another program has changed it. Nothing was removed.</source>
+            <translation>Das Medium „%1“ ist nicht mehr so im Katalog wie vorher, ein anderes Programm hat ihn geändert. Es wurde nichts entfernt.</translation>
         </message>
     </context>
     <context>
@@ -2553,9 +2586,12 @@
             <source>Statistics: %1</source>
             <translation>Statistik: %1</translation>
         </message>
-        <message>
-            <source>%1 files</source>
-            <translation>%1 Dateien</translation>
+        <message numerus="yes">
+            <source>%Ln file(s)</source>
+            <translation>
+                <numerusform>%Ln Datei</numerusform>
+                <numerusform>%Ln Dateien</numerusform>
+            </translation>
         </message>
         <message>
             <source>Media:</source>

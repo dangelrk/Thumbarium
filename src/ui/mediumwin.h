@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QStringList>
 
 #include "database.h"
 #include "folderrecord.h"
@@ -19,14 +20,21 @@ class MediumWin : public QDialog
 	Q_OBJECT
 
 	public:
-		MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent = nullptr);
+		// "taken": names of media that are still to be read
+		MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent = nullptr, const QStringList &taken = {});
+
+		QString name() const;
 
 		void accept() override;
 
 	private:
 		DataBase	*mDB;
 		FolderRecord mFolder;
+		QString		 mToken;		// numbers are given again
+		QStringList	 mTaken;
 		QLineEdit	*mName;
 		QComboBox	*mType;
 		TypeSelector *mTypes;
+
+		QString token() const;
 };

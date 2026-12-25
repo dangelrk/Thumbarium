@@ -8,14 +8,12 @@
 #include <libraw/libraw.h>
 
 #include <QDateTime>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
+#include <QIODevice>
 #include <QTransform>
 
 #include <chrono>
 #include <cmath>
-#include <ctime>
+#include <cstdio>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -56,6 +54,65 @@ class Canceller
 		std::thread				mThread;		// last, it uses the others
 };
 
+// LibRaw reads through the file that is open already. With its own one nobody would
+// notice that the drive failed, and it cannot be cancelled.
+class RawStream final : public LibRaw_abstract_datastream
+{
+	public:
+		RawStream(QIODevice *device, const StopFunction &stop) : mDevice(device), mStop(stop) {}
+
+		int valid() override { return mDevice->isOpen() ? 1 : 0; }
+		int read(void *data, size_t size, size_t count) override
+		{
+			const qint64 wanted = static_cast<qint64>(size * count);
+			if((wanted <= 0) || mStop()) return 0;
+			const qint64 done = qMax<qint64>(0, mDevice->read(static_cast<char *>(data), wanted));
+			return static_cast<int>((done + static_cast<qint64>(size) - 1) / static_cast<qint64>(size));
+		}
+		// behind the end is the end, as LibRaw does it itself for data in memory
+		int seek(INT64 offset, int from) override
+		{
+			const qint64 start = (from == SEEK_CUR) ? mDevice->pos() : (from == SEEK_END) ? mDevice->size() : 0;
+			return mDevice->seek(qBound<qint64>(0, start + offset, mDevice->size())) ? 0 : -1;
+		}
+		INT64 tell() override { return mDevice->pos(); }
+		INT64 size() override { return mDevice->size(); }
+		int	  eof() override { return mDevice->atEnd() ? 1 : 0; }
+		int	  get_char() override
+		{
+			char c = 0;
+			return mDevice->getChar(&c) ? static_cast<uchar>(c) : -1;
+		}
+		char *gets(char *text, int size) override
+		{
+			if(size < 1) return nullptr;
+			int	 length = 0;
+			char c		= 0;
+			while((length < size - 1) && mDevice->getChar(&c)) {
+				text[length++] = c;
+				if(c == '\n') break;
+			}
+			text[length] = 0;
+			return (length > 0) ? text : nullptr;
+		}
+		int scanf_one(const char *format, void *value) override
+		{
+			const QByteArray part = mDevice->peek(24);
+			const int		 res  = std::sscanf(part.constData(), format, value);
+			// on to the end of the number
+			char c = 0;
+			for(int i = 0; (res > 0) && (i < 24) && mDevice->getChar(&c); i++) {
+				const QByteArray next = mDevice->peek(1);
+				if(next.isEmpty() || (next.at(0) == 0) || (next.at(0) == ' ') || (next.at(0) == '\t') || (next.at(0) == '\n')) break;
+			}
+			return res;
+		}
+
+	private:
+		QIODevice		   *mDevice;
+		const StopFunction &mStop;
+};
+
 // dcraw notation: 3 = 180 degrees, 5 = 90 counterclockwise, 6 = 90 clockwise
 static QImage upright(const QImage &image, int flip)
 {
@@ -64,10 +121,10 @@ static QImage upright(const QImage &image, int flip)
 	return (angle == 0) ? image : image.transformed(QTransform().rotate(angle));
 }
 
-static QImage fromProcessed(const libraw_processed_image_t *picture)
+static QImage fromProcessed(const libraw_processed_image_t *picture, int side)
 {
 	if(picture == nullptr) return QImage();
-	if(picture->type == LIBRAW_IMAGE_JPEG) return QImage::fromData(picture->data, static_cast<int>(picture->data_size));
+	if(picture->type == LIBRAW_IMAGE_JPEG) return MediaReader::decode(QByteArray::fromRawData(reinterpret_cast<const char *>(picture->data), static_cast<qsizetype>(picture->data_size)), side);
 	if((picture->type != LIBRAW_IMAGE_BITMAP) || (picture->bits != 8)) return QImage();
 
 	const int  colors = picture->colors;
@@ -96,7 +153,7 @@ static QImage embedded(LibRaw &raw, int wanted)
 
 	int						  error	  = 0;
 	libraw_processed_image_t *picture = raw.dcraw_make_mem_thumb(&error);
-	const QImage			  image	  = fromProcessed(picture);
+	const QImage			  image	  = fromProcessed(picture, wanted * 2);
 	LibRaw::dcraw_clear_mem(picture);
 
 	// some cameras store it upright already
@@ -139,9 +196,8 @@ static void describe(const LibRaw &raw, MediaResult &result)
 
 	// Usually PhotoMetadata replaces these, but it does not find them everywhere.
 	// LibRaw turned the time of the camera into UTC as if it were local.
-	const std::time_t time	= raw.imgdata.other.timestamp;
-	const std::tm	 *local = (time > 0) ? std::localtime(&time) : nullptr;
-	if(local != nullptr) result.taken = QString::asprintf("%04d-%02d-%02dT%02d:%02d:%02d", local->tm_year + 1900, local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min, local->tm_sec);
+	const qint64 time = raw.imgdata.other.timestamp;
+	if(time > 0) result.taken = QDateTime::fromSecsSinceEpoch(time).toString("yyyy-MM-ddTHH:mm:ss");
 
 	const libraw_imgother_t &other = raw.imgdata.other;
 	result.set("lens", QString::fromLatin1(raw.imgdata.lens.Lens).simplified());
@@ -162,19 +218,13 @@ static void describe(const LibRaw &raw, MediaResult &result)
 	}
 }
 
-QImage RawReader::readEmbedded(const QString &fileName, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+QImage RawReader::readEmbedded(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
 {
+	RawStream					  stream(device, stop);		// must live longer than LibRaw
 	const std::unique_ptr<LibRaw> raw = newRaw(stop);
 	const Canceller				  canceller(raw.get(), stop);
 
-#ifdef Q_OS_WIN
-	QString path = QDir::toNativeSeparators(QFileInfo(fileName).absoluteFilePath());
-	// longer paths than 260 characters need this prefix
-	if(path.size() > 240) path = path.startsWith("\\\\") ? "\\\\?\\UNC\\" + path.mid(2) : "\\\\?\\" + path;
-	const int error = raw->open_file(reinterpret_cast<const wchar_t *>(path.utf16()));
-#else
-	const int error = raw->open_file(QFile::encodeName(fileName).constData());
-#endif
+	const int error = raw->open_datastream(&stream);
 	if(error != LIBRAW_SUCCESS) return QImage();
 
 	const QImage preview = embedded(*raw, settings.previewSize);
@@ -220,7 +270,7 @@ QImage RawReader::read(const QByteArray &data, MediaResult &result, const MediaS
 	}
 
 	libraw_processed_image_t *picture = raw->dcraw_make_mem_image(&error);	// upright
-	const QImage			  image	  = fromProcessed(picture);
+	const QImage			  image	  = fromProcessed(picture, 0);
 	LibRaw::dcraw_clear_mem(picture);
 
 	return image.isNull() ? preview : image;

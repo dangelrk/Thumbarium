@@ -151,6 +151,20 @@ void ScanQueue::remove(quint64 number)
 	emit changed();
 }
 
+void ScanQueue::renameMedium(DataBase::Id medium, const QString &name)
+{
+	bool other = false;
+
+	for(ScanOrder &order : mOrders) {
+		if((medium == 0) || (order.medium != medium) || (order.name == name)) continue;
+		order.name = name;
+		other	   = true;
+	}
+	if(!other) return;
+	save();
+	emit changed();
+}
+
 void ScanQueue::removeMedium(DataBase::Id medium)
 {
 	if(mOrders.removeIf([medium](const ScanOrder &order) { return (order.medium == medium) && (medium != 0); }) == 0) return;

@@ -17,6 +17,7 @@
 #include "mediumwin.h"
 #include "metawin.h"
 #include "passwordwin.h"
+#include "plaintext.h"
 #include "originalfile.h"
 #include "previewwin.h"
 #include "jobswin.h"
@@ -74,12 +75,6 @@
 static const int LiveInterval = 2000;		// ms
 
 static const int FixedFilters = EntryModel::Unreadable + 1;		// file types follow in the list
-
-// Message boxes would take a name like "<b>" for HTML
-static QString plain(QString text)
-{
-	return text.replace('<', QChar(0x2039)).replace('>', QChar(0x203a));
-}
 
 static const int LayoutBatch = 1000;		// files
 
@@ -562,6 +557,7 @@ void MainWin::updateIcons()
 	mDeleteOriginals->setIcon(Icons::get("trash-2"));
 	updateOrder();
 
+	mDetail->updateIcons();
 	mFolders->updateIcons();
 	mTree->viewport()->update();
 }
@@ -695,7 +691,7 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	}
 	if(!ok) {
 		// without an error the user gave up
-		if(!error.isEmpty()) QMessageBox::critical(this, title, tr("%1 cannot be opened.").arg(QDir::toNativeSeparators(fileName)) + "\n\n" + error);
+		if(!error.isEmpty()) QMessageBox::critical(this, title, tr("%1 cannot be opened.").arg(plain(QDir::toNativeSeparators(fileName))) + "\n\n" + error);
 		delete db;
 		return false;
 	}
@@ -1034,10 +1030,10 @@ void MainWin::updateOffer()
 	const QList<Unfinished> media = openMedia();
 	for(const Unfinished &medium : media) {
 		files += medium.files;
-		lines << (medium.names ? tr("%1: not all names are known yet").arg(medium.name) : tr("%1: %2 files").arg(medium.name, QLocale().toString(medium.files)));
+		lines << (medium.names ? tr("%1: not all names are known yet").arg(medium.name) : medium.name + ": " + tr("%Ln file(s)", nullptr, static_cast<int>(medium.files)));
 	}
 	if(media.isEmpty()) mJobBar->offer(QString(), QString());
-	else				mJobBar->offer((files > 0) ? tr("%1 files not read yet").arg(QLocale().toString(files)) : tr("A medium is not read to the end"), lines.join('\n'));
+	else				mJobBar->offer((files > 0) ? tr("%Ln file(s) not read yet", nullptr, static_cast<int>(files)) : tr("A medium is not read to the end"), lines.join('\n'));
 }
 
 void MainWin::unreachable()
@@ -1136,10 +1132,14 @@ void MainWin::keepPlace()
 		mKeepFolder	 = mEntries->item(current.row()).isFolder;
 		mKeepVisible = mList->visualRect(current).intersects(mList->viewport()->rect());
 	}
-	// when it comes back from an empty list there is nothing new to know
-	const QModelIndexList selected = mList->selectionModel()->selectedIndexes();
-	if(!selected.isEmpty()) mKeepFiles.clear();
-	if(selected.size() > 1) for(const QModelIndex &index : selected) if(!mEntries->item(index.row()).isFolder) mKeepFiles << mEntries->item(index.row()).id;
+	// Exactly what is selected: also nothing, or without the current one. When it comes
+	// back from an empty list there is nothing new to know.
+	if(current.isValid()) {
+		mKeepFiles.clear();
+		mKeepSelected = mList->selectionModel()->isSelected(current);
+		const QModelIndexList selected = mList->selectionModel()->selectedIndexes();
+		for(const QModelIndex &index : selected) if(!mEntries->item(index.row()).isFolder) mKeepFiles << mEntries->item(index.row()).id;
+	}
 	mKeepScroll = mList->verticalScrollBar()->value();
 	mKeepTop	= 0;
 	if((mKeepScroll > 0) && (mEntries->rowCount() > 0)) {
@@ -1172,6 +1172,25 @@ void MainWin::sortNow(const std::function<void()> &sort)
 	mFollow = false;
 }
 
+// "row": where the current one is now
+void MainWin::selectKept(int row)
+{
+	QItemSelection files;
+	int			   first = -1;
+
+	mList->selectionModel()->setCurrentIndex(mEntries->index(row), QItemSelectionModel::NoUpdate);
+	if(mKeepFolder && mKeepSelected) files.select(mEntries->index(row), mEntries->index(row));
+	// in ranges, one by one would take forever
+	for(int i = mEntries->folderCount(); i <= mEntries->rowCount(); i++) {
+		const bool wanted = (i < mEntries->rowCount()) && mKeepFiles.contains(mEntries->item(i).id);
+		if(wanted && (first < 0)) first = i;
+		if(wanted || (first < 0)) continue;
+		files.select(mEntries->index(first), mEntries->index(i - 1));
+		first = -1;
+	}
+	mList->selectionModel()->select(files, QItemSelectionModel::ClearAndSelect);
+}
+
 void MainWin::restorePlace()
 {
 	const int row = (mKeepEntry == 0) ? -1 : mKeepFolder ? mEntries->rowOfFolder(mKeepEntry) : mEntries->rowOf(mKeepEntry);
@@ -1192,21 +1211,7 @@ void MainWin::restorePlace()
 	mAnother = false;
 	if(row >= 0) {
 		const QSignalBlocker block(mList->selectionModel());
-		mList->setCurrentIndex(mEntries->index(row));
-		mList->selectionModel()->select(mEntries->index(row), QItemSelectionModel::ClearAndSelect);
-		if(!mKeepFiles.isEmpty()) {
-			// in ranges, one by one would take forever
-			QItemSelection files;
-			int			   first = -1;
-			for(int i = mEntries->folderCount(); i <= mEntries->rowCount(); i++) {
-				const bool wanted = (i < mEntries->rowCount()) && mKeepFiles.contains(mEntries->item(i).id);
-				if(wanted && (first < 0)) first = i;
-				if(wanted || (first < 0)) continue;
-				files.select(mEntries->index(first), mEntries->index(i - 1));
-				first = -1;
-			}
-			mList->selectionModel()->select(files, QItemSelectionModel::Select);
-		}
+		selectKept(row);
 		if(follow) mList->scrollTo(mEntries->index(row));
 	}
 	// Nothing to show again for the same file: that would take away the picture
@@ -1223,7 +1228,7 @@ void MainWin::listLoaded(bool quietly)
 	if(!quietly && !mEntries->isSorted() && !mList->currentIndex().isValid() && (mList->verticalScrollBar()->value() == 0)) mEntries->sort();
 
 	const int row = ((mKeepEntry == 0) || mList->currentIndex().isValid()) ? -1 : mKeepFolder ? mEntries->rowOfFolder(mKeepEntry) : mEntries->rowOf(mKeepEntry);
-	if(row >= 0) mList->setCurrentIndex(mEntries->index(row));
+	if(row >= 0) selectKept(row);
 	mKeepEntry = 0;
 	mKeepFiles.clear();
 	mFollow	   = false;
@@ -1268,6 +1273,7 @@ void MainWin::updateCount()
 	} else if((mEntries->rowCount() == 0) && !mEntries->isBusy() && !mFoldersLoading) {
 		if(!mReachable)									   hint = tr("The catalog cannot be reached, trying again ...");
 		else if(mFolders->rowCount(mFolders->index(0, 0)) == 0) hint = tr("The catalog is still empty. \"Add medium\" reads a CD, a disk or a folder.");
+		else if(mEntries->isTooComplex())				   hint = tooComplexText();
 		else if(!mEntries->filterError().isEmpty())		   hint = tr("This is not a valid regular expression: %1").arg(mEntries->filterError());
 		else if(mEntries->isSearch())					   hint = tr("Nothing found.");
 		else											   hint = tr("There are no files here.");
@@ -1275,6 +1281,11 @@ void MainWin::updateCount()
 	mHint->setText(hint);
 	mHint->setVisible(!hint.isEmpty());
 	updateInfo();
+}
+
+QString MainWin::tooComplexText()
+{
+	return tr("This regular expression is too complex, so the search was stopped. Please write it more simply, for example without repetitions inside repetitions.");
 }
 
 // The line below the list
@@ -1286,6 +1297,7 @@ void MainWin::updateInfo()
 
 	if(!mReachable) parts << tr("The catalog cannot be reached, trying again ...").toHtmlEscaped();
 	else if(mEntries->isBusy() && mEntries->isSearch()) parts << tr("Searching, %1 % done ...").arg(static_cast<int>(mEntries->progress() * 100)).toHtmlEscaped();
+	if(mEntries->isTooComplex() && (mEntries->rowCount() > 0)) parts << tooComplexText().toHtmlEscaped();
 	if(mEntries->hasMore()) parts << tr("Only %1 files are shown.").arg(count).toHtmlEscaped() + ' ' + link("more", tr("Show more"));
 	if(!mEntries->isBusy() && !mEntries->isSorted()) parts << tr("Not sorted yet, so that nothing moves.").toHtmlEscaped() + ' ' + link("sort", tr("Sort now"));
 	mInfo->setText(parts.join(" &nbsp; "));
@@ -1580,7 +1592,7 @@ void MainWin::renameOriginal()
 
 	while(dialog.exec() == QDialog::Accepted) {
 		const QString name	  = dialog.textValue();
-		const QString problem = OriginalFile::nameProblem(name);
+		const QString problem = OriginalFile::originalProblem(name);
 		if(name == before) return;
 		if(!problem.isEmpty()) {
 			QMessageBox::warning(this, dialog.windowTitle(), problem);
@@ -1650,11 +1662,12 @@ void MainWin::editDetails()
 	}
 
 	const auto save = [this, refs](const QList<EntryMeta::Edit> &edits, const MetaWin::DoneFunction &done) {
-		const auto skipped = std::make_shared<int>(0);
-		write([refs, edits, skipped](DataBase &db) { return EntryMeta::write(&db, refs, edits, *skipped); }, [this, refs, skipped, done](bool ok) {
+		const auto skipped = std::make_shared<int>(0), damaged = std::make_shared<int>(0);
+		write([refs, edits, skipped, damaged](DataBase &db) { return EntryMeta::write(&db, refs, edits, *skipped, damaged.get()); }, [this, refs, skipped, damaged, done](bool ok) {
 			done(ok ? QString() : tr("The catalog cannot be written."));
 			if(ok) mEntries->recount();
 			if(ok && (*skipped > 0)) QMessageBox::warning(this, tr("Details"), tr("%n file(s) are no longer in the catalog as they were, nothing was written for them.", nullptr, *skipped));
+			if(ok && (*damaged > 0)) QMessageBox::warning(this, tr("Details"), tr("%n file(s) have encrypted details that are damaged. They were left as they are, or the damaged ones would be lost for good.", nullptr, *damaged));
 			for(const EntryRef &file : refs) if(file.id == mDetail->entry()) entryChanged();
 		});
 	};
@@ -1749,7 +1762,7 @@ QString MainWin::originalPath(EntryModel::Item item, bool folderOnly)
 	if(!Background::run(this, tr("Looking for the medium ..."), [found, medium, path, folderOnly, size = item.size] {
 		found->places = medium.locate(true);
 		for(const MediumRecord::Place &place : std::as_const(found->places)) {
-			found->last = path.isEmpty() ? place.path : QDir(place.path).filePath(path.join('/'));
+			found->last = path.isEmpty() ? place.path : FolderListing::filePath(place.path, path.join('/'));
 			const QFileInfo info(found->last);
 			if(!info.exists()) continue;
 			// another volume may have a file of this name, too
@@ -2409,7 +2422,13 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	if((medium == FolderRecord::TopLevel) || (!mActive.isEmpty() && !isScanning()) || !checkCatalog()) return;
 
 	if(const ScanOrder *known = mQueue->ofMedium(medium); (known != nullptr) && (known->state != ScanOrder::Paused)) {
-		if(retryFailed && (known->state == ScanOrder::Waiting)) mQueue->change(known->number, [](ScanOrder &changed) { changed.retryFailed = true; });
+		if(known->state == ScanOrder::Waiting) {
+			// what was asked for last is done as well
+			mQueue->change(known->number, [retryFailed, contentOnly](ScanOrder &changed) {
+				changed.retryFailed = changed.retryFailed || retryFailed;
+				changed.contentOnly = changed.contentOnly && contentOnly;
+			});
+		}
 		showJobs();		// it is there already
 		return;
 	}
@@ -2451,6 +2470,8 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	query.addBindValue(medium);
 	if(query.exec() && query.next()) order.token = query.value(0).toString();
 	query.finish();
+	// the number may belong to another medium by now, the one that is shown is meant
+	if(!mFolders->tree()->token(medium).isEmpty()) order.token = mFolders->tree()->token(medium);
 	if(!lookAt(order)) return;
 	enqueue(order);
 }
@@ -2483,7 +2504,9 @@ void MainWin::editMedium()
 	const DataBase::Id medium = currentMedium();
 	if((medium == FolderRecord::TopLevel) || !checkCatalog()) return;
 
-	if(!MediumWin(mDB, medium, this).exec()) return;
+	MediumWin dialog(mDB, medium, this, mQueue->newNames());
+	if(!dialog.exec()) return;
+	mQueue->renameMedium(medium, dialog.name());
 	loadFolders();
 	loadUnfinished();
 }
@@ -2500,11 +2523,12 @@ void MainWin::removeMedium()
 	box.setInformativeText(tr("The files on the medium itself are not touched."));
 	QPushButton *remove = box.addButton(tr("Remove"), QMessageBox::DestructiveRole);
 	box.setDefaultButton(QMessageBox::Cancel);
+	const QString token = mFolders->tree()->token(medium);		// of the one that is shown
 	box.exec();
 
 	if(box.clickedButton() != remove) return;
 
-	RemoveJob *job = new RemoveJob(mDB->file(), medium);
+	RemoveJob *job = new RemoveJob(mDB->file(), medium, token, name);
 	connect(job, &RemoveJob::removed, this, [this, medium] {
 		mQueue->removeMedium(medium);
 		loadFolders();

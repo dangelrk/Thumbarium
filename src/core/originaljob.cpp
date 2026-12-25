@@ -125,7 +125,7 @@ QString OriginalJob::pathOf(DataBase &db, const File &file, QString &problem)
 		return QString();
 	}
 
-	const QString	result = QDir(QDir(medium.root).filePath(path.join('/'))).filePath(file.ref.name);
+	const QString	result = FolderListing::filePath(medium.root, (path << file.ref.name).join('/'));
 	const QFileInfo info(result);
 	if(!info.isFile()) {
 		problem = tr("it no longer exists on the medium");
@@ -228,7 +228,7 @@ Job::Result OriginalJob::work()
 QString OriginalJob::rename(DataBase &db, const File &file, const QString &path)
 {
 	const QString name	  = OriginalFile::storedName(mTarget);
-	const QString problem = OriginalFile::nameProblem(name);
+	const QString problem = OriginalFile::originalProblem(name);
 	const QString broken  = tr("the catalog cannot be written, nothing was changed");
 	if(!problem.isEmpty()) return problem;
 	if(name == file.ref.name) return QString();
@@ -283,7 +283,7 @@ QString OriginalJob::rename(DataBase &db, const File &file, const QString &path)
 	}
 
 	QString		  error;
-	const QString target = QFileInfo(path).dir().filePath(name);
+	const QString target = FolderListing::filePath(QFileInfo(path).path(), name);
 	if(!OriginalFile::rename(path, target, error)) return back(error);
 	if(db.commit()) return QString();
 

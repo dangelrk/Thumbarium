@@ -10,6 +10,7 @@
 #include <QImageReader>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QTimer>
 #include <QTranslator>
 
 extern const char BuildTime[];		// made by scripts/buildtime.cmake
@@ -41,7 +42,8 @@ int main(int argc, char *argv[])
 	MainWin win;
 	win.show();
 
-	win.openFirst(QApplication::arguments().value(1));
+	// it may ask for a password, and only within exec() the program can be quit meanwhile
+	QTimer::singleShot(0, &win, [&win] { win.openFirst(QApplication::arguments().value(1)); });
 
 	return app.exec();
 }

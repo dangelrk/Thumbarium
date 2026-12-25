@@ -1611,13 +1611,19 @@
             <source>%1: not all names are known yet</source>
             <translation type="unfinished"></translation>
         </message>
-        <message>
-            <source>%1: %2 files</source>
-            <translation type="unfinished"></translation>
+        <message numerus="yes">
+            <source>%Ln file(s)</source>
+            <translation>
+                <numerusform>%Ln file</numerusform>
+                <numerusform>%Ln files</numerusform>
+            </translation>
         </message>
-        <message>
-            <source>%1 files not read yet</source>
-            <translation type="unfinished"></translation>
+        <message numerus="yes">
+            <source>%Ln file(s) not read yet</source>
+            <translation>
+                <numerusform>%Ln file not read yet</numerusform>
+                <numerusform>%Ln files not read yet</numerusform>
+            </translation>
         </message>
         <message>
             <source>A medium is not read to the end</source>
@@ -1725,6 +1731,21 @@
             <source>Remove from catalog</source>
             <translation type="unfinished"></translation>
         </message>
+        <message numerus="yes">
+            <source>%n file(s) have encrypted details that are damaged. They were left as they are, or the damaged ones would be lost for good.</source>
+            <translation>
+                <numerusform>%n file has encrypted details that are damaged. It was left as it is, or the damaged ones would be lost for good.</numerusform>
+                <numerusform>%n files have encrypted details that are damaged. They were left as they are, or the damaged ones would be lost for good.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Add medium</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This regular expression is too complex, so the search was stopped. Please write it more simply, for example without repetitions inside repetitions.</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MediaReader</name>
@@ -1786,6 +1807,10 @@
         </message>
         <message>
             <source>%1 channels</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This is not a picture that can be shown</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1948,6 +1973,10 @@
             <source>The file could not be read to the end.</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>Files with this name are not listed when a medium is read, it would seem to be missing.</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>OriginalJob</name>
@@ -2086,7 +2115,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable. This can only be decided now, not later.</source>
+            <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2179,6 +2208,10 @@
         </message>
         <message>
             <source>Removing medium</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The medium &quot;%1&quot; is no longer in the catalog as it was, another program has changed it. Nothing was removed.</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -2553,9 +2586,12 @@
             <source>Statistics: %1</source>
             <translation type="unfinished"></translation>
         </message>
-        <message>
-            <source>%1 files</source>
-            <translation type="unfinished"></translation>
+        <message numerus="yes">
+            <source>%Ln file(s)</source>
+            <translation>
+                <numerusform>%Ln file</numerusform>
+                <numerusform>%Ln files</numerusform>
+            </translation>
         </message>
         <message>
             <source>Media:</source>

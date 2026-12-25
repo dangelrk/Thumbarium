@@ -118,6 +118,8 @@ class EntryModel : public QAbstractListModel
 
 		// what is wrong with the regular expression, empty if nothing is
 		QString filterError() const { return mPattern.isValid() ? QString() : mPattern.errorString(); }
+		// it is valid, but takes so long that the search was given up
+		bool	isTooComplex() const { return mTooComplex; }
 		bool	isSearch() const { return !mFilter.isEmpty(); }
 		bool	isBusy() const { return mBusy; }
 		bool	isSorted() const { return mSorted; }
@@ -159,6 +161,7 @@ class EntryModel : public QAbstractListModel
 		DataBase::Id	   mFolder	= 0;
 		Filter			   mFilter;
 		QRegularExpression mPattern;
+		bool			   mTooComplex = false;
 		SortKey			   mSortKey	 = SortName;
 		Qt::SortOrder	   mSortOrder = Qt::AscendingOrder;
 		int				   mLimit;
@@ -198,6 +201,7 @@ class EntryModel : public QAbstractListModel
 		QTimer *mStaleTimer;
 
 		QList<Item> folders() const;
+		bool canSearch() const { return mPattern.isValid() && !mTooComplex; }
 		void start(bool quietly);
 		void receive(QList<Item> items, bool first, bool finished, bool quietly, bool sorted);
 		void replaceItems(const QList<Item> &items);

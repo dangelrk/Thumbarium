@@ -109,7 +109,8 @@ void setColorProfile(QImage &image, const AVPacketSideData *data)
 }
 
 // no photo or film is larger, but a damaged header may claim it
-const int64_t MaxPixels = 400000000;
+const int64_t MaxPixels	  = 400000000;
+const int64_t LargePixels = 64000000;		// see ReadOptions::large
 
 // An opened file with its best video stream and decoder
 class Film
@@ -155,6 +156,7 @@ class Film
 		QImage nextFrame(int64_t target, int maxSide);
 		QImage firstFrame(int maxSide);
 		QImage photo();
+		QImage single(AVCodecID id, const QByteArray &data);
 
 		// HEIC photos consist of many tiles, each in a stream of its own
 		const AVStreamGroup *tileGrid() const;
@@ -349,6 +351,11 @@ QImage Film::nextFrame(int64_t target, int maxSide)
 
 		if(draining) break;
 		if(av_read_frame(mFormat, mPacket) < 0) {
+			// no key frame up to the end, there may be one before
+			if(mNeedKey && (mLatestKey != INT64_MAX)) {
+				mKeyTooLate = true;
+				return QImage();
+			}
 			mNeedKey = false;
 			avcodec_send_packet(mCodec, nullptr);
 			draining = true;
@@ -437,6 +444,24 @@ QImage Film::firstFrame(int maxSide)
 	return nextFrame(INT64_MIN, maxSide);
 }
 
+// The whole file is one picture
+QImage Film::single(AVCodecID id, const QByteArray &data)
+{
+	const AVCodec *decoder = avcodec_find_decoder(id);
+
+	mCodec	= (decoder == nullptr) ? nullptr : avcodec_alloc_context3(decoder);
+	mPacket = av_packet_alloc();
+	mFrame	= av_frame_alloc();
+	if((mCodec == nullptr) || (mPacket == nullptr) || (mFrame == nullptr)) return QImage();
+	mCodec->max_pixels	 = MaxPixels;
+	mCodec->thread_count = 1;
+	if((avcodec_open2(mCodec, decoder, nullptr) < 0) || (av_new_packet(mPacket, static_cast<int>(data.size())) < 0)) return QImage();
+	std::memcpy(mPacket->data, data.constData(), static_cast<size_t>(data.size()));
+	if((avcodec_send_packet(mCodec, mPacket) < 0) || (avcodec_receive_frame(mCodec, mFrame) < 0) || (mFrame->width <= 0) || (mFrame->height <= 0)) return QImage();
+
+	return toRgb(mFrame, QSize(mFrame->width, mFrame->height));
+}
+
 QImage Film::photo()
 {
 	QImage image = nextFrame(INT64_MIN, 0);
@@ -470,6 +495,8 @@ QImage Film::readTiles(const AVStreamGroup *group)
 	const AVStreamGroupTileGrid *grid = group->params.tile_grid;
 
 	if((grid->coded_width <= 0) || (grid->coded_height <= 0) || (static_cast<int64_t>(grid->coded_width) * grid->coded_height > MaxPixels)) return QImage();
+	// FFmpeg takes these from the file as they are, and the canvas would grow to them
+	if((grid->width <= 0) || (grid->height <= 0) || (grid->horizontal_offset < 0) || (grid->vertical_offset < 0) || (grid->width > grid->coded_width - grid->horizontal_offset) || (grid->height > grid->coded_height - grid->vertical_offset)) return QImage();
 
 	QImage canvas(grid->coded_width, grid->coded_height, QImage::Format_RGB32);
 	if(canvas.isNull()) return QImage();
@@ -798,16 +825,33 @@ QString VideoReader::readFrames(QIODevice *device, int count, QList<qint64> know
 	return ((pictures > 0) || stop()) ? QString() : QCoreApplication::translate("MediaReader", "There are no other pictures in this film");
 }
 
+static qint64 soundStart(AVFormatContext *format, int index, qint64 size)
+{
+	AVPacket *packet = av_packet_alloc();
+	qint64	  start	 = 0;
+
+	for(int i = 0; (packet != nullptr) && (i < 100) && (av_read_frame(format, packet) >= 0); i++) {
+		const bool found = (packet->stream_index == index) && (packet->pos >= 0);
+		if(found) start = packet->pos;
+		av_packet_unref(packet);
+		if(found) break;
+	}
+	av_packet_free(&packet);
+
+	return (start < size) ? start : 0;
+}
+
 // Without a header with the length FFmpeg concludes it from the first frames. With
-// a variable bit rate that may be off by a factor of ten. Returns bytes per second.
-static double measuredRate(AVFormatContext *format, int index, qint64 size, double assumed)
+// a variable bit rate that may be off by a factor of ten. Returns bytes per second. The
+// sound begins at "start", tags and the cover are before it.
+static double measuredRate(AVFormatContext *format, int index, qint64 start, qint64 size, double assumed)
 {
 	const AVRational base	= format->streams[index]->time_base;
 	AVPacket		*packet = av_packet_alloc();
 	double			 bytes = 0.0, seconds = 0.0;
 
 	for(const double place : {0.5, 0.25, 0.75}) {
-		if((packet == nullptr) || (av_seek_frame(format, -1, static_cast<int64_t>(size * place), AVSEEK_FLAG_BYTE) < 0)) break;
+		if((packet == nullptr) || (av_seek_frame(format, -1, start + static_cast<int64_t>(size * place), AVSEEK_FLAG_BYTE) < 0)) break;
 		double part	  = 0.0;
 		bool   first = true;		// may begin in the middle of a frame
 		while((part < 48 * 1024) && (av_read_frame(format, packet) >= 0)) {
@@ -857,8 +901,10 @@ QByteArray VideoReader::readAudio(QIODevice *device, MediaResult &result, const 
 	result.bitRate = static_cast<int>(qBound(int64_t(0), rate / 1000, int64_t(1000000)));
 
 	if((format->duration_estimation_method == AVFMT_DURATION_FROM_BITRATE) && (format->bit_rate > 0) && (device->size() > 512 * 1024) && !stop()) {
-		const double measured = measuredRate(film.format(), index, device->size(), format->bit_rate / 8.0);
-		result.durationMs	  = qRound64(device->size() / measured * 1000.0);
+		const qint64 start	  = soundStart(film.format(), index, device->size());
+		const qint64 size	  = device->size() - start;
+		const double measured = measuredRate(film.format(), index, start, size, format->bit_rate / 8.0);
+		result.durationMs	  = qRound64(size / measured * 1000.0);
 		result.bitRate		  = qRound(measured * 8.0 / 1000.0);
 	}
 
@@ -904,7 +950,7 @@ QByteArray VideoReader::readAudio(QIODevice *device, MediaResult &result, const 
 	return QByteArray();
 }
 
-QImage VideoReader::readImage(QIODevice *device, MediaResult &result, const StopFunction &stop)
+QImage VideoReader::readImage(QIODevice *device, MediaResult &result, const StopFunction &stop, const ReadOptions &options)
 {
 	av_log_set_level(AV_LOG_QUIET);
 
@@ -913,6 +959,9 @@ QImage VideoReader::readImage(QIODevice *device, MediaResult &result, const Stop
 
 	result.codec = avcodec_get_name(film.codec()->codec_id);
 	const AVStreamGroup *tiles = film.tileGrid();
+	const int64_t		 pixels = (tiles != nullptr) ? static_cast<int64_t>(tiles->params.tile_grid->coded_width) * tiles->params.tile_grid->coded_height
+													 : static_cast<int64_t>(film.codec()->width) * film.codec()->height;
+	if((pixels > LargePixels) && options.large && !options.large()) return QImage();
 	const QImage		 image = (tiles != nullptr) ? film.readTiles(tiles) : film.photo();
 	result.width  = image.width();
 	result.height = image.height();
@@ -923,5 +972,23 @@ QImage VideoReader::readImage(QIODevice *device, MediaResult &result, const Stop
 			result.height = film.stream()->codecpar->height;
 		}
 	}
+	return image;
+}
+
+QImage VideoReader::readTarga(const QByteArray &data, MediaResult &result, const ReadOptions &options)
+{
+	av_log_set_level(AV_LOG_QUIET);
+
+	const auto	  number = [&data](int i) { return static_cast<uchar>(data.at(i)) | (static_cast<uchar>(data.at(i + 1)) << 8); };
+	const int64_t pixels = static_cast<int64_t>(number(12)) * number(14);
+	if((data.size() > INT_MAX / 2) || (pixels > MaxPixels)) return QImage();
+	if((pixels > LargePixels) && options.large && !options.large()) return QImage();
+
+	const StopFunction never = [] { return false; };
+	Film			   film(nullptr, never);
+	const QImage	   image = film.single(AV_CODEC_ID_TARGA, data);
+	result.codec  = "tga";
+	result.width  = image.width();
+	result.height = image.height();
 	return image;
 }

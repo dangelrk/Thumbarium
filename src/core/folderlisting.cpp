@@ -18,8 +18,7 @@
 #include <sys/stat.h>
 #endif
 
-// what operating systems leave on every volume
-static bool isSystemName(const QString &name)
+bool FolderListing::isIgnored(const QString &name)
 {
 	static const QSet<QString> names = {
 		"$recycle.bin", "system volume information", "recycler", "lost+found", ".trashes", ".spotlight-v100", ".fseventsd",
@@ -78,7 +77,7 @@ FolderListing FolderListing::read(const QString &path, const std::function<bool(
 		}
 
 		const QString name = QString::fromWCharArray(data.cFileName);
-		if((name == ".") || (name == "..") || isSystemName(name)) continue;
+		if((name == ".") || (name == "..") || isIgnored(name)) continue;
 
 		// OneDrive and others mark their files like links, but these are none
 		const bool reparse = data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT;
@@ -125,11 +124,14 @@ FolderListing FolderListing::read(const QString &path, const std::function<bool(
 		}
 
 		const QString name = QFile::decodeName(entry->d_name);
-		if((name == ".") || (name == "..") || isSystemName(name)) continue;
+		if((name == ".") || (name == "..") || isIgnored(name)) continue;
 
 		struct stat info;
 		if(fstatat(dirfd(folder), entry->d_name, &info, AT_SYMLINK_NOFOLLOW) != 0) {
-			if(errno == ENOENT) continue;		// deleted at this moment
+			if(errno == ENOENT) {		// deleted at this moment
+				result.vanished = true;
+				continue;
+			}
 			if(++errors > 10) break;
 			continue;
 		}

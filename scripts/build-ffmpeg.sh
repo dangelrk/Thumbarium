@@ -112,4 +112,5 @@ cd "$src"
 $make -j"$jobs"
 $make install
 cp COPYING.LGPLv2.1 "$deps/ffmpeg/"
+echo "$VERSION" > "$deps/ffmpeg/VERSION"
 echo "FFmpeg $VERSION -> $deps/ffmpeg"

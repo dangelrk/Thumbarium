@@ -5,6 +5,7 @@
 
 #include "maplink.h"
 
+#include <QClipboard>
 #include <QWidget>
 
 #include "entrydetail.h"
@@ -28,6 +29,7 @@ class DetailPanel : public QWidget
 		void showEntry(CatalogReader *reader, const EntryModel::Item &item, const FolderTree &tree);
 		DataBase::Id entry() const { return mEntry; }		// 0: none, or a folder
 		void clear();
+		void updateIcons();		// after the theme has changed
 
 		// What is known about a file, names with a colon. Also for the export.
 		struct Row {
@@ -68,5 +70,6 @@ class DetailPanel : public QWidget
 		int			 mFailures = 0;		// of this file
 
 		void showData(const EntryModel::Item &item, const Data &data);
+		void cleanClipboard(QClipboard::Mode mode);
 		void addRow(const QString &label, const QString &text, const QString &link = QString());
 };

@@ -15,7 +15,9 @@ class RemoveJob final : public Job
 	Q_OBJECT
 
 	public:
-		RemoveJob(const QString &catalog, DataBase::Id medium, QObject *parent = nullptr) : Job(parent), mCatalog(catalog), mMedium(medium) {}
+		// "token" and "name": which one is meant, as numbers are given again after
+		// another program removed something
+		RemoveJob(const QString &catalog, DataBase::Id medium, const QString &token, const QString &name, QObject *parent = nullptr) : Job(parent), mCatalog(catalog), mMedium(medium), mToken(token), mName(name) {}
 		~RemoveJob() override { stop(); }
 
 		void setPortion(int files) { mPortion = files; }
@@ -31,7 +33,11 @@ class RemoveJob final : public Job
 	private:
 		QString		 mCatalog;
 		DataBase::Id mMedium;
+		QString		 mToken;
+		QString		 mName;
 		int			 mPortion = 100000;		// files in one transaction
+
+		bool isMeant(DataBase &db, bool &same) const;
 };
 
 // After other settings: marks the files that would look different now, so that

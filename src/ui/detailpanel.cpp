@@ -11,6 +11,7 @@
 #include "icons.h"
 
 #include <QDateTime>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLocale>
 #include <QPointer>
@@ -100,6 +101,7 @@ DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 	layout->addWidget(mEdit);
 	layout->addWidget(mOpen);
 
+	connect(QGuiApplication::clipboard(), &QClipboard::changed, this, &DetailPanel::cleanClipboard);
 	connect(mView, &PreviewView::doubleClicked, this, &DetailPanel::previewRequested);
 	connect(mOpen, &QPushButton::clicked, this, &DetailPanel::openRequested);
 	connect(mEdit, &QPushButton::clicked, this, &DetailPanel::editRequested);
@@ -118,6 +120,26 @@ void DetailPanel::clear()
 	mData->clear();
 }
 
+void DetailPanel::updateIcons()
+{
+	mOpen->setIcon(Icons::get("external-link"));
+	mEdit->setIcon(Icons::get("pencil"));
+}
+
+// The places where a name may break are invisible, but with them in it nobody finds the file
+void DetailPanel::cleanClipboard(QClipboard::Mode mode)
+{
+	QClipboard	 *clipboard = QGuiApplication::clipboard();
+	const auto	  letters	= [](QString value) { return value.removeIf([](QChar c) { return !c.isPrint() || c.isSpace(); }); };
+	QString		  text		= clipboard->text(mode);
+
+	if(!text.contains(QChar(0x200b))) return;
+	// nothing that comes from elsewhere; not every system tells at this moment whose it is
+	const QString copied = letters(text);
+	if((copied != letters(mName->selectedText())) && (copied != letters(mData->selectedText()))) return;
+	clipboard->setText(text.remove(QChar(0x200b)), mode);
+}
+
 void DetailPanel::addRow(const QString &label, const QString &text, const QString &link)
 {
 	if(text.isEmpty()) return;
@@ -134,8 +156,7 @@ void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item,
 	if(!same) mFailures = 0;
 	mEntry = item.isFolder ? 0 : item.id;
 	mName->setText(breakable(item.name));
-	mOpen->setIcon(Icons::get("external-link"));
-	mEdit->setIcon(Icons::get("pencil"));
+	updateIcons();
 	mEdit->setEnabled(!item.isFolder);
 	mOpen->setEnabled(!item.isFolder && (item.type != FileType::GT_UNKNOWN));
 	mRows.clear();
@@ -167,7 +188,9 @@ void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item,
 		}
 		query.finish();
 		data.known = data.detail.load(&reading.db, item.id);
-		if(!EntryMeta::load(&reading.db, item.id, data.own)) return false;
+		bool damaged = false;
+		if(!EntryMeta::load(&reading.db, item.id, data.own, &damaged)) return false;
+		data.detail.damaged = data.detail.damaged || damaged;
 		if(!data.pictures.load(&reading.db, item.source())) return false;
 		reading.deliver([self, item, data] { if((self != nullptr) && (self->mEntry == item.id)) self->showData(item, data); });
 		return true;
@@ -225,7 +248,7 @@ void DetailPanel::showData(const EntryModel::Item &item, const Data &data)
 	mClear->stop();
 	mView->showPictures(item.id, data.pictures);
 	mRows = mPlace;
-	const Rows all = rows(item, data.known ? &data.detail : nullptr, data.own, data.modified, data.error, MapLink::service());
+	const Rows all = rows(item, (data.known || data.detail.damaged) ? &data.detail : nullptr, data.own, data.modified, data.error, MapLink::service());
 	for(const auto &row : all) addRow(row.label, row.text, row.link);
 
 	mData->setText("<table>" + mRows + "</table>");

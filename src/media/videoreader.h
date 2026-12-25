@@ -26,5 +26,8 @@ namespace VideoReader
 	QByteArray readAudio(QIODevice *device, MediaResult &result, const StopFunction &stop, const ReadOptions &options);
 
 	// Decodes the first picture, for image formats Qt does not know. Sets codec and size.
-	QImage readImage(QIODevice *device, MediaResult &result, const StopFunction &stop);
+	QImage readImage(QIODevice *device, MediaResult &result, const StopFunction &stop, const ReadOptions &options);
+
+	// The same for a TGA, which has nothing by which it could be recognized
+	QImage readTarga(const QByteArray &data, MediaResult &result, const ReadOptions &options);
 }

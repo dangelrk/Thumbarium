@@ -91,9 +91,9 @@ function more(){if(part>=L.parts){waiting=false;show();return}
  waiting=true;var s=document.createElement('script');s.src=up+'data/files'+(++part)+'.js';s.onload=s.onerror=function(){show();more()};document.head.appendChild(s)}
 function place(i){var p=[];while(i>=0){p.unshift(FOLDERS[i][0]);i=FOLDERS[i][1]}return p.join(' / ')}
 function show(){
- var words=input.value.toLowerCase().split(/\s+/).filter(Boolean);box.className=words.length?'on':'';if(!words.length)return;
+ var words=input.value.normalize().toLowerCase().split(/\s+/).filter(Boolean);box.className=words.length?'on':'';if(!words.length)return;
  var count=0,list=document.createElement('div');list.className='list';
- for(var i=0;i<files.length;i++){var f=files[i],t=(f[0]+'\n'+f[3]).toLowerCase();
+ for(var i=0;i<files.length;i++){var f=files[i],t=(f[0]+'\n'+f[3]).normalize().toLowerCase();
   if(!words.every(function(w){return t.indexOf(w)>=0}))continue;
   if(++count>300)continue;
   var a=document.createElement('a'),n=document.createElement('span'),p=document.createElement('span'),c=document.createElement('span');

@@ -1,5 +1,5 @@
 name: build
-# Only by hand: a private repository pays for the minutes with its quota
+# Only by hand, e.g. before a release: building everything takes a while
 on:
   workflow_dispatch:
 permissions:

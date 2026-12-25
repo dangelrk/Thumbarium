@@ -3,6 +3,7 @@
 
 #include "catalogsettings.h"
 #include "mediareader.h"
+#include "rawreader.h"
 #include "photometadata.h"
 #include "testfiles.h"
 #include "videoreader.h"
@@ -10,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QBuffer>
+#include <QImageWriter>
 #include <QtTest>
 
 class TestMedia : public QObject
@@ -55,6 +57,12 @@ class TestMedia : public QObject
 		void exifWithoutTimeZone();
 		void hugeRawHeader();
 		void stopped();
+		void drawings();
+		void manyScans();
+		void targa();
+		void musicWithCover();
+		void oneKeyFrame();
+		void failingDrive();
 		void fingerprint();
 		void music();
 		void smallPhotoFirst();
@@ -852,6 +860,139 @@ void TestMedia::hugeRawHeader()
 	timer.start();
 	QVERIFY(!read("huge.dng", data).ok);
 	QVERIFY(timer.elapsed() < 2000);
+}
+
+// Qt would read them, and would be busy with this one for ever
+void TestMedia::drawings()
+{
+	QByteArray bomb = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"400\" height=\"400\"><defs><g id=\"a0\"><rect width=\"1\" height=\"1\"/></g>";
+	for(int i = 1; i < 12; i++) bomb += "<g id=\"a" + QByteArray::number(i) + "\">" + ("<use xlink:href=\"#a" + QByteArray::number(i - 1) + "\"/>").repeated(10) + "</g>";
+	bomb += "</defs><use xlink:href=\"#a11\"/></svg>";
+	QElapsedTimer timer;
+	timer.start();
+	const MediaResult photo = read("bomb.jpg", bomb);
+	QVERIFY(!photo.ok);
+	QVERIFY(!photo.error.isEmpty());
+	const MediaResult music = read("bomb.flac", TestFiles::flac({"TITLE=x"}, bomb));
+	QVERIFY(music.ok);
+	QVERIFY(music.previews.isEmpty());
+	QVERIFY(MediaReader::decode(bomb).isNull());
+	QVERIFY(timer.elapsed() < 5000);
+}
+
+void TestMedia::manyScans()
+{
+	QImage		 image = TestFiles::picture(1200, 800);
+	QByteArray	 data;
+	QBuffer		 buffer(&data);
+	QImageWriter writer(&buffer, "jpg");
+	writer.setProgressiveScanWrite(true);
+	QVERIFY(buffer.open(QIODevice::WriteOnly) && writer.write(image));
+	buffer.close();
+	QVERIFY(read("progressive.jpg", data).ok);
+
+	// a header for one more scan with nothing in it, again and again
+	data.chop(2);
+	data += QByteArray("\xff\xda\x00\x08\x01\x01\x00\x01\x05\x00", 10).repeated(20000) + "\xff\xd9";
+	QVERIFY(!read("scans.jpg", data).ok);
+}
+
+void TestMedia::targa()
+{
+	// left red, right blue, from the bottom to the top
+	const auto file = [](bool packed) {
+		QByteArray data(18, '\0');
+		data[2]	 = packed ? 10 : 2;
+		data[12] = 100;
+		data[14] = 80;
+		data[16] = 24;
+		for(int y = 0; y < 80; y++) {
+			for(const QByteArray &color : {QByteArray("\x00\x00\xff", 3), QByteArray("\xff\x00\x00", 3)}) data += packed ? char(0x80 | 49) + color : color.repeated(50);
+		}
+		return data;
+	};
+	for(const bool packed : {false, true}) {
+		const MediaResult result = read("a.tga", file(packed));
+		QVERIFY2(result.ok, qPrintable(result.error));
+		QCOMPARE(QSize(result.width, result.height), QSize(100, 80));
+		const QImage image = QImage::fromData(result.previews.at(1).jpeg);
+		QVERIFY(isNear(image.pixel(20, 40), qRgb(255, 0, 0)));
+		QVERIFY(isNear(image.pixel(80, 40), qRgb(0, 0, 255)));
+	}
+	QVERIFY(!read("short.tga", file(false).left(10)).ok);
+	QVERIFY(read("photo.tga", TestFiles::encoded(TestFiles::picture(300, 200), "JPG")).ok);		// only called so
+}
+
+// Without a header with the length: the picture is no music
+void TestMedia::musicWithCover()
+{
+	const QByteArray frame = QByteArray("\xff\xfb\x90\xc4", 4) + QByteArray(413, '\0');		// 128 kbit/s, 44.1 kHz
+	const QByteArray sound = frame.repeated(2297);		// 60 s
+	const auto		 size  = [](qsizetype value) {
+		QByteArray result;
+		for(int shift = 21; shift >= 0; shift -= 7) result += static_cast<char>((value >> shift) & 0x7f);
+		return result;
+	};
+	const QByteArray picture = QByteArray("\0image/jpeg\0\3\0", 14) + TestFiles::encoded(TestFiles::picture(300, 300), "JPG") + QByteArray(1500000, '\0');
+	const QByteArray apic	 = "APIC" + size(picture.size()) + QByteArray(2, '\0') + picture;
+	const MediaResult plain	 = read("plain.mp3", sound), cover = read("cover.mp3", QByteArray("ID3\4\0\0", 6) + size(apic.size()) + apic + sound);
+	QVERIFY2(plain.ok && cover.ok, qPrintable(plain.error + cover.error));
+	QVERIFY2(qAbs(plain.durationMs - 60000) < 1000, qPrintable(QString::number(plain.durationMs)));
+	QVERIFY2(qAbs(cover.durationMs - 60000) < 1000, qPrintable(QString::number(cover.durationMs)));
+	QVERIFY(!cover.previews.isEmpty());
+}
+
+// A recording without an index: there is no key frame behind most of the places
+void TestMedia::oneKeyFrame()
+{
+	mSettings = MediaSettings();
+	const QString path = QFINDTESTDATA("data/onekey.ts");
+	QVERIFY(!path.isEmpty());
+	const auto frames = [&](const ReadOptions &options) {
+		QList<qint64>	  times;
+		const MediaResult result = MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; }, options);
+		for(const MediaPreview &preview : result.previews) if(preview.kind == MediaPreview::Frame) times << preview.timeMs;
+		return times;
+	};
+	QCOMPARE(frames({}).size(), mSettings.framesPerVideo);
+	ReadOptions options;
+	options.times = {1000, 3000};
+	QCOMPARE(frames(options).size(), 2);
+}
+
+namespace {
+
+// From some place on it delivers nothing
+class Scratched : public QBuffer
+{
+	public:
+		int failures = 0;
+		qint64 good	 = 0;
+
+	protected:
+		qint64 readData(char *data, qint64 size) override
+		{
+			if(pos() + size <= good) return QBuffer::readData(data, size);
+			failures++;
+			return -1;
+		}
+};
+
+} // namespace
+
+void TestMedia::failingDrive()
+{
+	Scratched device;
+	device.setData(TestFiles::dng(1200, 800));
+	device.good = device.size();
+	QVERIFY(device.open(QIODevice::ReadOnly | QIODevice::Unbuffered));
+	MediaResult result;
+	QVERIFY(RawReader::readEmbedded(&device, result, MediaSettings(), [] { return true; }).isNull());		// cancelled at once
+
+	device.seek(0);
+	device.good = 50;
+	RawReader::readEmbedded(&device, result, MediaSettings(), [] { return false; });
+	QVERIFY(device.failures > 0);		// it goes through the file that notices
 }
 
 void TestMedia::stopped()

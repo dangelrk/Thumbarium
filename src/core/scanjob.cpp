@@ -27,6 +27,7 @@
 
 // a single file may not hold up the scan for longer
 static const qint64 LargeFile	= 100LL * 1024 * 1024;
+static const qint64 MostInMemory = 1024LL * 1024 * 1024;		// larger ones are not read as a whole
 static const qint64 FileTimeout = 3 * 60 * 1000;
 
 // names are entered in portions of this many, or once a second
@@ -432,6 +433,7 @@ void ScanJob::forgetListing()
 	mNodesDone = 0;
 	mNewFiles.clear();
 	mChanged.clear();
+	mShifted.clear();
 	mUnread.clear();
 	mFileNames.clear();
 	mFolderNames.clear();
@@ -463,14 +465,18 @@ Job::Result ScanJob::listFolders(DataBase &db)
 	entering.start();
 	while(!todo.isEmpty()) {
 		const auto [index, path] = todo.takeLast();
-		const QString full		 = path.isEmpty() ? mPath : QDir(mPath).filePath(path);
+		const QString full		 = path.isEmpty() ? mPath : FolderListing::filePath(mPath, path);
 
 		FolderListing listing = FolderListing::read(full, stop);
-		if(!listing.complete && !isCancelled()) listing = FolderListing::read(full, stop);
+		const bool	  doubt	  = !listing.complete || listing.vanished;
+		if(listing.vanished && !isCancelled()) msleep(200);
+		if(doubt && !isCancelled()) listing = FolderListing::read(full, stop);
 		if(!listing.complete && !isCancelled() && isMediumThere()) {		// perhaps it is back by now
 			msleep(200);
 			listing = FolderListing::read(full, stop);
 		}
+		// where it was there may be an empty folder now
+		if(doubt && listing.complete && !isMediumThere()) listing.complete = false;
 		if(!listing.complete && !isCancelled() && !isMediumThere()) {
 			if(waitForMedium()) {
 				todo << qMakePair(index, path);
@@ -521,11 +527,15 @@ Job::Result ScanJob::listFolders(DataBase &db)
 		}
 	}
 
-	// A drive that vanished may look like one empty folder after the other. For
-	// a new medium nothing is lost, but on a known one files would seem missing.
+	// A drive that vanished may look like one empty folder after the other: files
+	// would seem missing, or a new medium complete.
 	if(!isMediumThere()) {
+		if(mIsNew && !mNewFiles.isEmpty()) {
+			const Result res = enterNew(db);
+			if(res != Succeeded) return res;
+		}
 		if(!waitForMedium()) return isCancelled() ? Cancelled : fail(lostText());
-		if(!mIsNew) return listFolders(db);
+		return listFolders(db);
 	}
 
 	return Succeeded;
@@ -653,6 +663,7 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 		if(entry.name != file.name) mFileNames << NewName{entry.id, file.name, entry.name};
 
 		const bool equal = FolderListing::isSame(entry.size, entry.modified, file);
+		if(equal && (qAbs(entry.modified - file.modified) > 2)) mShifted << Shifted{entry.id, entry.modified, file.modified};
 		if(!equal) {
 			mSummary.changed++;
 			mChanged << ChangedFile{entry.id, entry.status, file};
@@ -937,7 +948,7 @@ Job::Result ScanJob::enterChanges(DataBase &db)
 {
 	mState		 = JobProgress();
 	mState.step	 = tr("Entering changes");
-	mState.total = mFolderNames.size() + mFileNames.size() + mChanged.size() + mUnread.size();
+	mState.total = mFolderNames.size() + mFileNames.size() + mChanged.size() + mUnread.size() + mShifted.size();
 	report(mState, true);
 
 	const auto portions = [&](qsizetype count, const QString &sql, const std::function<bool(QSqlQuery &, qsizetype)> &change) {
@@ -994,6 +1005,15 @@ Job::Result ScanJob::enterChanges(DataBase &db)
 		query.bindValue(0, mUnread.at(i).status);
 		query.bindValue(1, static_cast<int>(mUnread.at(i).type));
 		query.bindValue(2, mUnread.at(i).id);
+		return query.exec();
+	});
+
+	// By whole hours, see isSame(). An original is only changed if its time is the one
+	// in the catalog.
+	ok = ok && portions(mShifted.size(), "UPDATE Entry SET mtime = ? WHERE id = ? AND mtime = ?", [&](QSqlQuery &query, qsizetype i) {
+		query.bindValue(0, mShifted.at(i).now);
+		query.bindValue(1, mShifted.at(i).id);
+		query.bindValue(2, mShifted.at(i).before);
 		return query.exec();
 	});
 
@@ -1558,7 +1578,6 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	double				effortDone = 0.0;
 	int					errors = 0;
 	QThreadPool			pool;
-	const QDir			root(mPath);
 	const Cipher	   &cipher = db.cipher();
 	QHash<CoverKey, qsizetype> claimed;		// covers, and who in this portion takes care of them
 
@@ -1574,16 +1593,24 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			// these are in memory as a whole, several at once could be too much
 			static QMutex			 largeFile;
 			std::unique_lock<QMutex> turn(largeFile, std::defer_lock);
-			const FileType::Generic	 type = tasks.at(i).type;
-			if(((type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE)) && (QFileInfo(root.filePath(tasks.at(i).path)).size() > LargeFile)) {
-				while(!turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return;
-			}
+			const FileType::Generic	 type  = tasks.at(i).type;
+			const QString			 file  = FolderListing::filePath(mPath, tasks.at(i).path);
+			// one without an ending may turn out to be a photo
+			const bool				 whole = (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_UNKNOWN);
+			const qint64			 size  = whole ? QFileInfo(file).size() : 0;
+			const auto				 alone = [&] {
+				while(!turn.owns_lock() && !turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return false;
+				return true;
+			};
+			if((size > LargeFile) && !alone()) return;
 
+			// a slow drive needs its time to deliver a large one, here 1 MB/s
+			const qint64  timeout = FileTimeout + qMin(size, MostInMemory) / 1000;
 			QElapsedTimer timer;
 			timer.start();
 			std::atomic<bool> timedOut{false};		// RAW files ask from two threads
 			const auto stop		= [&] {
-				if(timer.elapsed() > FileTimeout) timedOut = true;
+				if(timer.elapsed() > timeout) timedOut = true;
 				return timedOut || isCancelled();
 			};
 
@@ -1591,6 +1618,11 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			ReadOptions options;
 			options.quick	  = quick && (waiting(tasks.at(i).status) == EntryRecord::ES_PENDING);		// others have a large one already
 			options.times	  = tasks.at(i).times;
+			options.large	  = [&] {
+				if(!alone()) return false;
+				timer.restart();
+				return true;
+			};
 			options.wantCover = [&, i](const QByteArray &key) {
 				const CoverKey wanted(tasks.at(i).folder, cipher.hash(key));
 				QMutexLocker   lock(&mutex);
@@ -1609,7 +1641,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 				options.end = [this] { mDrive->unlock(); };
 			}
 
-			MediaResult result = MediaReader::read(root.filePath(tasks.at(i).path), type, [&](FileType::Generic real) { return mSettings.media(tasks.at(i).name, real); }, stop, options);
+			MediaResult result = MediaReader::read(file, type, [&](FileType::Generic real) { return mSettings.media(tasks.at(i).name, real); }, stop, options);
 			// Stays pending: an error is not its fault, and a film may have got
 			// only some of its pictures
 			if(isCancelled()) return;

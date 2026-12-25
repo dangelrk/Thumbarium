@@ -21,6 +21,7 @@
 
 static const int ShownFiles = 50000;		// at once, more on demand
 static const int Page		= 20000;		// files looked at with one query, a scan has to wait for it
+static const int LongestLook = 200;			// ms with one query for a regular expression, others want to write
 static const int FirstBatch = 100;			// ms; whatever is ready by then comes sorted in one go
 static const int NextBatch	= 300;			// ms
 static const int MostThumbs = 400;			// asked for at once
@@ -43,6 +44,7 @@ struct EntrySearch {
 	DataBase::Id	   highest = -1;	// in the catalog when the search began
 	bool			   complete = false;	// up to "highest"
 	QList<EntryModel::Item> found;		// not delivered yet
+	mutable bool	   tooComplex = false;	// the regular expression, for at least one file
 	QHash<QString, QString> texts;		// a few codecs and the like for thousands of files
 
 	bool matches(DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const;
@@ -207,7 +209,10 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 	if(filter.text.isEmpty()) return true;
 	const auto fits = [this](const QString &text) {
 		const QString normal = text.normalized(QString::NormalizationForm_C);
-		return filter.regex ? pattern.match(normal).hasMatch() : normal.contains(filter.text, Qt::CaseInsensitive);
+		if(!filter.regex) return normal.contains(filter.text, Qt::CaseInsensitive);
+		const QRegularExpressionMatch match = pattern.match(normal);
+		tooComplex = tooComplex || !match.isValid();
+		return match.hasMatch();
 	};
 	if(fits(item.name)) return true;
 
@@ -373,7 +378,9 @@ void EntryModel::load(DataBase::Id folder, const Filter &filter, bool quietly)
 	mFilter = filter;
 	// blanks count in a regular expression, but alone they are no search
 	mFilter.text = ((filter.regex && !filter.text.trimmed().isEmpty()) ? filter.text : filter.text.trimmed()).normalized(QString::NormalizationForm_C);
-	mPattern	 = filter.regex ? QRegularExpression(mFilter.text, QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption) : QRegularExpression();
+	// some expressions try billions of ways for a single name; this many take about 10 ms
+	mPattern	 = filter.regex ? QRegularExpression("(*LIMIT_MATCH=1000000)" + mFilter.text, QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption) : QRegularExpression();
+	mTooComplex	 = false;
 	mShown		 = quietly ? qMax(mShown, mLimit) : mLimit;
 
 	mRestart	 = false;
@@ -424,7 +431,7 @@ void EntryModel::loadMore()
 void EntryModel::loadNew()
 {
 	countNewHits();
-	if(mBusy || (mSearch == nullptr) || mHasMore || !mPattern.isValid()) return;
+	if(mBusy || (mSearch == nullptr) || mHasMore || !canSearch()) return;
 	if(!isSearch()) {
 		load(mFolder, mFilter, true);
 		return;
@@ -460,7 +467,7 @@ void EntryModel::countHits(bool quietly)
 		mHits.clear();
 		emit hitsChanged();
 	}
-	if(!isSearch() || !mPattern.isValid()) return;
+	if(!isSearch() || !canSearch()) return;
 
 	mHitCount				  = std::make_shared<HitCount>();
 	mHitCount->search.filter  = mFilter;
@@ -472,7 +479,7 @@ void EntryModel::countHits(bool quietly)
 // What a scan has added since
 void EntryModel::countNewHits()
 {
-	if(mCounting) return;
+	if(mCounting || mTooComplex) return;
 	if(mHitCount == nullptr) {
 		countHits(true);
 		return;
@@ -500,6 +507,7 @@ void EntryModel::startCount(bool quietly)
 			query.finish();
 		}
 		const auto send = [&](bool finished) {
+			if(count->search.tooComplex) count->hits.clear();		// a part of them would be wrong
 			reading.deliver([this, count, hits = count->hits, finished] {
 				if(count != mHitCount) return;
 				if(finished) mCounting = false;
@@ -513,14 +521,24 @@ void EntryModel::startCount(bool quietly)
 		if(!search.prepare(reading.db, query)) return false;
 		while(search.last < search.highest) {
 			if(reading.isStopped()) return false;
-			const DataBase::Id until = qMin(search.last + Page, search.highest);
+			DataBase::Id  until = qMin(search.last + Page, search.highest);
+			QElapsedTimer look;
+			look.start();
 			Hits			   found;		// counted only if the whole page can be read
 			search.bind(reading.db, query, until);
 			if(!query.exec()) return false;
 			for(int row = 1; query.next(); row++) {
-				if(((row & 255) == 0) && reading.isStopped()) return false;
+				if((search.filter.regex || ((row & 255) == 0)) && reading.isStopped()) return false;
 				const Item item = search.item(query);
 				if(search.matches(reading.db, item, query)) found[item.folder]++;
+				if(search.tooComplex) {
+					send(true);
+					return true;
+				}
+				if(search.filter.regex && (look.elapsed() > LongestLook)) {
+					until = item.id;		// goes on there
+					break;
+				}
 			}
 			if(query.lastError().isValid()) return false;
 			query.finish();
@@ -573,8 +591,9 @@ void EntryModel::start(bool quietly)
 			const bool	 first	  = !*began;
 			if(finished && first && fresh) sortItems(search->found, key, order);
 			search->complete = finished && !more;
-			reading.deliver([this, number, items = search->found, first = first && fresh, finished, quietly, progress, more, key, order] {
+			reading.deliver([this, number, items = search->found, first = first && fresh, finished, quietly, progress, more, key, order, hard = search->tooComplex] {
 				if(number != mNumber) return;
+				mTooComplex = mTooComplex || hard;
 				mProgress = progress;
 				if(finished) mHasMore = more;
 				receive(items, first, finished, quietly, finished && (key == mSortKey) && (order == mSortOrder));
@@ -593,15 +612,24 @@ void EntryModel::start(bool quietly)
 			search->bind(reading.db, query, until);
 			if(!query.exec()) return false;
 
-			int count = 0;
-			while(query.next()) {
+			int			  count = 0;
+			bool		  later = false;		// goes on with the next file
+			QElapsedTimer look;
+			look.start();
+			while(!later && query.next()) {
 				count++;
-				if(((count & 255) == 0) && reading.isStopped()) return false;
+				if((search->filter.regex || ((count & 255) == 0)) && reading.isStopped()) return false;
+				later = search->filter.regex && (look.elapsed() > LongestLook);
 				Item item = search->item(query);
 				const DataBase::Id before = search->last;
 				search->last = item.id;
 				if(!search->below.isEmpty() && !search->below.contains(item.folder)) continue;
-				if(search->whole && !search->matches(reading.db, item, query)) continue;
+				const bool hit = !search->whole || search->matches(reading.db, item, query);
+				if(search->tooComplex) {
+					send(true, false);
+					return true;
+				}
+				if(!hit) continue;
 				if(*taken >= room) {
 					search->last = before;		// there are more
 					send(true, true);
@@ -614,7 +642,9 @@ void EntryModel::start(bool quietly)
 			}
 			if(query.lastError().isValid()) return false;
 			query.finish();
-			if(!search->byFolder) {
+			if(later) {
+				// search->last is the file it was at
+			} else if(!search->byFolder) {
 				search->last = until;
 			} else if(count < 20000) {
 				search->next++;

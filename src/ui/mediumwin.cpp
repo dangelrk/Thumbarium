@@ -4,6 +4,7 @@
 #include "mediumwin.h"
 
 #include "catalogsettings.h"
+#include "plaintext.h"
 #include "scanwin.h"
 #include "typeselector.h"
 
@@ -15,12 +16,13 @@
 #include <QMessageBox>
 #include <QPushButton>
 
-MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent) : QDialog(parent), mDB(db), mFolder(db)
+MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent, const QStringList &taken) : QDialog(parent), mDB(db), mFolder(db), mTaken(taken)
 {
 	setWindowTitle(tr("Edit medium"));
 	setMinimumWidth(420);
 
 	const bool loaded = mFolder.load(medium);
+	mToken = token();
 	mName = new QLineEdit(loaded ? mFolder.getName() : QString());
 	mName->selectAll();
 	mType = ScanWin::createTypeBox();
@@ -47,13 +49,27 @@ MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent) : QDial
 	layout->addRow(buttons);
 }
 
+QString MediumWin::name() const
+{
+	return mName->text().trimmed();
+}
+
+QString MediumWin::token() const
+{
+	QSqlQuery query = mDB->newQuery();
+
+	query.prepare("SELECT token FROM Folder WHERE id = ?");
+	query.addBindValue(mFolder.getId());
+	return (query.exec() && query.next()) ? query.value(0).toString() : QString();
+}
+
 void MediumWin::accept()
 {
-	const QString name = mName->text().trimmed();
+	const QString name = this->name();
 
 	if(name.isEmpty()) return;
-	if((name != mFolder.getName()) && mDB->folderExists(name, FolderRecord::TopLevel)) {
-		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name.").arg(name.toHtmlEscaped()));
+	if((name != mFolder.getName()) && (mTaken.contains(name) || mDB->folderExists(name, FolderRecord::TopLevel))) {
+		QMessageBox::warning(this, windowTitle(), tr("A medium with the name %1 already exists. Please choose another name.").arg(plain(name)));
 		return;
 	}
 
@@ -66,7 +82,7 @@ void MediumWin::accept()
 	}
 	const TypeSelection &all	 = mDB->getSettings()->selection();
 	const bool			 other	 = (before.value_or(all) != own.value_or(all));
-	const bool			 written = mDB->beginTransaction() && mFolder.save() && ((own == before) || CatalogSettings::setOwnSelection(mDB, mFolder.getId(), own))
+	const bool			 written = mDB->beginTransaction() && (token() == mToken) && mFolder.save() && ((own == before) || CatalogSettings::setOwnSelection(mDB, mFolder.getId(), own))
 								   && (!other || CatalogSettings::selectionChanged(mDB, mFolder.getId())) && mDB->commit();
 	if(!written) {
 		mDB->rollback();

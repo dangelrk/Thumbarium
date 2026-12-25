@@ -25,6 +25,8 @@
 
 static const qint64 MaxPhotoInMemory = 1024LL * 1024 * 1024;
 static const qint64 MaxCoverPixels	 = 50000000;
+static const qint64 LargePixels		 = 64000000;	// only one at a time from here on
+static const int	MaxScans		 = 500;			// of a JPEG, cameras and programs make about ten
 
 namespace {
 
@@ -167,13 +169,86 @@ static void addPreviews(QImage image, MediaResult &result, const MediaSettings &
 	result.ok = !large.jpeg.isEmpty();
 }
 
-void MediaReader::readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+// Qt cannot be interrupted while it reads a picture. A drawing can keep it busy for
+// ever and may even show other files of this computer, so it is none for us. To be
+// asked first, already the size makes Qt read the whole drawing.
+static bool isPicture(const QImageReader &reader)
+{
+	const QByteArray format = reader.format();
+
+	return !format.startsWith("svg") && (format != "pdf");
+}
+
+// How often a JPEG goes over the whole picture, 0 if it is none. A small file can do so
+// a hundred thousand times.
+static int jpegScans(QIODevice *device)
+{
+	const QBuffer *buffer = qobject_cast<QBuffer *>(device);
+	int			   scans  = 0;
+
+	if(device->peek(2) != "\xff\xd8") return 0;
+	if(buffer == nullptr) return 2;		// too large for the memory, nobody knows
+	const QByteArray &data = buffer->data();
+
+	const auto byte = [&data](qsizetype i) { return static_cast<uchar>(data.at(i)); };
+	qsizetype  i	= 2;
+	while(((i = data.indexOf('\xff', i)) >= 0) && (i + 3 < data.size())) {
+		const uchar code = byte(i + 1);
+		if((code == 0x00) || (code == 0xff) || (code == 0x01) || ((code >= 0xd0) && (code <= 0xd8))) {
+			i++;		// the picture itself, or filling
+			continue;
+		}
+		if(code == 0xd9) break;		// what follows is no part of it
+		if((code == 0xda) && (++scans > MaxScans)) break;
+		i += 2 + qMax(2, (byte(i + 2) << 8) | byte(i + 3));
+	}
+	return scans;
+}
+
+QImage MediaReader::decode(const QByteArray &data, int side)
+{
+	QByteArray copy = data;
+	QBuffer	   buffer(&copy);
+
+	buffer.open(QIODevice::ReadOnly);
+	QImageReader reader(&buffer);
+	reader.setDecideFormatFromContent(true);
+	const int scans = jpegScans(&buffer);
+	if(!isPicture(reader) || (scans > MaxScans)) return QImage();
+	const QSize size = reader.size();
+	if(!size.isValid()) return QImage();
+	const bool smaller = (side > 0) && (qMax(size.width(), size.height()) > side) && (reader.format() == "jpeg");
+	// an ordinary JPEG gets smaller while it is decoded
+	if((!smaller || (scans != 1)) && (static_cast<qint64>(size.width()) * size.height() > MaxCoverPixels)) return QImage();
+	if(smaller) reader.setScaledSize(size.scaled(side, side, Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
+
+	return reader.read();
+}
+
+// Its first bytes are those of a cursor for Windows, so nobody recognizes it by its content
+static bool isTarga(QIODevice *device)
+{
+	const QByteArray head = device->peek(18);
+
+	if(head.size() < 18) return false;
+	const auto byte = [&head](int i) { return static_cast<uchar>(head.at(i)); };
+	const int  type = byte(2) & ~8, depth = byte(16);
+	return (byte(1) <= 1) && (type >= 1) && (type <= 3) && ((byte(2) & 0xf0) == 0) && ((byte(12) | byte(13)) != 0) && ((byte(14) | byte(15)) != 0)
+		   && ((depth == 8) || (depth == 15) || (depth == 16) || (depth == 24) || (depth == 32));
+}
+
+void MediaReader::readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
 {
 	QImageReader reader(device);
 	QImage		 image;
 
 	reader.setDecideFormatFromContent(true);	// a PNG may be called .jpg
 	reader.setAutoTransform(true);				// EXIF orientation
+	const int scans = jpegScans(device);
+	if(!isPicture(reader) || (scans > MaxScans)) {
+		result.error = QCoreApplication::translate("MediaReader", "This is not a picture that can be shown");
+		return;
+	}
 
 	QSize size = reader.size();
 	if(size.isValid()) {
@@ -186,6 +261,10 @@ void MediaReader::readImage(QIODevice *device, MediaResult &result, const MediaS
 		}
 		if(reader.transformation() & QImageIOHandler::TransformationRotate90) size.transpose();
 	}
+	// An ordinary JPEG gets smaller while it is decoded. All others are in memory as a
+	// whole, and a small file may well be a picture of several gigabytes.
+	const bool large = (scans != 1) && (static_cast<qint64>(size.width()) * size.height() > LargePixels);
+	if(large && options.large && !options.large()) return;
 
 	result.codec = QString::fromLatin1(reader.format());
 	if(reader.read(&image)) {
@@ -194,14 +273,14 @@ void MediaReader::readImage(QIODevice *device, MediaResult &result, const MediaS
 	} else {
 		result.error = reader.errorString();
 		device->seek(0);
-		image = VideoReader::readImage(device, result, stop);
+		image = VideoReader::readImage(device, result, stop, large ? ReadOptions() : options);
 	}
 
 	addPreviews(image, result, settings);
 }
 
 // A damaged picture does not make the music unreadable
-static void readCover(QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+static void readCover(QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
 {
 	MediaResult cover;
 	QBuffer		buffer(&data);
@@ -210,11 +289,12 @@ static void readCover(QByteArray &data, MediaResult &result, const MediaSettings
 	// many threads do this at the same time, and a small file may claim a huge picture
 	QImageReader reader(&buffer);
 	reader.setDecideFormatFromContent(true);
+	if(!isPicture(reader)) return;
 	const QSize size = reader.size();
 	if(!size.isValid() || (static_cast<qint64>(size.width()) * size.height() > MaxCoverPixels)) return;
 
 	buffer.seek(0);
-	MediaReader::readImage(&buffer, cover, settings, stop);
+	MediaReader::readImage(&buffer, cover, settings, stop, options);
 	if(cover.ok) result.previews = cover.previews;
 }
 
@@ -226,7 +306,7 @@ static bool readSmall(const QByteArray &start, MediaResult &result, const MediaS
 	int		   orientation = 1;
 	PhotoMetadata::read(start, result, &thumb, &orientation);
 
-	QImage image = QImage::fromData(thumb);
+	QImage image = MediaReader::decode(thumb);
 	if(qMax(image.width(), image.height()) < 120) return false;
 
 	QByteArray	 data = start;
@@ -234,6 +314,7 @@ static bool readSmall(const QByteArray &start, MediaResult &result, const MediaS
 	buffer.open(QIODevice::ReadOnly);
 	QImageReader reader(&buffer);
 	reader.setDecideFormatFromContent(true);
+	if(!isPicture(reader)) return false;
 	QSize size = reader.size();
 	if(!size.isValid()) return false;
 
@@ -309,8 +390,9 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 	}
 	if(type == FileType::GT_RAWIMAGE) {
 		// nearly all have a good picture inside, a small part of the file
-		const QImage image = RawReader::readEmbedded(fileName, result, settings, stop);
-		const QByteArray head = image.isNull() ? QByteArray() : file.read(1024 * 1024);
+		QImage image = RawReader::readEmbedded(&file, result, settings, stop);
+		if(file.hasFailed()) image = QImage();		// LibRaw does not mind if half of it is missing
+		const QByteArray head = (image.isNull() || !file.seek(0)) ? QByteArray() : file.read(1024 * 1024);
 		if(!head.isEmpty() && (head.size() == qMin<qint64>(file.size(), 1024 * 1024))) {
 			turn.release();
 			PhotoMetadata::read(head, result);		// replaces what LibRaw found
@@ -352,7 +434,8 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 
 	switch(type) {
 		case FileType::GT_IMAGE:
-			MediaReader::readImage(device, result, settings, stop);
+			if((ending == "tga") && !data.isEmpty() && isTarga(device)) addPreviews(VideoReader::readTarga(data, result, options), result, settings);
+			else									 MediaReader::readImage(device, result, settings, stop, options);
 			PhotoMetadata::read(data, result);
 			break;
 		case FileType::GT_VIDEO:
@@ -381,7 +464,7 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 			}
 			data = VideoReader::readAudio(device, result, stop, options);
 			turn.release();
-			if(!data.isEmpty()) readCover(data, result, settings, stop);
+			if(!data.isEmpty()) readCover(data, result, settings, stop, options);
 			break;
 		case FileType::GT_TEXT:
 			OfficeReader::readText(device, ending, result);

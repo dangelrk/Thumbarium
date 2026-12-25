@@ -231,7 +231,8 @@ class MainWin : public QMainWindow
 		bool				mAnother	 = false;	// another list comes: forget the place in this one
 		DataBase::Id		mKeepEntry	 = 0;		// to be selected again
 		bool				mKeepFolder	 = false;	// ... which is one
-		QSet<DataBase::Id>	mKeepFiles;				// all that were selected, if there were several
+		QSet<DataBase::Id>	mKeepFiles;				// all that were selected
+		bool				mKeepSelected = false;	// the current one, if it is a folder
 		bool				mKeepVisible = false;
 		int					mKeepScroll	 = 0;
 		DataBase::Id		mKeepTop	 = 0;		// the first one on the screen
@@ -247,6 +248,8 @@ class MainWin : public QMainWindow
 		void		 showNews();
 		void		 keepPlace();
 		void		 restorePlace();
+		void		 selectKept(int row);
+		static QString tooComplexText();
 		int			 firstVisible() const;
 		void		 sortNow(const std::function<void()> &sort);
 		void		 listLoaded(bool quietly);

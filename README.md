@@ -5,7 +5,7 @@ hard disks and folders, stores thumbnails in one portable database file and
 shows them even when the disk is not connected. Qt 6, for Windows, macOS
 (Apple Silicon) and Linux. The documentation is in German.*
 
-> Kataloge der Version 0.1 (Alpha) sind mit dem jetzigen Stand nicht mehr
+> Kataloge der Version 0.1 (Alpha) sind ab Version 0.2 nicht mehr
 > verträglich, siehe [Kataloge älterer Versionen](#kataloge-älterer-versionen).
 > *Catalogues made by version 0.1 (alpha) cannot be opened any more, please read
 > your media again.*
@@ -92,9 +92,8 @@ unverändert; mit der Version 0.1 bleibt sie lesbar. Umwandeln lässt sie sich n
 Bitte einen neuen Katalog anlegen, Dateitypen wählen und die Medien neu einlesen.
 Umgekehrt kann die Version 0.1 neue Kataloge nicht öffnen.
 
-Bis zum ersten richtigen Release kann sich das Format noch einmal so ändern. Ab dem
-zweiten richtigen Release bringt Thumbarium einen Konverter mit, der Kataloge des
-vorigen Release übernimmt.
+Version 0.2 ist das erste richtige Release. Ändert sich das Format in einem späteren,
+bringt Thumbarium einen Konverter mit, der Kataloge des vorigen Release übernimmt.
 
 ## Bauen
 

@@ -1534,6 +1534,7 @@ void TestUi::appearance()
 		const QPalette palette = QGuiApplication::palette();
 		return palette.color(QPalette::Window).lightness() < palette.color(QPalette::WindowText).lightness();
 	};
+	Appearance::apply();		// as main() does, the style of Windows 10 is light until then
 	MainWin win;
 	show(win);
 	const bool	 usual = dark();

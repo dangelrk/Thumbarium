@@ -5,7 +5,9 @@
 #include "catalogjobs.h"
 #include "entrydetail.h"
 #include "entrymeta.h"
+#include "exportwin.h"
 #include "frameswin.h"
+#include "htmlexport.h"
 #include "jobbar.h"
 #include "mainwin.h"
 #include "mediumwin.h"
@@ -46,6 +48,8 @@
 #include <QTranslator>
 #include <QToolButton>
 #include <QTreeView>
+#include <QDirIterator>
+#include <QRegularExpression>
 #include <QtTest>
 
 class TestUi : public QObject
@@ -77,6 +81,10 @@ class TestUi : public QObject
 		void framesDialog();
 		void framesInStrip();
 		void godMode();
+		void exportPages();
+		void exportProtected();
+		void mapLinks();
+		void exportDialog();
 		void detailsDialog();
 		void detailsInWindow();
 		void unwantedQuestion();
@@ -1205,6 +1213,191 @@ void TestUi::godMode()
 
 	god->setChecked(false);
 	QVERIFY(!remove->isEnabled() && !remove->isVisible() && hint->isHidden());
+}
+
+static QByteArray contentOf(const QString &path)
+{
+	QFile file(path);
+	return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+static Job::Result runNow(Job &job)
+{
+	job.start();
+	job.wait();
+	return job.result();
+}
+
+void TestUi::exportPages()
+{
+	const QString file = mDir.filePath("export.thumbarium");
+	QDir		  source(mDir.filePath("export"));
+	const QString shots = qEnvironmentVariable("THUMBARIUM_SHOTS");		// to look at them in a browser
+	const QString target = shots.isEmpty() ? mDir.path() : shots;
+	QVERIFY(source.mkpath("Urlaub & Meer/Strand"));
+	QVERIFY(source.mkpath("Musik"));
+	QVERIFY(source.mkpath("leer"));
+	for(int i = 0; i < 12; i++) QVERIFY(TestFiles::write(source.filePath(QString("Urlaub & Meer/Bild %1.jpg").arg(i)), TestFiles::encoded(TestFiles::picture(900, 600, i), "JPG")));
+	QVERIFY(TestFiles::write(source.filePath("Urlaub & Meer/Strand/Film.avi"), TestFiles::avi(640, 360, 200, 5)));
+	for(const char *name : {"1.flac", "2.flac"}) QVERIFY(TestFiles::write(source.filePath(QString("Musik/") + name), TestFiles::flac({"TITLE=<b>Lied</b>", "ARTIST=Wer"}, TestFiles::encoded(TestFiles::picture(400, 400, 3), "JPG"))));
+	QVERIFY(TestFiles::write(source.filePath("&lt;x&gt; '#%20 liesmich.txt"), "x"));
+
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.create());
+	QVERIFY(TestFiles::selectTypes(db));
+	ScanJob scan(file, source.path(), "Platte </script><script>alert(1)</script>", FolderRecord::FR_HDD);
+	QCOMPARE(runNow(scan), Job::Succeeded);
+
+	HtmlExport::Options options;
+	options.folder	= target;
+	options.title	= "Mein: Katalog";
+	options.perPage = 5;
+	HtmlExport job(file, options);
+	QCOMPARE(runNow(job), Job::Succeeded);
+	QCOMPARE(job.files(), 16);
+	const QDir root = QFileInfo(job.startPage()).dir();
+	QVERIFY(root.dirName().startsWith("Mein_ Katalog"));
+
+	// Every link leads somewhere, nothing comes from outside, no name is taken for HTML
+	static const QRegularExpression link("(?:href|src)=\"([^\"]*)\"");
+	int			 pages = 0;
+	QDirIterator it(root.path(), {"*.html"}, QDir::Files, QDirIterator::Subdirectories);
+	while(it.hasNext()) {
+		const QFileInfo page(it.next());
+		const QString	text = QString::fromUtf8(contentOf(page.filePath()));
+		pages++;
+		QVERIFY(!text.contains("alert(1)</script>") && !text.contains("<b>Lied") && !text.contains("http"));
+		auto links = link.globalMatch(text);
+		while(links.hasNext()) {
+			const QString to = links.next().captured(1);
+			QVERIFY2(page.dir().exists(to), qPrintable(page.fileName() + " -> " + to));
+		}
+	}
+	QCOMPARE(pages, 1 + 4 + 2 + 4 + 3 + 16 - 1);		// start, folders and kinds with their further pages, files
+	const QByteArray data = contentOf(root.filePath("data/files1.js"));
+	QVERIFY(data.contains("Bild 11.jpg") && data.contains("Wer") && !data.contains('<') && !contentOf(root.filePath("data/folders.js")).contains('<'));
+	QCOMPARE(root.entryList({"folder*.html"}).filter("-3").size(), 1);
+	QVERIFY(!QDir(root.filePath("pictures/0")).entryList({"*-large.jpg"}).isEmpty() && !QDir(root.filePath("pictures/0")).entryList({"*-3.jpg"}).isEmpty());
+
+	// a second time beside the first, a part, without pages for files
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("SELECT id FROM Folder WHERE name = 'Strand'") && query.next());
+	options.below = query.value(0).toLongLong();
+	options.pages = false;
+	HtmlExport part(file, options);
+	QCOMPARE(runNow(part), Job::Succeeded);
+	QCOMPARE(part.files(), 1);
+	QVERIFY(part.startPage() != job.startPage());
+	QVERIFY(!QFileInfo(part.startPage()).dir().exists("files"));
+	options.below = FolderRecord::TopLevel;
+	QVERIFY(query.exec("SELECT id FROM Entry WHERE filename LIKE 'Bild 1%'"));
+	while(query.next()) options.files << query.value(0).toLongLong();
+	HtmlExport some(file, options);
+	QCOMPARE(runNow(some), Job::Succeeded);
+	QCOMPARE(some.files(), 3);
+
+	// nothing half is left
+	const QStringList before = QDir(target).entryList(QDir::Dirs);
+	options.files = {99999};
+	HtmlExport none(file, options);
+	QCOMPARE(runNow(none), Job::Failed);
+	options.files.clear();
+	HtmlExport stopped(file, options);
+	connect(&stopped, &Job::progress, &stopped, [&stopped](const JobProgress &state) { if(state.total > 0) stopped.cancel(); }, Qt::DirectConnection);
+	QCOMPARE(runNow(stopped), Job::Cancelled);
+	QCOMPARE(QDir(target).entryList(QDir::Dirs), before);
+	options.folder = mDir.filePath("nowhere");
+	HtmlExport nowhere(file, options);
+	QCOMPARE(runNow(nowhere), Job::Failed);
+}
+
+void TestUi::mapLinks()
+{
+	QCOMPARE(MapLink::url(MapLink::None, 1, 2), QString());
+	QVERIFY(MapLink::url(MapLink::Google, -33.51, -70.25).endsWith("query=-33.510000,-70.250000"));
+
+	EntryDetail detail;
+	detail.latitude	 = -33.51;
+	detail.longitude = -70.25;
+	EntryModel::Item item;
+	item.type = FileType::GT_IMAGE;
+	const auto links = [&](MapLink::Service map) {
+		QStringList result;
+		for(const DetailPanel::Row &row : DetailPanel::rows(item, &detail, {{"Ort", "http://x"}}, 0, QString(), map)) if(!row.link.isEmpty()) result << row.link;
+		return result;
+	};
+	QCOMPARE(links(MapLink::None).size(), 0);
+	QCOMPARE(links(MapLink::OpenStreetMap).size(), 1);
+
+	// in the pages, if wanted
+	const QString file = mDir.filePath("map.thumbarium");
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.create());
+	const DataBase::Id folder = db.resolveFolderPath("CD", "a", FolderRecord::FR_CD, true);
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec(QString("INSERT INTO Entry (id, filename, folder, generictype, filesize, mtime) VALUES (1, 'a.jpg', %1, 1, 1, 1)").arg(folder)));
+	MediaResult result;
+	result.codec	 = "jpeg";
+	result.latitude	 = -33.51;
+	result.longitude = -70.25;
+	QVERIFY(EntryDetail::save(&db, 1, result));
+	HtmlExport::Options options;
+	options.folder = mDir.path();
+	options.title  = "Karte";
+	options.map	   = MapLink::Google;
+	HtmlExport with(file, options);
+	QCOMPARE(runNow(with), Job::Succeeded);
+	const QByteArray page = contentOf(QFileInfo(with.startPage()).path() + "/files/0/1.html");
+	QVERIFY(page.contains("href=\"https://www.google.com/maps/search/?api=1&amp;query=-33.510000,-70.250000\""));
+	options.positions = false;
+	HtmlExport without(file, options);
+	QCOMPARE(runNow(without), Job::Succeeded);
+	QVERIFY(!contentOf(QFileInfo(without.startPage()).path() + "/files/0/1.html").contains("33.51"));
+}
+
+void TestUi::exportProtected()
+{
+	const QString file = mDir.filePath("exportsecret.thumbarium");
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.create("password 1"));
+	QVERIFY(TestFiles::selectTypes(db));
+	ScanJob scan(file, mDir.filePath("export"), "Platte", FolderRecord::FR_HDD);
+	QCOMPARE(runNow(scan), Job::Succeeded);
+	HtmlExport::Options options;
+	options.folder = mDir.path();
+	options.title  = "geheim";
+	HtmlExport job(file, options);
+	QCOMPARE(runNow(job), Job::Succeeded);
+	QDirIterator it(QFileInfo(job.startPage()).path() + "/pictures", {"*.jpg"}, QDir::Files, QDirIterator::Subdirectories);
+	QVERIFY(it.hasNext());
+	while(it.hasNext()) QVERIFY(!QImage(it.next()).isNull());		// opened
+}
+
+void TestUi::exportDialog()
+{
+	AppSettings().setValue("export/folder", mDir.path());
+	ExportWin win({{"Alles", "Katalog", FolderRecord::TopLevel, {}}, {"Ein Medium", "CD", 5, {}}}, true);
+	win.setAttribute(Qt::WA_DontShowOnScreen);
+	win.show();
+	shot(&win, "13-export");
+	QCOMPARE(win.options().title, QString("Katalog"));
+	win.findChild<QComboBox *>()->setCurrentIndex(1);
+	QCOMPARE(win.options().title, QString("CD"));
+	QCOMPARE(win.options().below, 5);
+	QVERIFY(win.options().positions);
+	AppSettings().setValue("export/folder", mDir.filePath("nowhere"));
+	ExportWin wrong({{"Alles", "Katalog", FolderRecord::TopLevel, {}}}, false);
+	wrong.setAttribute(Qt::WA_DontShowOnScreen);
+	wrong.show();
+	answer(150, QMessageBox::Ok);
+	wrong.accept();
+	QVERIFY(wrong.isVisible());
 }
 
 void TestUi::typeChoices()

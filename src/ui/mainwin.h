@@ -69,6 +69,7 @@ class MainWin : public QMainWindow
 		void compactCatalog();
 		void editTagColors();
 		void showStatistics();
+		void exportPages();
 		void editSettings();
 		void changePassword();
 		void about();
@@ -149,7 +150,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
-		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
+		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mGodMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
 		void		 createActions();

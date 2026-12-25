@@ -368,6 +368,81 @@
         </message>
     </context>
     <context>
+        <name>ExportWin</name>
+        <message>
+            <source>Export as web pages</source>
+            <translation>Als Webseiten exportieren</translation>
+        </message>
+        <message>
+            <source>Choose ...</source>
+            <translation>Wählen ...</translation>
+        </message>
+        <message>
+            <source>Tiles</source>
+            <translation>Kacheln</translation>
+        </message>
+        <message>
+            <source>List</source>
+            <translation>Liste</translation>
+        </message>
+        <message>
+            <source>What is shown first, both can be chosen on the pages</source>
+            <translation>Was zuerst zu sehen ist, umschalten geht auf den Seiten</translation>
+        </message>
+        <message>
+            <source>One page for each file, with all its details</source>
+            <translation>Eine Seite je Datei, mit allen Angaben</translation>
+        </message>
+        <message>
+            <source>With hundreds of thousands of files the export gets much smaller without them</source>
+            <translation>Bei hunderttausenden Dateien wird der Export ohne sie viel kleiner</translation>
+        </message>
+        <message>
+            <source>Large previews and all pictures of films</source>
+            <translation>Große Vorschaubilder und alle Bilder der Filme</translation>
+        </message>
+        <message>
+            <source>Positions of photos (GPS)</source>
+            <translation>Aufnahmeorte der Fotos (GPS)</translation>
+        </message>
+        <message>
+            <source>With a link to the map that is chosen in the menu &quot;View&quot;</source>
+            <translation>Mit einem Link zu der Karte, die im Menü „Ansicht“ gewählt ist</translation>
+        </message>
+        <message>
+            <source>The pages go into a new folder there. They need no internet, start with &quot;index.html&quot;.</source>
+            <translation>Die Seiten kommen dort in einen neuen Ordner. Sie brauchen kein Internet, los geht es mit „index.html“.</translation>
+        </message>
+        <message>
+            <source>Export:</source>
+            <translation>Umfang:</translation>
+        </message>
+        <message>
+            <source>Title:</source>
+            <translation>Titel:</translation>
+        </message>
+        <message>
+            <source>Folder:</source>
+            <translation>Ordner:</translation>
+        </message>
+        <message>
+            <source>View:</source>
+            <translation>Ansicht:</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>Exportieren</translation>
+        </message>
+        <message>
+            <source>This catalog is protected by a password, the exported pages are not: everybody can read them.</source>
+            <translation>Dieser Katalog ist mit einem Passwort geschützt, die exportierten Seiten sind es nicht: Jeder kann sie lesen.</translation>
+        </message>
+        <message>
+            <source>This folder does not exist.</source>
+            <translation>Diesen Ordner gibt es nicht.</translation>
+        </message>
+    </context>
+    <context>
         <name>FileType</name>
         <message>
             <source>Photos</source>
@@ -474,6 +549,108 @@
         <message>
             <source>Writing to the catalog ...</source>
             <translation>Schreibt in den Katalog ...</translation>
+        </message>
+    </context>
+    <context>
+        <name>HtmlExport</name>
+        <message>
+            <source>Overview</source>
+            <translation>Übersicht</translation>
+        </message>
+        <message>
+            <source>Search</source>
+            <translation>Suche</translation>
+        </message>
+        <message>
+            <source>Made with Thumbarium on %1</source>
+            <translation>Erstellt mit Thumbarium am %1</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s)</source>
+            <translation>
+                <numerusform>%n Datei</numerusform>
+                <numerusform>%n Dateien</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation>Der Katalog ist nicht lesbar.</translation>
+        </message>
+        <message>
+            <source>There is no preview of this file.</source>
+            <translation>Zu dieser Datei gibt es keine Vorschau.</translation>
+        </message>
+        <message>
+            <source>Place:</source>
+            <translation>Ort:</translation>
+        </message>
+        <message>
+            <source>Size:</source>
+            <translation>Größe:</translation>
+        </message>
+        <message>
+            <source>Tiles</source>
+            <translation>Kacheln</translation>
+        </message>
+        <message>
+            <source>List</source>
+            <translation>Liste</translation>
+        </message>
+        <message>
+            <source>Folders</source>
+            <translation>Ordner</translation>
+        </message>
+        <message>
+            <source>Other files</source>
+            <translation>Andere Dateien</translation>
+        </message>
+        <message>
+            <source>Media</source>
+            <translation>Medien</translation>
+        </message>
+        <message>
+            <source>By kind</source>
+            <translation>Nach Art</translation>
+        </message>
+        <message>
+            <source>Reading the catalog ...</source>
+            <translation>Liest den Katalog ...</translation>
+        </message>
+        <message>
+            <source>There is nothing to export.</source>
+            <translation>Es gibt nichts zu exportieren.</translation>
+        </message>
+        <message>
+            <source>No folder can be made in %1.</source>
+            <translation>In %1 lässt sich kein Ordner anlegen.</translation>
+        </message>
+        <message>
+            <source>The pages cannot be written: %1</source>
+            <translation>Die Seiten lassen sich nicht schreiben: %1</translation>
+        </message>
+        <message>
+            <source>Writing pages</source>
+            <translation>Seiten schreiben</translation>
+        </message>
+        <message>
+            <source>%1 found</source>
+            <translation>%1 gefunden</translation>
+        </message>
+        <message>
+            <source>Nothing found</source>
+            <translation>Nichts gefunden</translation>
+        </message>
+        <message>
+            <source>Still searching ...</source>
+            <translation>Sucht noch ...</translation>
+        </message>
+        <message>
+            <source>Writing overviews</source>
+            <translation>Übersichten schreiben</translation>
+        </message>
+        <message>
+            <source>Exporting web pages</source>
+            <translation>Webseiten exportieren</translation>
         </message>
     </context>
     <context>
@@ -655,6 +832,10 @@
             <translation>S&amp;tatistik ...</translation>
         </message>
         <message>
+            <source>&amp;Export as web pages ...</source>
+            <translation>Als Webseiten &amp;exportieren ...</translation>
+        </message>
+        <message>
             <source>&amp;Catalog</source>
             <translation>&amp;Katalog</translation>
         </message>
@@ -665,6 +846,14 @@
         <message>
             <source>&amp;View</source>
             <translation>&amp;Ansicht</translation>
+        </message>
+        <message>
+            <source>&amp;Map for positions of photos</source>
+            <translation>&amp;Karte für Aufnahmeorte</translation>
+        </message>
+        <message>
+            <source>No link</source>
+            <translation>Kein Link</translation>
         </message>
         <message>
             <source>&amp;Help</source>
@@ -1017,6 +1206,43 @@
         <message>
             <source>Remove &quot;%1&quot; with all its previews and the details you entered from the catalog?</source>
             <translation>„%1“ mit allen Vorschauen und deinen Angaben aus dem Katalog entfernen?</translation>
+        </message>
+        <message>
+            <source>The whole catalog</source>
+            <translation>Der ganze Katalog</translation>
+        </message>
+        <message>
+            <source>Medium &quot;%1&quot;</source>
+            <translation>Medium „%1“</translation>
+        </message>
+        <message>
+            <source>Folder &quot;%1&quot;</source>
+            <translation>Ordner „%1“</translation>
+        </message>
+        <message numerus="yes">
+            <source>The %n file(s) that are listed now</source>
+            <translation>
+                <numerusform>Die %n Datei, die gerade zu sehen ist</numerusform>
+                <numerusform>Die %n Dateien, die gerade zu sehen sind</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>The %n selected file(s)</source>
+            <translation>
+                <numerusform>Die %n ausgewählte Datei</numerusform>
+                <numerusform>Die %n ausgewählten Dateien</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) exported.</source>
+            <translation>
+                <numerusform>%n Datei exportiert.</numerusform>
+                <numerusform>%n Dateien exportiert.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Open in the browser</source>
+            <translation>Im Browser öffnen</translation>
         </message>
         <message>
             <source>Alpha version: for trying out, not for the only copy of anything.</source>

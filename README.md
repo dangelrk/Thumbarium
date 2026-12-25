@@ -42,7 +42,11 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   Beschreibung und Copyright aus den EXIF-Daten; ein eigener Wert ersetzt den gelesenen
 - Suche nach Namen, Titeln, Interpreten, Alben, Objektiven und eigenen Angaben, auch mit regulären Ausdrücken,
   Filter nach Dateityp und Datum; Treffer erscheinen schon während der Suche
-- komplett offline, kein Netzwerkzugriff
+- Export als Webseiten: Startseite, Übersichten je Medium, Ordner und Dateiart als
+  Kacheln oder Liste, eine Seite je Datei und eine Suche; läuft ohne Server und ohne
+  Internet in jedem Browser
+- komplett offline, kein Netzwerkzugriff; der Aufnahmeort eines Fotos ist ein Link zu
+  Google Maps oder OpenStreetMap (abschaltbar), den erst ein Klick im Browser öffnet
 - die Originale werden nur gelesen; nur wer den „Gott-Modus“ einschaltet (nach jedem
   Start ist er aus), kann bei angeschlossenem Medium Originale umbenennen, kopieren und
   löschen. Überschrieben wird nie etwas, gelöscht wird in den Papierkorb, und eine Datei

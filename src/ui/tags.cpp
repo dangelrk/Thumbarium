@@ -125,6 +125,18 @@ QColor Tags::color(const Tag &tag)
 	return (found != customColors().constEnd()) ? found.value() : defaultColor(tag);
 }
 
+Tags::Palette Tags::palette()
+{
+	return customColors();
+}
+
+QColor Tags::color(const Tag &tag, const Palette &palette)
+{
+	const auto found = palette.constFind(key(tag));
+
+	return (found != palette.constEnd()) ? found.value() : defaultColor(tag);
+}
+
 bool Tags::isCustom(const Tag &tag)
 {
 	return customColors().contains(key(tag));

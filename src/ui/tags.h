@@ -5,6 +5,7 @@
 
 #include <QColor>
 #include <QCoreApplication>
+#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -39,6 +40,10 @@ class Tags
 		static QString resolutionName(int width, int height);		// "1080p"
 
 		static QColor color(const Tag &tag);
+		// a copy of the chosen colours, for other threads
+		typedef QHash<QString, QColor> Palette;
+		static Palette palette();
+		static QColor  color(const Tag &tag, const Palette &palette);
 		static QColor defaultColor(const Tag &tag);
 		static bool	  isCustom(const Tag &tag);
 		static void	  setColor(const Tag &tag, const QColor &color);	// invalid: the default again

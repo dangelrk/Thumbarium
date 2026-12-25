@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "maplink.h"
+
 #include <QWidget>
 
 #include "entrydetail.h"
@@ -26,6 +28,15 @@ class DetailPanel : public QWidget
 		void showEntry(CatalogReader *reader, const EntryModel::Item &item, const FolderTree &tree);
 		DataBase::Id entry() const { return mEntry; }		// 0: none, or a folder
 		void clear();
+
+		// What is known about a file, names with a colon. Also for the export.
+		struct Row {
+			QString label;
+			QString text;
+			QString link = QString();		// a map
+		};
+		typedef QList<Row> Rows;
+		static Rows rows(const EntryModel::Item &item, const EntryDetail *detail, const EntryMeta::Values &own, qint64 modified, const QString &error, MapLink::Service map);
 
 		PreviewView *preview() const { return mView; }
 
@@ -57,5 +68,5 @@ class DetailPanel : public QWidget
 		int			 mFailures = 0;		// of this file
 
 		void showData(const EntryModel::Item &item, const Data &data);
-		void addRow(const QString &label, const QString &text);
+		void addRow(const QString &label, const QString &text, const QString &link = QString());
 };

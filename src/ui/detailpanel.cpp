@@ -84,7 +84,9 @@ DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 		label->setSizePolicy(policy);
 	}
 	mData->setTextFormat(Qt::RichText);
-	mData->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	mData->setObjectName("data");
+	mData->setTextInteractionFlags(Qt::TextBrowserInteraction);
+	mData->setOpenExternalLinks(true);		// all other text is escaped, so only the map is one
 
 	mClear = new QTimer(this);
 	mClear->setSingleShot(true);
@@ -116,9 +118,13 @@ void DetailPanel::clear()
 	mData->clear();
 }
 
-void DetailPanel::addRow(const QString &label, const QString &text)
+void DetailPanel::addRow(const QString &label, const QString &text, const QString &link)
 {
-	if(!text.isEmpty()) mRows += QString("<tr><td style=\"padding-right: 10px\">%1</td><td>%2</td></tr>").arg(label.toHtmlEscaped(), breakable(text).toHtmlEscaped().replace('\n', "<br>"));
+	if(text.isEmpty()) return;
+
+	QString value = breakable(text).toHtmlEscaped().replace('\n', "<br>");
+	if(!link.isEmpty()) value = "<a href=\"" + link.toHtmlEscaped() + "\">" + value + "</a>";
+	mRows += QString("<tr><td style=\"padding-right: 10px\">%1</td><td>%2</td></tr>").arg(label.toHtmlEscaped(), value);
 }
 
 void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item, const FolderTree &tree)
@@ -171,47 +177,56 @@ void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item,
 	});
 }
 
-void DetailPanel::showData(const EntryModel::Item &item, const Data &data)
+DetailPanel::Rows DetailPanel::rows(const EntryModel::Item &item, const EntryDetail *known, const EntryMeta::Values &own, qint64 modified, const QString &error, MapLink::Service map)
 {
-	const QLocale	   locale;
-	const EntryDetail &detail = data.detail;
+	const QLocale locale;
+	Rows		  result;
+	const auto	  add = [&result](const QString &label, const QString &text) { if(!text.isEmpty()) result << Row{label, text}; };
 
-	mClear->stop();
-	mView->showPictures(item.id, data.pictures);
-	mRows = mPlace;
-
-	if(data.known) {
-		if(detail.width > 0) addRow(tr("Resolution:"), QString("%1 x %2").arg(detail.width).arg(detail.height));
-		if(detail.durationMs > 0) addRow(tr("Length:"), EntryDelegate::formatDuration(detail.durationMs));
-		addRow(tr("Format:"), (detail.frameRate > 0.0) ? tr("%1, %2 pictures/s").arg(Tags::codecName(detail.codec), locale.toString(detail.frameRate, 'g', 4)) : Tags::codecName(detail.codec));
-		if(detail.bitRate > 0) addRow(tr("Bit rate:"), tr("%1 kbit/s").arg(locale.toString(detail.bitRate)));
-		if(detail.pages > 0) addRow(tr("Pages:"), locale.toString(detail.pages));
-		addRow(tr("Page size:"), pageFormat(detail.pageWidth, detail.pageHeight));
-		addRow(tr("Audio:"), detail.audio);
-		addRow(tr("Subtitles:"), detail.subtitles);
+	if(known != nullptr) {
+		const EntryDetail &detail = *known;
+		if(detail.width > 0) add(tr("Resolution:"), QString("%1 x %2").arg(detail.width).arg(detail.height));
+		if(detail.durationMs > 0) add(tr("Length:"), EntryDelegate::formatDuration(detail.durationMs));
+		add(tr("Format:"), (detail.frameRate > 0.0) ? tr("%1, %2 pictures/s").arg(Tags::codecName(detail.codec), locale.toString(detail.frameRate, 'g', 4)) : Tags::codecName(detail.codec));
+		if(detail.bitRate > 0) add(tr("Bit rate:"), tr("%1 kbit/s").arg(locale.toString(detail.bitRate)));
+		if(detail.pages > 0) add(tr("Pages:"), locale.toString(detail.pages));
+		add(tr("Page size:"), pageFormat(detail.pageWidth, detail.pageHeight));
+		add(tr("Audio:"), detail.audio);
+		add(tr("Subtitles:"), detail.subtitles);
 		const QDateTime taken = QDateTime::fromString(detail.taken, Qt::ISODate);
-		if(taken.isValid()) addRow(tr("Taken:"), locale.toString(taken, QLocale::ShortFormat));
+		if(taken.isValid()) add(tr("Taken:"), locale.toString(taken, QLocale::ShortFormat));
 		const EntryMeta::Values read = detail.values(item.type == FileType::GT_AUDIO);
 		for(const EntryMeta::Value &value : read) {
 			// people know better
-			const QString own = EntryDetail::replacing(value.name);
-			if(std::none_of(data.own.cbegin(), data.own.cend(), [&own](const EntryMeta::Value &other) { return other.name == own; })) addRow(EntryDetail::fieldTitle(value.name) + ':', EntryDetail::text(value.name, value.value));
+			const QString name = EntryDetail::replacing(value.name);
+			if(std::none_of(own.cbegin(), own.cend(), [&name](const EntryMeta::Value &other) { return other.name == name; })) add(EntryDetail::fieldTitle(value.name) + ':', EntryDetail::text(value.name, value.value));
 		}
-		if(detail.damaged) addRow(tr("Encrypted details:"), tr("damaged"));
-		if(detail.latitude && detail.longitude) addRow(tr("Position:"), QString("%1, %2").arg(*detail.latitude, 0, 'f', 5).arg(*detail.longitude, 0, 'f', 5));
-		addRow((item.type == FileType::GT_AUDIO) ? tr("More:") : tr("Content:"), detail.info);
+		if(detail.damaged) add(tr("Encrypted details:"), tr("damaged"));
+		if(detail.latitude && detail.longitude) result << Row{tr("Position:"), QString("%1, %2").arg(*detail.latitude, 0, 'f', 5).arg(*detail.longitude, 0, 'f', 5), MapLink::url(map, *detail.latitude, *detail.longitude)};
+		add((item.type == FileType::GT_AUDIO) ? tr("More:") : tr("Content:"), detail.info);
 	}
 
-	for(qsizetype i = 0; i < data.own.size(); i++) {
+	for(qsizetype i = 0; i < own.size(); i++) {
 		// a name that is there several times is written once
-		const bool again = (i > 0) && (data.own.at(i).name == data.own.at(i - 1).name);
-		addRow(again ? QString() : EntryDetail::shownName(data.own.at(i).name) + ':', data.own.at(i).value);
+		const bool again = (i > 0) && (own.at(i).name == own.at(i - 1).name);
+		add(again ? QString() : EntryDetail::shownName(own.at(i).name) + ':', own.at(i).value);
 	}
 
-	if(data.modified > 0) addRow(tr("Changed:"), locale.toString(QDateTime::fromSecsSinceEpoch(data.modified), QLocale::ShortFormat));
-	if(item.status == EntryRecord::ES_FAILED)		addRow(tr("Unreadable:"), data.error);
-	else if(item.status == EntryRecord::ES_PARTIAL) addRow(tr("Preview:"), tr("small so far, the large one comes later"));
-	else if(item.isWaiting())						addRow(tr("Preview:"), tr("not read yet"));
+	if(modified > 0) add(tr("Changed:"), locale.toString(QDateTime::fromSecsSinceEpoch(modified), QLocale::ShortFormat));
+	if(item.status == EntryRecord::ES_FAILED)		add(tr("Unreadable:"), error);
+	else if(item.status == EntryRecord::ES_PARTIAL) add(tr("Preview:"), tr("small so far, the large one comes later"));
+	else if(item.isWaiting())						add(tr("Preview:"), tr("not read yet"));
+
+	return result;
+}
+
+void DetailPanel::showData(const EntryModel::Item &item, const Data &data)
+{
+	mClear->stop();
+	mView->showPictures(item.id, data.pictures);
+	mRows = mPlace;
+	const Rows all = rows(item, data.known ? &data.detail : nullptr, data.own, data.modified, data.error, MapLink::service());
+	for(const auto &row : all) addRow(row.label, row.text, row.link);
 
 	mData->setText("<table>" + mRows + "</table>");
 }

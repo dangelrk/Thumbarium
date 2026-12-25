@@ -8,6 +8,7 @@
 #include "catalogjobs.h"
 #include "cdcatimporter.h"
 #include "entrydetail.h"
+#include "exportwin.h"
 #include "frameswin.h"
 #include "icons.h"
 #include "mediumwin.h"
@@ -21,6 +22,7 @@
 #include "tagcolorswin.h"
 #include "thumbnailrecord.h"
 
+#include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -173,11 +175,12 @@ void MainWin::createActions()
 	mTagColors->setMenuRole(QAction::NoRole);
 
 	mStatistics = action(tr("S&tatistics ..."), QKeySequence("Ctrl+I"), &MainWin::showStatistics);
+	mExport = action(tr("&Export as web pages ..."), QKeySequence("Ctrl+Shift+E"), &MainWin::exportPages);
 
 	QMenu *catalog = menuBar()->addMenu(tr("&Catalog"));
 	catalog->addActions({mNew, mOpen});
 	catalog->addSeparator();
-	catalog->addActions({mStatistics, mImport, mCompact, mSettings, mPassword});
+	catalog->addActions({mStatistics, mExport, mImport, mCompact, mSettings, mPassword});
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
 	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
@@ -189,6 +192,19 @@ void MainWin::createActions()
 	view->addActions({mUp, mDescending});
 	view->addSeparator();
 	view->addActions({mShowTags, mTagColors, mEnlarge});
+	QMenu		 *maps	 = view->addMenu(tr("&Map for positions of photos"));
+	QActionGroup *choice = new QActionGroup(this);
+	maps->setObjectName("maps");
+	for(const auto &[service, text] : {std::make_pair(MapLink::Google, QString("Google Maps")), std::make_pair(MapLink::OpenStreetMap, QString("OpenStreetMap")), std::make_pair(MapLink::None, tr("No link"))}) {
+		QAction *map = maps->addAction(text);
+		map->setCheckable(true);
+		map->setChecked(MapLink::service() == service);
+		choice->addAction(map);
+		connect(map, &QAction::triggered, this, [this, service = service] {
+			MapLink::setService(service);
+			entryChanged();
+		});
+	}
 	view->addSeparator();
 	view->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder});
 	menuBar()->addMenu(tr("&Help"))->addAction(mAbout);
@@ -418,6 +434,7 @@ void MainWin::updateIcons()
 	mStatistics->setIcon(Icons::get("chart-pie"));
 	mMediumStatistics->setIcon(Icons::get("chart-pie"));
 	mRemove->setIcon(Icons::get("trash-2"));
+	mExport->setIcon(Icons::get("external-link"));
 	mImport->setIcon(Icons::get("import"));
 	mCompact->setIcon(Icons::get("shrink"));
 	mSettings->setIcon(Icons::get("settings"));
@@ -481,6 +498,7 @@ void MainWin::updateActions()
 	mSettings->setEnabled(open && idle);
 	mPassword->setEnabled(open && idle && mDB->cipher().isActive());
 	mStatistics->setEnabled(open);
+	mExport->setEnabled(open && idle);
 	mPreview->setEnabled(entry);
 	mOpenOriginal->setEnabled(media);
 	mOpenFolder->setEnabled(chosen);
@@ -1852,6 +1870,39 @@ void MainWin::editSettings()
 	if(!dialog.exec()) return;
 	loadUnfinished();
 	if(dialog.isOutdated()) startJob(new OutdateJob(mDB->file(), dialog.before(), *mDB->getSettings()));
+}
+
+void MainWin::exportPages()
+{
+	if(!checkCatalog() || !finishWrites()) return;
+
+	QList<ExportWin::Scope> scopes;
+	QString					name;
+	const QString			catalog = QFileInfo(mDB->file()).completeBaseName();
+	const DataBase::Id		medium = currentMedium(&name), folder = currentFolder();
+	scopes << ExportWin::Scope{tr("The whole catalog"), catalog, FolderRecord::TopLevel, {}};
+	if(medium != FolderRecord::TopLevel) scopes << ExportWin::Scope{tr("Medium \"%1\"").arg(name), name, medium, {}};
+	if((folder != medium) && (folder != FolderRecord::TopLevel)) scopes << ExportWin::Scope{tr("Folder \"%1\"").arg(mTree->currentIndex().data().toString()), mTree->currentIndex().data().toString(), folder, {}};
+
+	QSet<DataBase::Id> shown, selected;
+	for(int i = 0; i < mEntries->rowCount(); i++) if(!mEntries->item(i).isFolder) shown << mEntries->item(i).id;
+	const QList<EntryModel::Item> items = selectedFiles();
+	for(const EntryModel::Item &item : items) selected << item.id;
+	if(mEntries->isSearch() && !shown.isEmpty()) scopes << ExportWin::Scope{tr("The %n file(s) that are listed now", nullptr, static_cast<int>(shown.size())), catalog, FolderRecord::TopLevel, shown};
+	if(selected.size() > 1) scopes << ExportWin::Scope{tr("The %n selected file(s)", nullptr, static_cast<int>(selected.size())), catalog, FolderRecord::TopLevel, selected};
+
+	ExportWin dialog(scopes, mDB->cipher().isActive(), this);
+	if(!dialog.exec()) return;
+	HtmlExport *job = new HtmlExport(mDB->file(), dialog.options());
+	startJob(job, [this, job] {
+		if(job->result() != Job::Succeeded) return;
+		const QString start = job->startPage();
+		QMessageBox	  box(QMessageBox::Information, job->title(), tr("%n file(s) exported.", nullptr, job->files()), QMessageBox::Close, this);
+		box.setInformativeText(plain(QDir::toNativeSeparators(start)));
+		QPushButton *show = box.addButton(tr("Open in the browser"), QMessageBox::AcceptRole);
+		box.exec();
+		if(box.clickedButton() == show) QDesktopServices::openUrl(QUrl::fromLocalFile(start));
+	});
 }
 
 void MainWin::changePassword()

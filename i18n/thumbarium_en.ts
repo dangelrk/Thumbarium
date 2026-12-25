@@ -368,6 +368,81 @@
         </message>
     </context>
     <context>
+        <name>ExportWin</name>
+        <message>
+            <source>Export as web pages</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Choose ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Tiles</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>List</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>What is shown first, both can be chosen on the pages</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>One page for each file, with all its details</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>With hundreds of thousands of files the export gets much smaller without them</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Large previews and all pictures of films</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Positions of photos (GPS)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>With a link to the map that is chosen in the menu &quot;View&quot;</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The pages go into a new folder there. They need no internet, start with &quot;index.html&quot;.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Export:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Title:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Folder:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>View:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This catalog is protected by a password, the exported pages are not: everybody can read them.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This folder does not exist.</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>FileType</name>
         <message>
             <source>Photos</source>
@@ -473,6 +548,108 @@
         </message>
         <message>
             <source>Writing to the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>HtmlExport</name>
+        <message>
+            <source>Overview</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Search</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Made with Thumbarium on %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s)</source>
+            <translation>
+                <numerusform>%n file</numerusform>
+                <numerusform>%n files</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is no preview of this file.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Place:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Size:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Tiles</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>List</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Folders</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Other files</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Media</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>By kind</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Reading the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is nothing to export.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>No folder can be made in %1.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The pages cannot be written: %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Writing pages</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 found</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Nothing found</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Still searching ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Writing overviews</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Exporting web pages</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -655,6 +832,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>&amp;Export as web pages ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>&amp;Catalog</source>
             <translation type="unfinished"></translation>
         </message>
@@ -664,6 +845,14 @@
         </message>
         <message>
             <source>&amp;View</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&amp;Map for positions of photos</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>No link</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1016,6 +1205,43 @@
         </message>
         <message>
             <source>Remove &quot;%1&quot; with all its previews and the details you entered from the catalog?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The whole catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Medium &quot;%1&quot;</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Folder &quot;%1&quot;</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>The %n file(s) that are listed now</source>
+            <translation>
+                <numerusform>The %n file that is listed now</numerusform>
+                <numerusform>The %n files that are listed now</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>The %n selected file(s)</source>
+            <translation>
+                <numerusform>The %n selected file</numerusform>
+                <numerusform>The %n selected files</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) exported.</source>
+            <translation>
+                <numerusform>%n file exported.</numerusform>
+                <numerusform>%n files exported.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Open in the browser</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "catalogsettings.h"
 #include "documentreader.h"
 
 #include <QApplication>
@@ -189,6 +190,13 @@ namespace TestFiles
 		const QByteArray mime = "image/jpeg";
 		const QByteArray picture = bigEndian(3, 4) + bigEndian(static_cast<quint32>(mime.size()), 4) + mime + bigEndian(0, 4) + QByteArray(16, '\0') + bigEndian(static_cast<quint32>(cover.size()), 4) + cover;
 		return "fLaC" + block(0, false, info) + block(4, cover.isEmpty(), comment) + (cover.isEmpty() ? QByteArray() : block(6, true, picture));
+	}
+
+	// a new catalog takes nothing in
+	inline bool selectTypes(DataBase &db, const TypeSelection &selection = TypeSelection::all())
+	{
+		db.getSettings()->setSelection(selection);
+		return db.getSettings()->save(&db);
 	}
 
 	// ZIP file, not compressed

@@ -11,8 +11,9 @@
 class QComboBox;
 class QLineEdit;
 class QPushButton;
+class TypeSelector;
 
-// Changes name and type of a medium in the catalog
+// Changes name, type and chosen files of a medium in the catalog
 class MediumWin : public QDialog
 {
 	Q_OBJECT
@@ -27,4 +28,5 @@ class MediumWin : public QDialog
 		FolderRecord mFolder;
 		QLineEdit	*mName;
 		QComboBox	*mType;
+		TypeSelector *mTypes;
 };

@@ -35,6 +35,7 @@ class ScanJob final : public Job
 			int changed	   = 0;
 			int missing	   = 0;
 			int unfinished = 0;			// left over from a cancelled run
+			int unwanted   = 0;			// in the catalog, but of a type that is no longer chosen
 			QStringList unreadable;		// folders that could not be listed
 			// The content does not fit well enough to be sure that this is the
 			// medium: ask before anything is overwritten
@@ -43,9 +44,11 @@ class ScanJob final : public Job
 			int	 recognized = 0;		// of these, on the medium with the same size and time
 		};
 		enum Decision {
-			Cancel,
-			KeepMissing,
-			RemoveMissing
+			Cancel		   = 0,
+			KeepMissing	   = 1,		// and unwanted ones
+			RemoveMissing  = 2,
+			RemoveUnwanted = 4,
+			RemoveBoth	   = RemoveMissing | RemoveUnwanted
 		};
 		// called in the job's thread before a refresh changes anything
 		typedef std::function<Decision(const Summary &)> ConfirmFunction;
@@ -55,6 +58,9 @@ class ScanJob final : public Job
 		// refresh of the medium with this top level folder
 		ScanJob(const QString &catalog, const QString &path, DataBase::Id medium, const ConfirmFunction &confirm, QObject *parent = nullptr);
 		~ScanJob() override;
+
+		// New medium: which files, if not those of the catalog. A known one has it there.
+		void setSelection(const std::optional<TypeSelection> &selection) { mOwnSelection = selection; }
 
 		// Accept another volume than last time, e.g. after copying to a new disk.
 		// Its content is compared, see Summary::doubtful.
@@ -104,6 +110,7 @@ class ScanJob final : public Job
 			int			 parent = -1;		// in mNodes
 			QString		 name;
 			bool		 known	= false;	// was in the catalog before
+			bool		 used	= false;	// in mUsed
 			bool		 hidden = false;	// it or a folder above is unreadable: nobody knows what is missing there
 		};
 		struct NewFile {
@@ -119,6 +126,11 @@ class ScanJob final : public Job
 			DataBase::Id id = 0;
 			QString		 name;
 			QString		 before;
+		};
+		struct Unread {
+			DataBase::Id	  id	 = 0;
+			FileType::Generic type	 = FileType::GT_UNKNOWN;
+			int				  status = 0;		// from now on
 		};
 		// Numbers may be given again after another program removed something, hence
 		// what else belongs to them
@@ -151,20 +163,24 @@ class ScanJob final : public Job
 		Summary			   mSummary;
 		JobProgress		   mState;
 		QList<Node>		   mNodes;
-		qsizetype		   mNodesDone = 0;	// in the catalog
+		QList<int>		   mUsed;			// nodes to enter: only those with files, parents first
+		qsizetype		   mNodesDone = 0;	// of these, in the catalog
 		QList<NewFile>	   mNewFiles;
 		QList<ChangedFile> mChanged;
-		QList<QPair<DataBase::Id, FileType::Generic>> mUnread;	// unchanged, but there is more to know now
+		QList<Unread>	   mUnread;			// unchanged, but there is more to know now
 		QList<NewName>	   mFileNames;		// only spelled differently
 		QList<NewName>	   mFolderNames;
 		QList<Missing>	   mMissingFiles;
 		QList<Missing>	   mMissingFolders;	// with everything below
+		QList<Missing>	   mUnwanted;		// files of types that are no longer chosen
 		bool			   mHiddenFiles = false;	// known files in unreadable folders
 
 		MediumRecord	   mRecord;			// what the catalog knows of it
 		bool			   mHasRecord = false;
 		MediumRecord	   mVolume;			// where the files are being read from
 		CatalogSettings	   mSettings;
+		TypeSelection	   mSelection;		// files that go into the catalog
+		std::optional<TypeSelection> mOwnSelection;
 		bool			   mOptical	 = false;
 		bool			   mRotating = false;
 		bool			   mNetwork	 = false;
@@ -201,7 +217,10 @@ class ScanJob final : public Job
 		bool   countBelow(DataBase &db, DataBase::Id folder, int &files);
 		void   forgetListing();
 		Result updateCatalog(DataBase &db);
-		Result removeMissing(DataBase &db);
+		void   addNewFile(int node, const FolderListing::File &file);
+		Result remove(DataBase &db, const QString &step, const QList<Missing> &files, const QList<Missing> &folders);
+		Result passOver(DataBase &db);
+		Result removeEmptyFolders(DataBase &db);
 		Result enterNew(DataBase &db);
 		Result enterChanges(DataBase &db);
 		Result finishListing(DataBase &db, bool certain);

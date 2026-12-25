@@ -3,11 +3,14 @@
 
 #include "mediumwin.h"
 
+#include "catalogsettings.h"
 #include "scanwin.h"
+#include "typeselector.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
@@ -23,6 +26,11 @@ MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent) : QDial
 	mType = ScanWin::createTypeBox();
 	mType->setCurrentIndex(loaded ? mType->findData(mFolder.getType()) : -1);		// -1: a type not to choose here, it stays
 
+	mTypes = new TypeSelector;
+	mTypes->setInherited(mDB->getSettings()->selection(), CatalogSettings::ownSelection(mDB, medium));
+	QLabel *note = new QLabel(tr("Another choice applies as soon as the medium is refreshed."));
+	note->setWordWrap(true);
+
 	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 	QPushButton		 *ok	  = buttons->button(QDialogButtonBox::Ok);
 	ok->setEnabled(loaded);
@@ -33,6 +41,8 @@ MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent) : QDial
 	QFormLayout *layout = new QFormLayout(this);
 	layout->addRow(tr("Name in the catalog:"), mName);
 	layout->addRow(tr("Type:"), mType);
+	layout->addRow(tr("File types:"), mTypes);
+	layout->addRow(note);
 	layout->addRow(buttons);
 }
 
@@ -48,7 +58,17 @@ void MediumWin::accept()
 
 	mFolder.setName(name);
 	if(mType->currentIndex() >= 0) mFolder.setType(static_cast<FolderRecord::Type>(mType->currentData().toInt()));
-	if(!mFolder.save()) {
+	const std::optional<TypeSelection> before = CatalogSettings::ownSelection(mDB, mFolder.getId()), own = mTypes->ownSelection();
+	if(own && own->isEmpty()) {
+		QMessageBox::warning(this, windowTitle(), tr("Please choose at least one file type."));
+		return;
+	}
+	const TypeSelection &all	 = mDB->getSettings()->selection();
+	const bool			 other	 = (before.value_or(all) != own.value_or(all));
+	const bool			 written = mDB->beginTransaction() && mFolder.save() && ((own == before) || CatalogSettings::setOwnSelection(mDB, mFolder.getId(), own))
+								   && (!other || CatalogSettings::selectionChanged(mDB, mFolder.getId())) && mDB->commit();
+	if(!written) {
+		mDB->rollback();
 		QMessageBox::critical(this, windowTitle(), tr("The catalog cannot be written."));
 		return;
 	}

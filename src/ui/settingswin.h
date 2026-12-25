@@ -12,6 +12,7 @@ class QComboBox;
 class QFormLayout;
 class QPlainTextEdit;
 class QTreeWidget;
+class TypeSelector;
 
 // Settings of the open catalog
 class SettingsWin : public QDialog
@@ -34,6 +35,7 @@ class SettingsWin : public QDialog
 		QString			 mKey;			// group or suffix that is shown
 		bool			 mOutdated = false;
 
+		TypeSelector	*mSelector;
 		QTreeWidget		*mTypes;
 		QFormLayout		*mForm;
 		QComboBox		*mThumbSize;

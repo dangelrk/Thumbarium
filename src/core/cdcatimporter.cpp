@@ -8,6 +8,7 @@
 #include <QLocale>
 #include <QFileInfo>
 
+#include "catalogsettings.h"
 #include "database.h"
 #include "folderrecord.h"
 #include "entryrecord.h"
@@ -90,6 +91,8 @@ bool CdCatImporter::insertFile(QXmlStreamReader &xml, DataBase::Id folderId)
 	QString				name = xml.attributes().value("name").toString();
 	QString				fsize = xml.attributes().value("size").toString();
 	qint64				filesize = parseFileSize(fsize);
+
+	if(!mDB->getSettings()->selection().contains(name)) return true;
 
 	// nameless or listed twice: skip it, the rest is still worth having
 	QSqlQuery query = mDB->newQuery();
@@ -226,6 +229,7 @@ bool CdCatImporter::walkMedia(QXmlStreamReader &xml)
 			xml.skipCurrentElement();
 		}
 	}
+	for(int removed = 1; res && !isCancelled() && (removed > 0);) res = FolderRecord::removeEmpty(mDB, folderId, 5000, removed);
 
 	return res;
 }
@@ -252,6 +256,7 @@ Job::Result CdCatImporter::work()
 	db.setFile(mCatalog);
 	if(!db.init() || !db.open()) return fail(db.errorText());
 	mDB = &db;
+	if(db.getSettings()->selection().isEmpty()) return fail(tr("No file types are chosen. Please choose them in the settings of the catalog."));
 
 	mSource.setFileName(mFile);
 	if(!mSource.open(QIODevice::ReadOnly)) return fail(mSource.errorString());

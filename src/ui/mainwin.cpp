@@ -549,7 +549,8 @@ void MainWin::newCatalog()
 	if(!dialog.exec() || dialog.selectedFiles().isEmpty()) return;
 
 	PasswordWin protection(PasswordWin::NewCatalog, this);
-	if(protection.exec()) useCatalog(dialog.selectedFiles().constFirst(), true, protection.password());
+	// it takes nothing in before somebody says what
+	if(protection.exec() && useCatalog(dialog.selectedFiles().constFirst(), true, protection.password())) editSettings();
 }
 
 void MainWin::openCatalog()
@@ -1231,6 +1232,7 @@ void MainWin::addMedium()
 
 	ScanJob *job = new ScanJob(mDB->file(), dialog.path(), dialog.name(), dialog.type());
 	job->setPhotos(dialog.photos());
+	job->setSelection(dialog.ownSelection());
 	startJob(job, [this, job] {
 		if(job->result() == Job::Cancelled) return;		// the status bar offers to continue
 		QString		text  = tr("The medium has been read.");
@@ -1264,7 +1266,7 @@ ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Su
 	if(summary.unfinished > 0) lines << tr("Not read yet: %1").arg(summary.unfinished);
 	if(!summary.unreadable.isEmpty()) lines << tr("Folders without access (stay as they are): %1").arg(summary.unreadable.size());
 
-	if((summary.missing == 0) && summary.unreadable.isEmpty()) return ScanJob::KeepMissing;		// nothing to decide
+	if((summary.missing == 0) && summary.unreadable.isEmpty()) return confirmUnwanted(summary.unwanted, ScanJob::KeepMissing);		// nothing to decide here
 
 	QMessageBox box(QMessageBox::Question, tr("Refresh medium"), lines.join('\n'), QMessageBox::NoButton, this);
 	if(summary.missing > 0) box.setInformativeText(tr("Remove the missing files from the catalog? Their previews are lost then."));
@@ -1275,8 +1277,27 @@ ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Su
 	if(!summary.unreadable.isEmpty()) box.setDetailedText(summary.unreadable.join('\n'));
 	box.exec();
 
-	if((remove != nullptr) && (box.clickedButton() == remove)) return ScanJob::RemoveMissing;
-	return (box.clickedButton() == keep) ? ScanJob::KeepMissing : ScanJob::Cancel;
+	if((remove != nullptr) && (box.clickedButton() == remove)) return confirmUnwanted(summary.unwanted, ScanJob::RemoveMissing);
+	return (box.clickedButton() == keep) ? confirmUnwanted(summary.unwanted, ScanJob::KeepMissing) : ScanJob::Cancel;
+}
+
+// Files in the catalog whose type is no longer chosen; "decision" is about the missing ones
+ScanJob::Decision MainWin::confirmUnwanted(int files, ScanJob::Decision decision)
+{
+	if(files == 0) return decision;
+	if(mCloseAfterJob) return ScanJob::Cancel;
+
+	QMessageBox box(QMessageBox::Question, tr("Refresh medium"), tr("%n file(s) in the catalog are of types that are no longer chosen.", nullptr, files), QMessageBox::NoButton, this);
+	box.setInformativeText(tr("Remove them from the catalog? Their previews are lost then. The files on the medium itself are not touched. If they stay, they are not read any more."));
+	QPushButton *remove = box.addButton(tr("Remove from catalog"), QMessageBox::DestructiveRole);
+	QPushButton *keep	= box.addButton(tr("Keep"), QMessageBox::AcceptRole);
+	box.addButton(QMessageBox::Cancel);
+	box.setDefaultButton(keep);
+	box.exec();
+
+	if(box.clickedButton() == keep) return decision;
+	if(box.clickedButton() != remove) return ScanJob::Cancel;
+	return (decision == ScanJob::RemoveMissing) ? ScanJob::RemoveBoth : ScanJob::RemoveUnwanted;
 }
 
 void MainWin::refreshMedium()
@@ -1399,7 +1420,9 @@ void MainWin::editMedium()
 	const DataBase::Id medium = currentMedium();
 	if((medium == FolderRecord::TopLevel) || !checkCatalog()) return;
 
-	if(MediumWin(mDB, medium, this).exec()) loadFolders();
+	if(!MediumWin(mDB, medium, this).exec()) return;
+	loadFolders();
+	loadUnfinished();
 }
 
 void MainWin::removeMedium()
@@ -1425,7 +1448,9 @@ void MainWin::importCdCat()
 {
 	const QString fileName = QFileDialog::getOpenFileName(this, tr("Import CdCat catalog"), QString(), tr("CdCat export (*.xml)"));
 
-	if(!fileName.isEmpty()) startJob(new CdCatImporter(mDB->file(), fileName));
+	if(fileName.isEmpty() || !checkCatalog()) return;
+	if(mDB->getSettings()->selection().isEmpty()) editSettings();
+	if(!mDB->getSettings()->selection().isEmpty()) startJob(new CdCatImporter(mDB->file(), fileName));
 }
 
 void MainWin::compactCatalog()
@@ -1441,6 +1466,7 @@ void MainWin::editSettings()
 
 	SettingsWin dialog(mDB, this);
 	if(!dialog.exec()) return;
+	loadUnfinished();
 	if(dialog.isOutdated()) startJob(new OutdateJob(mDB->file(), dialog.before(), *mDB->getSettings()));
 }
 

@@ -4,6 +4,7 @@
 #include "settingswin.h"
 
 #include "icons.h"
+#include "typeselector.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -14,6 +15,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QTabWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -45,10 +47,23 @@ SettingsWin::SettingsWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(d
 	connect(buttons, &QDialogButtonBox::accepted, this, &SettingsWin::accept);
 	connect(buttons, &QDialogButtonBox::rejected, this, &SettingsWin::reject);
 
+	mSelector = new TypeSelector;
+	mSelector->setSelection(mValues.selection());
+	QLabel *note = new QLabel(tr("Only files of the chosen types go into the catalog, all others are passed over. A medium may have a choice of its own. Changes apply as soon as a medium is refreshed."));
+	note->setWordWrap(true);
+	QWidget		*choice = new QWidget;
+	QVBoxLayout *column = new QVBoxLayout(choice);
+	column->addWidget(note);
+	column->addWidget(mSelector, 1);
+
+	QTabWidget *tabs = new QTabWidget;
+	tabs->addTab(choice, tr("File types"));
+	tabs->addTab(createValues(), tr("Previews and fields"));
+
 	QVBoxLayout *layout = new QVBoxLayout(this);
-	layout->addWidget(createValues(), 1);
+	layout->addWidget(tabs, 1);
 	layout->addWidget(buttons);
-	resize(720, 520);
+	resize(720, 560);
 }
 
 QWidget *SettingsWin::createValues()
@@ -194,9 +209,12 @@ void SettingsWin::markTypes()
 void SettingsWin::accept()
 {
 	takeType();
+	mValues.setSelection(mSelector->selection());
 
 	*mDB->getSettings() = mValues;
-	if(!mValues.save(mDB)) {
+	const bool saved = mDB->beginTransaction() && mValues.save(mDB) && ((mValues.selection() == mBefore.selection()) || CatalogSettings::selectionChanged(mDB)) && mDB->commit();
+	if(!saved) {
+		mDB->rollback();
 		*mDB->getSettings() = mBefore;
 		QMessageBox::critical(this, windowTitle(), tr("The settings could not be saved."));
 		return;

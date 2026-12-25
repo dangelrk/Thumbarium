@@ -11,7 +11,9 @@
 
 class QComboBox;
 class QLineEdit;
+class QLabel;
 class QPushButton;
+class TypeSelector;
 
 // Asks what to read into the catalog
 class ScanWin : public QDialog
@@ -25,6 +27,7 @@ class ScanWin : public QDialog
 		QString			   name() const;
 		FolderRecord::Type type() const;
 		ScanJob::Photos	   photos() const;
+		std::optional<TypeSelection> ownSelection() const;		// none: that of the catalog
 
 		void accept() override;
 
@@ -40,6 +43,8 @@ class ScanWin : public QDialog
 		QLineEdit	*mName;
 		QComboBox	*mType;
 		QComboBox	*mPhotos;
+		TypeSelector *mTypes;
+		QLabel		*mNothing;		// no types are chosen
 		QPushButton *mStart;
 		QString		 mProposedName;
 };

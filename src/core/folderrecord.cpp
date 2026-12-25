@@ -102,3 +102,16 @@ void FolderRecord::clear()
 	setIsNew(true);
 	setIsChanged(false);
 }
+
+bool FolderRecord::removeEmpty(DataBase *db, DataBase::Id medium, int most, int &removed)
+{
+	QSqlQuery query = db->newQuery();
+
+	query.prepare("DELETE FROM Folder WHERE id IN (WITH RECURSIVE Tree (id) AS (SELECT id FROM Folder WHERE parent = ? UNION ALL SELECT f.id FROM Folder f JOIN Tree t ON f.parent = t.id) "
+				  "SELECT t.id FROM Tree t WHERE NOT EXISTS (SELECT 1 FROM Folder c WHERE c.parent = t.id) AND NOT EXISTS (SELECT 1 FROM Entry e WHERE e.folder = t.id) LIMIT ?)");
+	query.addBindValue(medium);
+	query.addBindValue(most);
+	if(!query.exec()) return false;
+	removed = query.numRowsAffected();
+	return true;
+}

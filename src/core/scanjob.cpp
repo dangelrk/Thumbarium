@@ -118,6 +118,9 @@ Job::Result ScanJob::work()
 	db.setPatience(BusyStep);
 	if(!db.init() || !openCatalog(db)) return isCancelled() ? Cancelled : fail(db.errorText());
 	mSettings = *db.getSettings();
+	if(!mIsNew) mOwnSelection = CatalogSettings::ownSelection(&db, mMedium);
+	mSelection = mOwnSelection ? *mOwnSelection : mSettings.selection();
+	if(mSelection.isEmpty()) return fail(tr("No file types are chosen, so there is nothing to read. Please choose them in the settings of the catalog, or for this medium."));
 
 	const QString root = QDir(mPath).canonicalPath();
 	if(root.isEmpty()) return fail(tr("The folder %1 cannot be reached.").arg(QDir::toNativeSeparators(mPath)));
@@ -332,6 +335,7 @@ QString ScanJob::lostText() const
 void ScanJob::forgetListing()
 {
 	mNodes.clear();
+	mUsed.clear();
 	mNodesDone = 0;
 	mNewFiles.clear();
 	mChanged.clear();
@@ -340,6 +344,7 @@ void ScanJob::forgetListing()
 	mFolderNames.clear();
 	mMissingFiles.clear();
 	mMissingFolders.clear();
+	mUnwanted.clear();
 	mHiddenFiles = false;
 	mSummary	 = Summary();
 	mState.count = 0;
@@ -392,6 +397,7 @@ Job::Result ScanJob::listFolders(DataBase &db)
 			mSummary.unreadable << path;
 		}
 
+		listing.files.removeIf([this](const FolderListing::File &file) { return !mSelection.contains(file.name); });
 		mState.count += listing.files.size();
 		mState.item	  = path;
 		report(mState);
@@ -407,8 +413,7 @@ Job::Result ScanJob::listFolders(DataBase &db)
 				children << qMakePair(static_cast<int>(mNodes.size()), joined(path, name));
 				mNodes << node;
 			}
-			for(const FolderListing::File &file : std::as_const(listing.files)) mNewFiles << NewFile{index, file};
-			mSummary.added += static_cast<int>(listing.files.size());
+			for(const FolderListing::File &file : std::as_const(listing.files)) addNewFile(index, file);
 		}
 		// the last one comes first, so the folders follow each other as on the disk
 		std::reverse(children.begin(), children.end());
@@ -429,6 +434,18 @@ Job::Result ScanJob::listFolders(DataBase &db)
 	}
 
 	return Succeeded;
+}
+
+// Its folders go into the catalog with it
+void ScanJob::addNewFile(int node, const FolderListing::File &file)
+{
+	QList<int> above;
+
+	for(int i = node; (i >= 0) && !mNodes.at(i).used && !mNodes.at(i).known; i = mNodes.at(i).parent) above.prepend(i);
+	for(int i : std::as_const(above)) mNodes[i].used = true;
+	mUsed << above;
+	mNewFiles << NewFile{node, file};
+	mSummary.added++;
 }
 
 bool ScanJob::countBelow(DataBase &db, DataBase::Id folder, int &files)
@@ -462,7 +479,9 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 		qint64			  modified;
 		int				  status;
 		FileType::Generic type;
-		bool			  bare;		// music without its details, read by an older version
+		bool			  unread;		// nobody ever looked into it
+		bool			  passed;		// it was not wanted when it should have been read
+		bool			  detail;
 	};
 	QList<QPair<DataBase::Id, QString>> knownFolders;
 	QList<Known>						knownFiles;
@@ -479,12 +498,12 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 		if(!query.exec()) return false;
 		while(query.next()) knownFolders.append({query.value(0).toLongLong(), query.value(1).toString()});
 		if(query.lastError().isValid()) return false;
-		query.prepare("SELECT id, filename, filesize, mtime, status, generictype, generictype = 4 AND status = 0 AND NOT EXISTS (SELECT 1 FROM Detail d WHERE d.entry = Entry.id) FROM Entry WHERE folder = ?");
+		query.prepare("SELECT id, filename, filesize, mtime, status, generictype, fingerprint IS NULL, status = 0 AND length(fingerprint) = 0, EXISTS (SELECT 1 FROM Detail d WHERE d.entry = Entry.id) FROM Entry WHERE folder = ?");
 		query.addBindValue(id);
 		if(!query.exec()) return false;
 		while(query.next()) {
 			knownFiles.append({query.value(0).toLongLong(), query.value(1).toString(), query.value(2).toLongLong(), query.value(3).toLongLong(),
-							   query.value(4).toInt(), static_cast<FileType::Generic>(query.value(5).toInt()), query.value(6).toBool()});
+							   query.value(4).toInt(), static_cast<FileType::Generic>(query.value(5).toInt()), query.value(6).toBool(), query.value(7).toBool(), query.value(8).toBool()});
 		}
 		return !query.lastError().isValid();		// half a list would look like new files
 	});
@@ -522,6 +541,14 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 		mSummary.known	 += files;
 	}
 
+	// whether they are still there makes no difference
+	knownFiles.removeIf([&](const Known &entry) {
+		if(mSelection.contains(entry.name)) return false;
+		mUnwanted << Missing{entry.id, id, entry.name};
+		mSummary.unwanted++;
+		return true;
+	});
+
 	names.clear();
 	for(const Known &entry : std::as_const(knownFiles)) names << entry.name;
 	QStringList diskNames;
@@ -531,8 +558,7 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 	for(int i = 0; i < files.size(); i++) {
 		const FolderListing::File &file = listing.files.at(i);
 		if(files.at(i) < 0) {
-			mNewFiles << NewFile{index, file};
-			mSummary.added++;
+			addNewFile(index, file);
 			continue;
 		}
 
@@ -545,10 +571,10 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 			mSummary.changed++;
 			mChanged << ChangedFile{entry.id, entry.status, file};
 		} else if(entry.status == EntryRecord::ES_OK) {
-			// ".ts" may have turned out to be no film
-			const FileType::Generic type = FileType::fromFileName(file.name);
-			if(entry.bare || ((entry.type == FileType::GT_UNKNOWN) && (type != FileType::GT_UNKNOWN) && (type != FileType::GT_VIDEO))) {
-				mUnread << qMakePair(entry.id, type);
+			// With a fingerprint its content is known to be nothing that can be shown
+			const bool never = (entry.type == FileType::GT_UNKNOWN) && entry.unread && mSelection.reads(file.name) && (file.size > 0);
+			if(entry.passed || never) {
+				mUnread << Unread{entry.id, (entry.type == FileType::GT_UNKNOWN) ? FileType::fromFileName(file.name) : entry.type, entry.detail ? EntryRecord::ES_OUTDATED : EntryRecord::ES_PENDING};
 				mSummary.unfinished++;
 			}
 		}
@@ -589,12 +615,15 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 		const Decision decision = mConfirm ? mConfirm(mSummary) : KeepMissing;
 		if((decision == Cancel) || isCancelled()) return Cancelled;
 
-		Result res = (decision == RemoveMissing) ? removeMissing(db) : Succeeded;
+		Result res = Succeeded;
+		if(decision & RemoveMissing) res = remove(db, tr("Removing missing files"), mMissingFiles, mMissingFolders);
+		if((res == Succeeded) && !mUnwanted.isEmpty()) res = (decision & RemoveUnwanted) ? remove(db, tr("Removing files that are no longer wanted"), mUnwanted, {}) : passOver(db);
 		if(res == Succeeded) res = enterChanges(db);
 		if(res != Succeeded) return res;
 	}
 
-	const Result res = enterNew(db);
+	Result res = enterNew(db);
+	if(res == Succeeded) res = removeEmptyFolders(db);
 	if(res != Succeeded) return res;
 
 	// what other systems call it, unless this is a new disk
@@ -618,11 +647,45 @@ Job::Result ScanJob::finishListing(DataBase &db, bool certain)
 	return Succeeded;
 }
 
-Job::Result ScanJob::removeMissing(DataBase &db)
+// They stay as they are and are not read any more, until their type is chosen again:
+// an empty fingerprint tells that then something is left to do
+Job::Result ScanJob::passOver(DataBase &db)
+{
+	for(qsizetype i = 0; i < mUnwanted.size(); i += NamePortion) {
+		if(isCancelled()) return Cancelled;
+		const QList<Missing> part = mUnwanted.mid(i, NamePortion);
+		const bool done = attempt(db, true, [&] {
+			QSqlQuery query = db.newQuery();
+			query.prepare("UPDATE Entry SET status = 0, fingerprint = x'' WHERE id = ? AND folder = ? AND filename = ? AND status IN (1, 2, 4, 5, 6)");
+			for(const Missing &file : part) {
+				query.bindValue(0, file.id);
+				query.bindValue(1, file.folder);
+				query.bindValue(2, file.name);
+				if(!query.exec()) return false;
+			}
+			return true;
+		});
+		if(!done) return catalogError();
+	}
+	return Succeeded;
+}
+
+// Left over when the last file of a folder was removed
+Job::Result ScanJob::removeEmptyFolders(DataBase &db)
+{
+	for(int removed = 1; removed > 0;) {
+		if(isCancelled()) return Cancelled;
+		if(!attempt(db, true, [&] { return FolderRecord::removeEmpty(&db, mMedium, NamePortion, removed); })) return catalogError();
+		if(removed > 0) emit entered();
+	}
+	return Succeeded;
+}
+
+Job::Result ScanJob::remove(DataBase &db, const QString &step, const QList<Missing> &files, const QList<Missing> &missingFolders)
 {
 	mState		 = JobProgress();
-	mState.step	 = tr("Removing missing files");
-	mState.total = mSummary.missing;
+	mState.step	 = step;
+	mState.total = missingFolders.isEmpty() ? files.size() : mSummary.missing;
 	report(mState, true);
 
 	// with everything below, which is no longer on the disk either
@@ -631,7 +694,7 @@ Job::Result ScanJob::removeMissing(DataBase &db)
 		folders.clear();
 		QSqlQuery query = db.newQuery();
 		query.prepare("WITH RECURSIVE Tree (id) AS (SELECT id FROM Folder WHERE id = ? AND parent = ? AND name = ? UNION ALL SELECT f.id FROM Folder f JOIN Tree t ON f.parent = t.id) SELECT id FROM Tree");
-		for(const Missing &folder : std::as_const(mMissingFolders)) {
+		for(const Missing &folder : missingFolders) {
 			query.bindValue(0, folder.id);
 			query.bindValue(1, folder.folder);
 			query.bindValue(2, folder.name);
@@ -644,9 +707,9 @@ Job::Result ScanJob::removeMissing(DataBase &db)
 	if(!ok) return catalogError();
 
 	const int portion = 500;
-	for(qsizetype i = 0; i < mMissingFiles.size(); i += portion) {
+	for(qsizetype i = 0; i < files.size(); i += portion) {
 		if(isCancelled()) return Cancelled;
-		const QList<Missing> part = mMissingFiles.mid(i, portion);
+		const QList<Missing> part = files.mid(i, portion);
 		const bool done = attempt(db, true, [&] {
 			QSqlQuery query = db.newQuery();
 			query.prepare("DELETE FROM Entry WHERE id = ? AND folder = ? AND filename = ?");
@@ -690,7 +753,7 @@ Job::Result ScanJob::removeMissing(DataBase &db)
 	const bool done = attempt(db, true, [&] {
 		QSqlQuery query = db.newQuery();
 		query.prepare("DELETE FROM Folder WHERE id = ? AND parent = ? AND name = ?");
-		for(const Missing &folder : std::as_const(mMissingFolders)) {
+		for(const Missing &folder : missingFolders) {
 			query.bindValue(0, folder.id);
 			query.bindValue(1, folder.folder);
 			query.bindValue(2, folder.name);
@@ -746,10 +809,10 @@ Job::Result ScanJob::enterChanges(DataBase &db)
 		const ChangedFile		&changed = mChanged.at(i);
 		const FileType::Generic type	 = FileType::fromFileName(changed.file.name);
 		const bool				 wasRead = (changed.status == EntryRecord::ES_OK) || (changed.status == EntryRecord::ES_OUTDATED);
-		if(type == FileType::GT_UNKNOWN) plain << changed.id;
+		if(!mSelection.reads(changed.file.name)) plain << changed.id;
 		query.bindValue(0, changed.file.size);
 		query.bindValue(1, changed.file.modified);
-		query.bindValue(2, (type == FileType::GT_UNKNOWN) ? EntryRecord::ES_OK : wasRead ? EntryRecord::ES_OUTDATED : EntryRecord::ES_PENDING);
+		query.bindValue(2, !mSelection.reads(changed.file.name) ? EntryRecord::ES_OK : wasRead ? EntryRecord::ES_OUTDATED : EntryRecord::ES_PENDING);
 		query.bindValue(3, static_cast<int>(type));
 		query.bindValue(4, changed.id);
 		query.bindValue(5, changed.file.name);
@@ -761,9 +824,10 @@ Job::Result ScanJob::enterChanges(DataBase &db)
 			return query.exec();
 		});
 	}
-	ok = ok && portions(mUnread.size(), "UPDATE Entry SET status = 1, generictype = ? WHERE id = ?", [&](QSqlQuery &query, qsizetype i) {
-		query.bindValue(0, static_cast<int>(mUnread.at(i).second));
-		query.bindValue(1, mUnread.at(i).first);
+	ok = ok && portions(mUnread.size(), "UPDATE Entry SET status = ?, generictype = ?, fingerprint = NULL WHERE id = ?", [&](QSqlQuery &query, qsizetype i) {
+		query.bindValue(0, mUnread.at(i).status);
+		query.bindValue(1, static_cast<int>(mUnread.at(i).type));
+		query.bindValue(2, mUnread.at(i).id);
 		return query.exec();
 	});
 
@@ -778,10 +842,10 @@ Job::Result ScanJob::enterNew(DataBase &db)
 	qsizetype file	= 0;
 	bool	  again = false;		// the last attempt may have got through after all
 
-	while(!mInCatalog || (mNodesDone < mNodes.size()) || (file < mNewFiles.size())) {
+	while(!mInCatalog || (mNodesDone < mUsed.size()) || (file < mNewFiles.size())) {
 		if((file > 0) && isCancelled()) return Cancelled;
-		const qsizetype nodes = qMin(mNodes.size(), mNodesDone + NamePortion);
-		const qsizetype files = (nodes < mNodes.size()) ? file : qMin(mNewFiles.size(), file + NamePortion);
+		const qsizetype nodes = qMin(mUsed.size(), mNodesDone + NamePortion);
+		const qsizetype files = (nodes < mUsed.size()) ? file : qMin(mNewFiles.size(), file + NamePortion);
 
 		again = false;
 		const bool done = attempt(db, true, [&] {
@@ -813,7 +877,7 @@ Job::Result ScanJob::enterNew(DataBase &db)
 					query.prepare("UPDATE Folder SET token = ? WHERE id = ?");
 					query.addBindValue(mToken);
 					query.addBindValue(id);
-					if(!query.exec()) return false;
+					if(!query.exec() || !CatalogSettings::setOwnSelection(&db, id, mOwnSelection)) return false;
 				}
 				MediumRecord medium = mVolume;
 				medium.folder  = id;
@@ -827,7 +891,7 @@ Job::Result ScanJob::enterNew(DataBase &db)
 			query.prepare("INSERT OR IGNORE INTO Folder (name, parent, type) VALUES (?, ?, ?)");
 			find.prepare("SELECT id FROM Folder WHERE parent = ? AND name = ?");
 			for(qsizetype i = mNodesDone; i < nodes; i++) {
-				Node &node = mNodes[i];
+				Node &node = mNodes[mUsed.at(i)];
 				if(node.known) continue;		// not by its number, that may be from an attempt that failed
 				const DataBase::Id parent = mNodes.at(node.parent).id;
 				query.bindValue(0, node.name);
@@ -850,7 +914,7 @@ Job::Result ScanJob::enterNew(DataBase &db)
 				query.bindValue(2, static_cast<int>(type));
 				query.bindValue(3, added.file.size);
 				query.bindValue(4, added.file.modified);
-				query.bindValue(5, (type == FileType::GT_UNKNOWN) ? EntryRecord::ES_OK : EntryRecord::ES_PENDING);
+				query.bindValue(5, !mSelection.reads(added.file.name) ? EntryRecord::ES_OK : EntryRecord::ES_PENDING);
 				if(!query.exec()) return false;
 			}
 			return true;
@@ -903,7 +967,7 @@ bool ScanJob::nextTasks(DataBase &db, const QString &where, DataBase::Id &last, 
 		while((size < portion) && !isCancelled() && query.next()) {
 			last = query.value(0).toLongLong();
 			const auto path = mPaths.constFind(query.value(1).toLongLong());
-			if(path == mPaths.constEnd()) continue;		// of another medium
+			if((path == mPaths.constEnd()) || !mSelection.contains(query.value(2).toString())) continue;		// of another medium, or not wanted
 			tasks << Task{last, query.value(1).toLongLong(), query.value(2).toString(), *path + query.value(2).toString(), static_cast<FileType::Generic>(query.value(3).toInt()), query.value(4).toInt()};
 			size += effort(tasks.constLast().type);
 		}

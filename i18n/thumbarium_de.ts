@@ -63,6 +63,10 @@
             <translation>Zu tief verschachtelte Ordner</translation>
         </message>
         <message>
+            <source>No file types are chosen. Please choose them in the settings of the catalog.</source>
+            <translation>Es sind keine Dateitypen gewählt. Bitte in den Einstellungen des Katalogs auswählen.</translation>
+        </message>
+        <message>
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
@@ -651,6 +655,21 @@
             <source>Refresh all the same</source>
             <translation>Trotzdem auffrischen</translation>
         </message>
+        <message numerus="yes">
+            <source>%n file(s) in the catalog are of types that are no longer chosen.</source>
+            <translation>
+                <numerusform>%n Datei im Katalog hat einen Typ, der nicht mehr gewählt ist.</numerusform>
+                <numerusform>%n Dateien im Katalog haben Typen, die nicht mehr gewählt sind.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Remove them from the catalog? Their previews are lost then. The files on the medium itself are not touched. If they stay, they are not read any more.</source>
+            <translation>Aus dem Katalog entfernen? Dann gehen ihre Vorschauen verloren. Die Dateien auf dem Medium selbst bleiben unberührt. Bleiben sie im Katalog, werden sie nicht mehr gelesen.</translation>
+        </message>
+        <message>
+            <source>Keep</source>
+            <translation>Behalten</translation>
+        </message>
         <message>
             <source>Several connected drives could be the medium &quot;%1&quot;.</source>
             <translation>Mehrere angeschlossene Laufwerke könnten das Medium „%1“ sein.</translation>
@@ -869,6 +888,10 @@
             <source>About Qt</source>
             <translation>Über Qt</translation>
         </message>
+        <message>
+            <source>Remove from catalog</source>
+            <translation>Aus dem Katalog entfernen</translation>
+        </message>
     </context>
     <context>
         <name>MediaReader</name>
@@ -920,6 +943,10 @@
             <translation>Medium bearbeiten</translation>
         </message>
         <message>
+            <source>Another choice applies as soon as the medium is refreshed.</source>
+            <translation>Eine andere Auswahl gilt, sobald das Medium aufgefrischt wird.</translation>
+        </message>
+        <message>
             <source>Name in the catalog:</source>
             <translation>Name im Katalog:</translation>
         </message>
@@ -928,8 +955,16 @@
             <translation>Typ:</translation>
         </message>
         <message>
+            <source>File types:</source>
+            <translation>Dateitypen:</translation>
+        </message>
+        <message>
             <source>A medium with the name %1 already exists. Please choose another name.</source>
             <translation>Ein Medium mit dem Namen %1 gibt es schon. Bitte einen anderen Namen wählen.</translation>
+        </message>
+        <message>
+            <source>Please choose at least one file type.</source>
+            <translation>Bitte mindestens einen Dateityp wählen.</translation>
         </message>
         <message>
             <source>The catalog cannot be written.</source>
@@ -1113,6 +1148,10 @@
             <translation>Medium auffrischen</translation>
         </message>
         <message>
+            <source>No file types are chosen, so there is nothing to read. Please choose them in the settings of the catalog, or for this medium.</source>
+            <translation>Es sind keine Dateitypen gewählt, daher gibt es nichts einzulesen. Bitte in den Einstellungen des Katalogs auswählen oder für dieses Medium.</translation>
+        </message>
+        <message>
             <source>The folder %1 cannot be reached.</source>
             <translation>Der Ordner %1 ist nicht erreichbar.</translation>
         </message>
@@ -1189,6 +1228,10 @@
             <translation>Entfernt fehlende Dateien</translation>
         </message>
         <message>
+            <source>Removing files that are no longer wanted</source>
+            <translation>Entfernt nicht mehr gewünschte Dateien</translation>
+        </message>
+        <message>
             <source>Entering changes</source>
             <translation>Trägt Änderungen ein</translation>
         </message>
@@ -1224,8 +1267,16 @@
             <translation>Auf einem langsamen Laufwerk mit vielen Fotos dauert es lange, sie vollständig zu lesen. Die kleinen Bilder, die Kameras darin ablegen, sind viel früher da.</translation>
         </message>
         <message>
+            <source>No file types are chosen, so nothing would be read. Please choose them for this medium, or in the settings of the catalog for all.</source>
+            <translation>Es sind keine Dateitypen gewählt, es würde also nichts eingelesen. Bitte hier für dieses Medium auswählen oder in den Einstellungen des Katalogs für alle.</translation>
+        </message>
+        <message>
             <source>Previews of photos:</source>
             <translation>Vorschau von Fotos:</translation>
+        </message>
+        <message>
+            <source>File types:</source>
+            <translation>Dateitypen:</translation>
         </message>
         <message>
             <source>Hard disk</source>
@@ -1305,6 +1356,18 @@
         <message>
             <source>Settings of this catalog</source>
             <translation>Einstellungen dieses Katalogs</translation>
+        </message>
+        <message>
+            <source>Only files of the chosen types go into the catalog, all others are passed over. A medium may have a choice of its own. Changes apply as soon as a medium is refreshed.</source>
+            <translation>Nur Dateien der gewählten Typen kommen in den Katalog, alle anderen werden übergangen. Ein Medium kann eine eigene Auswahl haben. Änderungen gelten, sobald ein Medium aufgefrischt wird.</translation>
+        </message>
+        <message>
+            <source>File types</source>
+            <translation>Dateitypen</translation>
+        </message>
+        <message>
+            <source>Previews and fields</source>
+            <translation>Vorschauen und Felder</translation>
         </message>
         <message>
             <source>Own fields for this suffix</source>
@@ -1535,6 +1598,37 @@
         <message>
             <source>Colour of &quot;%1&quot;</source>
             <translation>Farbe von „%1“</translation>
+        </message>
+    </context>
+    <context>
+        <name>TypeSelector</name>
+        <message>
+            <source>Own choice for this medium</source>
+            <translation>Eigene Auswahl für dieses Medium</translation>
+        </message>
+        <message>
+            <source>e.g. iso exe</source>
+            <translation>z.B. iso exe</translation>
+        </message>
+        <message>
+            <source>Of these files only name, size and date go into the catalog.</source>
+            <translation>Von diesen Dateien kommen nur Name, Größe und Datum in den Katalog.</translation>
+        </message>
+        <message>
+            <source>All other files (only their names)</source>
+            <translation>Alle übrigen Dateien (nur ihre Namen)</translation>
+        </message>
+        <message>
+            <source>Look into files without a suffix</source>
+            <translation>Dateien ohne Endung am Inhalt prüfen</translation>
+        </message>
+        <message>
+            <source>Their content tells what they are, common for files from an Amiga.</source>
+            <translation>Ihr Inhalt verrät, was sie sind. Auf dem Amiga ist das üblich.</translation>
+        </message>
+        <message>
+            <source>Further suffixes:</source>
+            <translation>Weitere Endungen:</translation>
         </message>
     </context>
 </TS>

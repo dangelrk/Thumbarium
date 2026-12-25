@@ -44,6 +44,11 @@ class TestCatalog : public QObject
 		void olderCatalog();
 		void settingsByType();
 		void otherSettings();
+		void nothingByDefault();
+		void twoCatalogsFromOneFolder();
+		void typesOfMedium();
+		void unwantedFiles();
+		void keptAndChosenAgain();
 		void scanRefusesCatalogInside();
 		void scanRefusesDuplicateName();
 		void cancelAndResume();
@@ -101,6 +106,7 @@ class TestCatalog : public QObject
 		void cdCat();
 		void cdCatBroken();
 		void cdCatOddities();
+		void cdCatTypes();
 
 	private:
 		QTemporaryDir *mDir = nullptr;
@@ -175,6 +181,7 @@ void TestCatalog::init()
 	QVERIFY(mDB->init());
 	mDB->setFile(mFile);
 	QVERIFY2(mDB->create(), qPrintable(mDB->errorText()));
+	QVERIFY(TestFiles::selectTypes(*mDB));
 	mSource.setPath(mDir->filePath("source"));
 	QVERIFY(mSource.mkpath("."));
 }
@@ -262,7 +269,7 @@ void TestCatalog::scan()
 	QCOMPARE(job.failedFiles(), 3);
 	QCOMPARE(state(), before);
 
-	QCOMPARE(count("SELECT count(*) FROM Folder"), 4);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);		// not the empty ones
 	QCOMPARE(count("SELECT count(*) FROM Entry"), 7);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 4);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 3 AND length(error) > 0"), 3);
@@ -437,6 +444,143 @@ void TestCatalog::otherSettings()
 	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE generictype = 1)"), 3);
 	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'damaged.jpg'"), 3);
 	QCOMPARE(count("SELECT count(*) FROM Detail d JOIN Entry e ON e.id = d.entry WHERE e.filename = 'damaged.jpg'"), 1);
+}
+
+void TestCatalog::nothingByDefault()
+{
+	addPhoto("a.jpg");
+	QVERIFY(TestFiles::selectTypes(*mDB, TypeSelection()));
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	QCOMPARE(run(job), Job::Failed);
+	QVERIFY2(job.errorText().contains("No file types"), qPrintable(job.errorText()));
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 0);
+
+	const TypeSelection text = TypeSelection::fromText("jpg ISO * ?");
+	QCOMPARE(TypeSelection::fromText(text.toText()), text);
+	QVERIFY(text.contains("a.iso") && text.contains("a.JPG") && text.contains("README") && text.contains("x.unknown"));
+	QVERIFY(!text.contains("a.png"));
+	QVERIFY(text.reads("README") && text.reads("a.jpg") && !text.reads("a.iso"));
+}
+
+void TestCatalog::twoCatalogsFromOneFolder()
+{
+	addPhoto("both/a.jpg");
+	addPhoto("photos/deep/b.png");
+	QVERIFY(TestFiles::write(mSource.filePath("both/a.avi"), TestFiles::avi(320, 240, 50, 5)));
+	QVERIFY(mSource.mkpath("films/deep"));
+	QVERIFY(TestFiles::write(mSource.filePath("films/deep/b.avi"), TestFiles::avi(320, 240, 50, 5)));
+	QVERIFY(TestFiles::write(mSource.filePath("both/readme.txt"), "x"));
+
+	const auto names = [this](const QString &sql) {
+		QStringList result;
+		QSqlQuery	query = mDB->newQuery();
+		if(query.exec(sql)) while(query.next()) result << query.value(0).toString();
+		result.sort();
+		return result;
+	};
+	TypeSelection photos, films;
+	photos.add(FileType::GT_IMAGE);
+	films.add(FileType::GT_VIDEO);
+	QVERIFY(TestFiles::selectTypes(*mDB, photos));
+	QVERIFY(scanSource() != 0);
+	QCOMPARE(names("SELECT filename FROM Entry"), QStringList({"a.jpg", "b.png"}));
+	QCOMPARE(names("SELECT name FROM Folder WHERE parent IS NOT NULL"), QStringList({"both", "deep", "photos"}));
+
+	mDB->close();
+	mFile = mDir->filePath("films.thumbarium");
+	mDB->setFile(mFile);
+	QVERIFY(mDB->create());
+	QVERIFY(TestFiles::selectTypes(*mDB, films));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	QCOMPARE(names("SELECT filename FROM Entry"), QStringList({"a.avi", "b.avi"}));
+	QCOMPARE(names("SELECT name FROM Folder WHERE parent IS NOT NULL"), QStringList({"both", "deep", "films"}));
+
+	// nothing new to find there
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::Cancel, &summary), Job::Cancelled);
+	QCOMPARE(summary.added + summary.missing + summary.unwanted + summary.changed, 0);
+	QVERIFY(!summary.doubtful);
+}
+
+void TestCatalog::typesOfMedium()
+{
+	addPhoto("a.jpg");
+	QVERIFY(TestFiles::write(mSource.filePath("a.txt"), "x"));
+	QVERIFY(TestFiles::write(mSource.filePath("a.xyz"), "x"));
+	TypeSelection texts;
+	texts.add(FileType::GT_TEXT);
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	job.setSelection(texts);
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(text("SELECT filename FROM Entry"), QString("a.txt"));
+	QCOMPARE(refreshAll(job.medium(), ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 1);
+
+	QVERIFY(CatalogSettings::setOwnSelection(mDB, job.medium(), std::nullopt));
+	QVERIFY(CatalogSettings::selectionChanged(mDB));
+	QCOMPARE(count("SELECT scanned FROM Medium"), 0);
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(job.medium(), ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.added, 2);
+	QVERIFY(!summary.doubtful);		// the new ones are no surprise
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 3);
+}
+
+void TestCatalog::unwantedFiles()
+{
+	addPhoto("a.jpg");
+	addPhoto("b/c/gone.jpg");
+	QVERIFY(mSource.mkpath("texts/deep"));
+	QVERIFY(TestFiles::write(mSource.filePath("texts/deep/a.txt"), "x"));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(QFile::remove(mSource.filePath("b/c/gone.jpg")));
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 5);
+
+	TypeSelection photos;
+	photos.add(FileType::GT_IMAGE);
+	QVERIFY(TestFiles::selectTypes(*mDB, photos));
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.unwanted, 1);
+	QCOMPARE(summary.missing, 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 3);
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveUnwanted), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 3);		// no empty ones are left
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveBoth), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 1);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 1);
+	QVERIFY(QFile::exists(mSource.filePath("texts/deep/a.txt")));
+}
+
+void TestCatalog::keptAndChosenAgain()
+{
+	addPhoto("a.jpg");
+	addPhoto("b.jpg", 1);
+	QVERIFY(TestFiles::write(mSource.filePath("a.txt"), "x"));
+	const DataBase::Id medium = scanSource();
+	count("UPDATE Entry SET status = 5 WHERE filename = 'a.jpg'");
+	count("DELETE FROM Preview WHERE entry = (SELECT id FROM Entry WHERE filename = 'b.jpg')");
+	count("DELETE FROM Detail WHERE entry = (SELECT id FROM Entry WHERE filename = 'b.jpg')");
+	count("UPDATE Entry SET status = 1, fingerprint = NULL WHERE filename = 'b.jpg'");
+
+	TypeSelection texts;
+	texts.add(FileType::GT_TEXT);
+	QVERIFY(TestFiles::selectTypes(*mDB, texts));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 3);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status <> 0"), 0);		// nothing is left to read
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+
+	QVERIFY(TestFiles::selectTypes(*mDB));
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.unfinished, 2);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 4);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE length(fingerprint) > 0"), 3);
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.unfinished, 0);
 }
 
 void TestCatalog::scanRefusesCatalogInside()
@@ -820,6 +964,7 @@ void TestCatalog::replaceAfterCrash()
 	QVERIFY(db.init());
 	db.setFile(file);
 	QVERIFY2(db.create("password"), qPrintable(db.errorText()));
+	QVERIFY(TestFiles::selectTypes(db));
 	QSqlQuery query = db.newQuery();
 	QVERIFY(query.exec("PRAGMA integrity_check") && query.next());
 	QCOMPARE(query.value(0).toString(), QString("ok"));
@@ -882,6 +1027,7 @@ void TestCatalog::failedCreate()
 
 	// replaced when it works, and nothing else is left behind
 	QVERIFY2(db.create("password"), qPrintable(db.errorText()));
+	QVERIFY(TestFiles::selectTypes(db));
 	QCOMPARE(db.file(), file);
 	QCOMPARE(QDir(folder).entryList(QDir::Files), QStringList("a.thumbarium"));
 
@@ -941,6 +1087,7 @@ void TestCatalog::encrypted()
 		QVERIFY(db.init());
 		db.setFile(file);
 		QVERIFY2(db.create(password), qPrintable(db.errorText()));
+		QVERIFY(TestFiles::selectTypes(db));
 		QVERIFY(db.cipher().isActive());
 		catalog = db.cipher().catalog();
 
@@ -1004,6 +1151,7 @@ void TestCatalog::encryptedFilm()
 	QVERIFY(db.init());
 	db.setFile(file);
 	QVERIFY(db.create("password"));
+	QVERIFY(TestFiles::selectTypes(db));
 	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 100, 5)));
 	ScanJob job(file, mSource.path(), "CD", FolderRecord::FR_CD);
 	QCOMPARE(run(job), Job::Succeeded);
@@ -1029,6 +1177,7 @@ void TestCatalog::changedPassword()
 	QVERIFY(db.init());
 	db.setFile(mDir->filePath("change.thumbarium"));
 	QVERIFY(db.create("first password"));
+	QVERIFY(TestFiles::selectTypes(db));
 	const QByteArray catalog = db.cipher().catalog(), sealed = db.cipher().seal("text", "place");
 
 	QCOMPARE(db.changePassword("wrong", "second password"), Cipher::PasswordWrong);
@@ -1227,7 +1376,10 @@ void TestCatalog::preferredFolder()
 // More folders than fit into one portion, also when most of them vanish
 void TestCatalog::manyFolders()
 {
-	for(int i = 0; i < 6000; i++) QVERIFY(mSource.mkpath(QString("%1/%2").arg(i / 100).arg(i)));
+	for(int i = 0; i < 6000; i++) {
+		QVERIFY(mSource.mkpath(QString("%1/%2").arg(i / 100).arg(i)));
+		QVERIFY(TestFiles::write(mSource.filePath(QString("%1/%2/a.txt").arg(i / 100).arg(i)), "x"));
+	}
 	for(int i = 0; i < 1200; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("7/%1.txt").arg(i)), "x"));
 	const DataBase::Id medium = scanSource();
 	QCOMPARE(count("SELECT count(*) FROM Folder"), 1 + 60 + 6000);
@@ -1236,9 +1388,9 @@ void TestCatalog::manyFolders()
 	ScanJob::Summary summary;
 	QVERIFY(TestFiles::write(mSource.filePath("one.txt"), "x"));
 	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing, &summary), Job::Succeeded);
-	QCOMPARE(summary.missing, 1200);
+	QCOMPARE(summary.missing, 1200 + 5500);
 	QCOMPARE(count("SELECT count(*) FROM Folder"), 1 + 5 + 500);
-	QCOMPARE(count("SELECT count(*) FROM Entry"), 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 1 + 500);
 }
 
 void TestCatalog::lockedFileIsReadLater()
@@ -1717,6 +1869,23 @@ void TestCatalog::cdCatBroken()
 	CdCatImporter importer(mFile, file);
 	QCOMPARE(run(importer), Job::Failed);
 	QCOMPARE(count("SELECT count(*) FROM Folder"), 0);
+}
+
+void TestCatalog::cdCatTypes()
+{
+	const QString file = mDir->filePath("cdcat.xml");
+	QVERIFY(TestFiles::write(file, "<catalog><media name=\"M\" type=\"CD\"><directory name=\"d\"><file name=\"a.jpg\" size=\"1 b\"/><directory name=\"e\"><directory name=\"f\"><file name=\"a.txt\" size=\"1 b\"/></directory></directory></directory></media></catalog>"));
+	TypeSelection photos;
+	photos.add(FileType::GT_IMAGE);
+	QVERIFY(TestFiles::selectTypes(*mDB, photos));
+	CdCatImporter importer(mFile, file);
+	QCOMPARE(run(importer), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 1);
+	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);
+
+	QVERIFY(TestFiles::selectTypes(*mDB, TypeSelection()));
+	CdCatImporter nothing(mFile, file);
+	QCOMPARE(run(nothing), Job::Failed);
 }
 
 void TestCatalog::cdCatOddities()

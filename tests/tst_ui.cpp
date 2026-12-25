@@ -67,6 +67,8 @@ class TestUi : public QObject
 		void sortOrder();
 		void regexSearch();
 		void settingsChoices();
+		void typeChoices();
+		void unwantedQuestion();
 		void dialogs();
 		void aboutBox();
 		void closeQuestionOutlivesJob();
@@ -99,7 +101,7 @@ class TestUi : public QObject
 		{
 			DataBase db;
 			db.setFile(mDir.filePath(name));
-			if(!db.init() || !db.create() || !db.beginTransaction()) return false;
+			if(!db.init() || !db.create() || !TestFiles::selectTypes(db) || !db.beginTransaction()) return false;
 			for(int i = 0; i < folders; i++) {
 				const DataBase::Id folder = db.resolveFolderPath("CD", QString("%1").arg(i, 4, 10, QChar('0')), FolderRecord::FR_CD, true);
 				QSqlQuery query = db.newQuery();
@@ -119,6 +121,13 @@ class TestUi : public QObject
 		}
 		// the catalog is read in the background
 		static bool ready(const MainWin &win) { return QTest::qWaitFor([&win] { return !win.isLoading(); }, 20000); }
+		// a new catalog that takes in everything
+		static bool create(MainWin &win, const QString &file)
+		{
+			DataBase db;
+			db.setFile(file);
+			return win.useCatalog(file, true) && db.init() && db.open() && TestFiles::selectTypes(db);
+		}
 		static bool open(MainWin &win, const QString &file) { return win.useCatalog(file, false) && ready(win); }
 		// all files of the catalog: every name has a dot
 		static bool findAll(MainWin &win)
@@ -155,7 +164,7 @@ void TestUi::workflow()
 	MainWin win;
 	show(win);
 	shot(&win, "0-start");
-	QVERIFY(win.useCatalog(mDir.filePath("test.thumbarium"), true));
+	QVERIFY(create(win, mDir.filePath("test.thumbarium")));
 
 	bool done = false;
 	QVERIFY(win.startJob(new ScanJob(mDir.filePath("test.thumbarium"), source.path(), "Fotos", FolderRecord::FR_HDD), [&done] { done = true; }));
@@ -294,7 +303,7 @@ void TestUi::cancelAndClose()
 	const QString file = mDir.filePath("cancel.thumbarium");
 	MainWin		  win;
 	show(win);
-	QVERIFY(win.useCatalog(file, true));
+	QVERIFY(create(win, file));
 
 	// the cancel button
 	QVERIFY(ready(win));
@@ -708,7 +717,7 @@ void TestUi::documents()
 
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(file, true));
+	QVERIFY(create(win, file));
 	bool done = false;
 	QVERIFY(win.startJob(new ScanJob(file, source.path(), "Papiere", FolderRecord::FR_FOLDER), [&done] { done = true; }));
 	QTRY_VERIFY(done);
@@ -895,6 +904,110 @@ void TestUi::settingsChoices()
 	QVERIFY(!saved.values("mkv").fields);
 }
 
+void TestUi::typeChoices()
+{
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(mDir.filePath("types.thumbarium"));
+	QVERIFY(db.create());
+	const DataBase::Id folder = db.resolveFolderPath("CD", QString(), FolderRecord::FR_CD, true);
+	MediumRecord	   record;
+	record.folder  = folder;
+	record.scanned = 5;
+	QVERIFY(record.save(&db));
+
+	// nothing is chosen in a new catalog, and nothing can be read
+	{
+		ScanWin scan(&db);
+		QPushButton *start = nullptr;
+		for(QPushButton *button : scan.findChildren<QPushButton *>()) if(button->text() == ScanWin::tr("Read")) start = button;
+		for(QLineEdit *edit : scan.findChildren<QLineEdit *>()) if(edit->objectName().isEmpty()) edit->setText("x");
+		QVERIFY(start != nullptr);
+		QVERIFY(!start->isEnabled());
+		QVERIFY(!scan.findChild<QLabel *>("nothing")->isHidden());
+		scan.findChild<QCheckBox *>("ownTypes")->setChecked(true);
+		scan.findChild<QTreeWidget *>("typeChoice")->topLevelItem(0)->setCheckState(0, Qt::Checked);
+		QVERIFY(start->isEnabled());
+		QVERIFY(scan.ownSelection().has_value());
+		QVERIFY(scan.ownSelection()->contains("a.JPG"));
+		QVERIFY(!scan.ownSelection()->contains("a.mkv"));
+	}
+
+	SettingsWin settings(&db);
+	QTreeWidget *types = settings.findChild<QTreeWidget *>("typeChoice");
+	types->findItems(FileType::name(FileType::GT_VIDEO), Qt::MatchExactly).value(0)->setCheckState(0, Qt::Checked);
+	settings.findChild<QLineEdit *>("furtherTypes")->setText("*.ISO, exe");
+	settings.accept();
+	CatalogSettings saved;
+	QVERIFY(saved.load(&db));
+	QVERIFY(saved.selection().contains("a.mkv"));
+	QVERIFY(saved.selection().contains("a.iso"));
+	QVERIFY(saved.selection().contains("b.exe"));
+	QVERIFY(!saved.selection().contains("a.jpg"));
+	QVERIFY(!saved.selection().contains("README"));
+	QVERIFY(!saved.selection().reads("a.iso"));
+	QVERIFY(record.load(&db, folder));
+	QCOMPARE(record.scanned, 0);		// has to be looked at again
+
+	MediumWin medium(&db, folder);
+	medium.findChild<QCheckBox *>("ownTypes")->setChecked(true);
+	medium.findChild<QCheckBox *>("otherTypes")->setChecked(true);
+	medium.accept();
+	const std::optional<TypeSelection> own = CatalogSettings::ownSelection(&db, folder);
+	QVERIFY(own.has_value());
+	QVERIFY(own->others());
+	QVERIFY(own->contains("README"));
+	QVERIFY(own->contains("a.xyz"));
+	QVERIFY(!own->contains("a.jpg"));		// it is one of a group
+}
+
+// A type is no longer chosen: the user decides what happens to the files
+void TestUi::unwantedQuestion()
+{
+	QDir source(mDir.filePath("unwanted"));
+	QVERIFY(source.mkpath("."));
+	QVERIFY(TestFiles::write(source.filePath("a.txt"), "x"));
+	QVERIFY(TestFiles::write(source.filePath("a.jpg"), TestFiles::encoded(TestFiles::picture(300, 200), "JPG")));
+	const QString file = mDir.filePath("unwanted.thumbarium");
+	if(MediumRecord::fromPath(source.path()).serials[MediumRecord::thisSystem()].isEmpty()) QSKIP("this system tells no serial number here");
+
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, source.path(), "CD", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+	QVERIFY(ready(win));
+
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.open());
+	TypeSelection photos;
+	photos.add(FileType::GT_IMAGE);
+	QVERIFY(TestFiles::selectTypes(db, photos));
+	QTreeView *tree = win.findChild<QTreeView *>();
+	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
+	QVERIFY(ready(win));
+
+	QString	   question;
+	QTimer	   look;
+	connect(&look, &QTimer::timeout, &win, [&] {
+		QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+		if(box == nullptr) return;
+		question = box->text();
+		for(QAbstractButton *button : box->buttons()) if(button->text() == MainWin::tr("Remove from catalog")) button->click();
+	});
+	look.start(50);
+	QVERIFY(QMetaObject::invokeMethod(&win, "refreshMedium"));
+	QSqlQuery  query = db.newQuery();
+	const auto files = [&query] { return (query.exec("SELECT count(*) FROM Entry") && query.next()) ? query.value(0).toInt() : -1; };
+	QTRY_COMPARE_WITH_TIMEOUT(files(), 1, 20000);
+	QVERIFY(question.contains("1"));
+	query.finish();
+	QTRY_VERIFY(win.findChild<JobBar *>()->isRunning() == false);
+}
+
 void TestUi::aboutBox()
 {
 	MainWin win;
@@ -929,6 +1042,14 @@ void TestUi::dialogs()
 	settings.setAttribute(Qt::WA_DontShowOnScreen);
 	settings.show();
 	shot(&settings, "7-settings");
+	settings.findChild<QTabWidget *>()->setCurrentIndex(1);
+	shot(&settings, "7-settings-values");
+
+	const DataBase::Id folder = db.resolveFolderPath("Fotos", QString());
+	MediumWin medium(&db, folder);
+	medium.setAttribute(Qt::WA_DontShowOnScreen);
+	medium.show();
+	shot(&medium, "8-medium");
 }
 
 // does nothing for a while
@@ -998,7 +1119,7 @@ void TestUi::refreshQuestion()
 
 	MainWin *win = new MainWin;
 	show(*win);
-	QVERIFY(win->useCatalog(file, true));
+	QVERIFY(create(*win, file));
 	bool done = false;
 	QVERIFY(win->startJob(new ScanJob(file, source.path(), "A", FolderRecord::FR_FOLDER), [&done] { done = true; }));
 	QTRY_VERIFY(done);
@@ -1035,7 +1156,7 @@ void TestUi::otherSelection()
 	const QString file = mDir.filePath("other.thumbarium");
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(file, true));
+	QVERIFY(create(win, file));
 	for(const QString &name : {QString("A"), QString("B")}) {
 		const QDir source(mDir.filePath("other" + name));
 		QVERIFY(source.mkpath("."));
@@ -1222,7 +1343,7 @@ void TestUi::searchWhileReading()
 
 	MainWin win;
 	show(win);
-	QVERIFY(win.useCatalog(file, true));
+	QVERIFY(create(win, file));
 	win.findChild<QLineEdit *>("search")->setText("Bild 7");
 	QTRY_VERIFY(win.entries()->isSearch() && !win.isLoading());
 	QCOMPARE(win.entries()->rowCount(), 0);

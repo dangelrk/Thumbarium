@@ -7,6 +7,7 @@
 #include "appsettings.h"
 #include "icons.h"
 #include "mediumrecord.h"
+#include "typeselector.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -40,6 +41,12 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
 	line->addWidget(mPath);
 	line->addWidget(choose);
 
+	mTypes = new TypeSelector;
+	mTypes->setInherited(mDB->getSettings()->selection(), std::nullopt);
+	mNothing = new QLabel(tr("No file types are chosen, so nothing would be read. Please choose them for this medium, or in the settings of the catalog for all."));
+	mNothing->setObjectName("nothing");
+	mNothing->setWordWrap(true);
+
 	QLabel *note = new QLabel(tr("The files are only read, never changed. If the medium is already in the catalog, use \"Refresh\" instead."));
 	note->setWordWrap(true);
 
@@ -51,12 +58,15 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
 	layout->addRow(tr("Name in the catalog:"), mName);
 	layout->addRow(tr("Type:"), mType);
 	layout->addRow(tr("Previews of photos:"), mPhotos);
+	layout->addRow(tr("File types:"), mTypes);
+	layout->addRow(mNothing);
 	layout->addRow(note);
 	layout->addRow(buttons);
 
 	connect(choose, &QPushButton::clicked, this, &ScanWin::choosePath);
 	connect(mPath, &QLineEdit::textChanged, this, &ScanWin::pathChanged);
 	connect(mName, &QLineEdit::textChanged, this, &ScanWin::pathChanged);
+	connect(mTypes, &TypeSelector::changed, this, &ScanWin::pathChanged);
 	connect(mPath, &QLineEdit::editingFinished, this, [this] { pathChanged(); });
 	connect(buttons, &QDialogButtonBox::accepted, this, &ScanWin::accept);
 	connect(buttons, &QDialogButtonBox::rejected, this, &ScanWin::reject);
@@ -100,6 +110,11 @@ ScanJob::Photos ScanWin::photos() const
 	return static_cast<ScanJob::Photos>(mPhotos->currentData().toInt());
 }
 
+std::optional<TypeSelection> ScanWin::ownSelection() const
+{
+	return mTypes->ownSelection();
+}
+
 void ScanWin::choosePath()
 {
 	const QString chosen = QFileDialog::getExistingDirectory(this, tr("Drive or folder"), path());
@@ -131,7 +146,10 @@ void ScanWin::choosePath()
 
 void ScanWin::pathChanged()
 {
-	mStart->setEnabled(!path().isEmpty() && !name().isEmpty());
+	const bool nothing = mTypes->selection().isEmpty();
+
+	mNothing->setVisible(nothing);
+	mStart->setEnabled(!path().isEmpty() && !name().isEmpty() && !nothing);
 }
 
 void ScanWin::accept()

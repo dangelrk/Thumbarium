@@ -63,6 +63,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>No file types are chosen. Please choose them in the settings of the catalog.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The catalog cannot be written.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -651,6 +655,21 @@
             <source>Refresh all the same</source>
             <translation type="unfinished"></translation>
         </message>
+        <message numerus="yes">
+            <source>%n file(s) in the catalog are of types that are no longer chosen.</source>
+            <translation>
+                <numerusform>%n file in the catalog is of a type that is no longer chosen.</numerusform>
+                <numerusform>%n files in the catalog are of types that are no longer chosen.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Remove them from the catalog? Their previews are lost then. The files on the medium itself are not touched. If they stay, they are not read any more.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Keep</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>Several connected drives could be the medium &quot;%1&quot;.</source>
             <translation type="unfinished"></translation>
@@ -869,6 +888,10 @@
             <source>About Qt</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>Remove from catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MediaReader</name>
@@ -920,6 +943,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Another choice applies as soon as the medium is refreshed.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Name in the catalog:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -928,7 +955,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>File types:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>A medium with the name %1 already exists. Please choose another name.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Please choose at least one file type.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1113,6 +1148,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>No file types are chosen, so there is nothing to read. Please choose them in the settings of the catalog, or for this medium.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The folder %1 cannot be reached.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1189,6 +1228,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Removing files that are no longer wanted</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Entering changes</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1224,7 +1267,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>No file types are chosen, so nothing would be read. Please choose them for this medium, or in the settings of the catalog for all.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Previews of photos:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>File types:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1304,6 +1355,18 @@
         <name>SettingsWin</name>
         <message>
             <source>Settings of this catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Only files of the chosen types go into the catalog, all others are passed over. A medium may have a choice of its own. Changes apply as soon as a medium is refreshed.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>File types</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Previews and fields</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1534,6 +1597,37 @@
         </message>
         <message>
             <source>Colour of &quot;%1&quot;</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>TypeSelector</name>
+        <message>
+            <source>Own choice for this medium</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>e.g. iso exe</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Of these files only name, size and date go into the catalog.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>All other files (only their names)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Look into files without a suffix</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Their content tells what they are, common for files from an Amiga.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Further suffixes:</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

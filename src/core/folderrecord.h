@@ -28,6 +28,10 @@ class FolderRecord : public RecordBase
 
 		FolderRecord(DataBase *database) : RecordBase(database) {}
 
+		// Up to "most" folders below this one that have neither files nor folders. Call
+		// it again until there are none, their parents may be empty now.
+		static bool removeEmpty(DataBase *db, DataBase::Id medium, int most, int &removed);
+
 		static const QString &getTableDefinition() { return mTableDefinition; }
 		static void prepareFullSelectQuery(QSqlQuery &query);
 		static void prepareFullSelectQueryByParent(QSqlQuery &query, DataBase::Id parent);

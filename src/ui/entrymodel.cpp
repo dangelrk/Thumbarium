@@ -26,7 +26,7 @@ static const int NextBatch	= 300;			// ms
 static const int MostThumbs = 400;			// asked for at once
 static const int LaterThumbs = 2000;		// a large screen shows this many small ones
 
-static const char *Columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken, d.width, d.height, d.codec, d.cover";
+static const char *Columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken, d.width, d.height, d.codec, d.cover, d.audio";
 
 // What is searched, and how far it got. Used by one task at a time, so nothing is locked.
 struct EntrySearch {
@@ -43,7 +43,7 @@ struct EntrySearch {
 	DataBase::Id	   highest = -1;	// in the catalog when the search began
 	bool			   complete = false;	// up to "highest"
 	QList<EntryModel::Item> found;		// not delivered yet
-	QHash<QString, QString> codecs;		// a few names for thousands of files
+	QHash<QString, QString> texts;		// a few codecs and the like for thousands of files
 
 	bool matches(DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const;
 	EntryModel::Item item(const QSqlQuery &query);
@@ -52,6 +52,15 @@ struct EntrySearch {
 	// too many, but never too few: matches() decides.
 	QString		condition(const DataBase &db) const;
 	QVariant	likePattern() const;
+
+	// files with a number in a range, of one folder or of all
+	bool prepare(const DataBase &db, QSqlQuery &query) const;
+	void bind(const DataBase &db, QSqlQuery &query, DataBase::Id until) const;
+};
+
+struct EntryModel::HitCount {
+	EntrySearch search;
+	Hits		hits;
 };
 
 // The longest part of the text that looks the same however a name is written
@@ -100,6 +109,30 @@ QString EntrySearch::condition(const DataBase &db) const
 	return result;
 }
 
+bool EntrySearch::prepare(const DataBase &db, QSqlQuery &query) const
+{
+	// few columns if there is no text to look for: the others may be long
+	const QString columns = QString(Columns) + (filter.text.isEmpty() ? "" : ", d.title, d.author, d.album, d.sealed, EXISTS (SELECT 1 FROM Meta m WHERE m.entry = e.id), d.extra") + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
+
+	return query.prepare(columns + (byFolder ? "WHERE e.folder = ? AND e.id > ? AND e.id <= ?" : "WHERE e.id > ? AND e.id <= ?") + condition(db) + " ORDER BY e.id" + (byFolder ? " LIMIT 20000" : ""));
+}
+
+void EntrySearch::bind(const DataBase &db, QSqlQuery &query, DataBase::Id until) const
+{
+	const QVariant part	 = likePattern();
+	int			   bound = 0;
+
+	if(byFolder) query.bindValue(bound++, folders.at(next));
+	query.bindValue(bound++, last);
+	query.bindValue(bound++, until);
+	if(!part.isValid()) return;
+	// see condition()
+	for(int i = 0; i < 5; i++) query.bindValue(bound++, part);
+	query.bindValue(bound++, last);
+	query.bindValue(bound++, until);
+	if(!db.cipher().isActive()) query.bindValue(bound++, part);
+}
+
 EntryModel::Item EntrySearch::item(const QSqlQuery &query)
 {
 	EntryModel::Item item;
@@ -118,7 +151,11 @@ EntryModel::Item EntrySearch::item(const QSqlQuery &query)
 	item.cover	  = query.value(12).toLongLong();
 
 	const QString codec = query.value(11).toString();
-	item.codec = *codecs.insert(codec, codecs.value(codec, codec));
+	item.codec = *texts.insert(codec, texts.value(codec, codec));
+	if(item.type == FileType::GT_VIDEO) {
+		const QString audio = query.value(13).toString();
+		item.audio = *texts.insert(audio, texts.value(audio, audio));
+	}
 
 	const QString taken = query.value(8).toString();
 	if(!taken.isEmpty()) {
@@ -175,17 +212,17 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 	if(fits(item.name)) return true;
 
 	// title, author or artist, album
-	for(int column : {13, 14, 15}) if(!query.isNull(column) && fits(query.value(column).toString())) return true;
-	if(!query.isNull(18)) {
-		const QStringList more = EntryDetail::unpack(query.value(18).toString());
+	for(int column : {14, 15, 16}) if(!query.isNull(column) && fits(query.value(column).toString())) return true;
+	if(!query.isNull(19)) {
+		const QStringList more = EntryDetail::unpack(query.value(19).toString());
 		if(std::any_of(more.cbegin(), more.cend(), fits)) return true;
 	}
-	if(query.value(17).toBool()) {
+	if(query.value(18).toBool()) {
 		EntryMeta::Values details;
 		if(EntryMeta::load(&db, item.id, details) && std::any_of(details.cbegin(), details.cend(), [&fits](const EntryMeta::Value &detail) { return fits(detail.value); })) return true;
 	}
-	if(query.isNull(16) || !db.cipher().isActive()) return false;
-	const QStringList names = EntryDetail::names(&db, item.id, query.value(16).toByteArray());
+	if(query.isNull(17) || !db.cipher().isActive()) return false;
+	const QStringList names = EntryDetail::names(&db, item.id, query.value(17).toByteArray());
 	return std::any_of(names.cbegin(), names.cend(), [&fits](const QString &name) { return !name.isEmpty() && fits(name); });
 }
 
@@ -281,14 +318,19 @@ bool EntryModel::fileTypes(const CatalogReader::Reading &reading, FileTypes &typ
 	return true;
 }
 
-void EntryModel::setReaders(CatalogReader *list, CatalogReader *thumbs)
+void EntryModel::setReaders(CatalogReader *list, CatalogReader *thumbs, CatalogReader *hits)
 {
 	mReader		 = list;
 	mThumbReader = thumbs;
+	mHitReader	 = hits;
 	mTree		 = std::make_shared<FolderTree>();
 	mFolder		 = FolderRecord::TopLevel;
 	mNumber++;
 	mSearch.reset();
+	mHitCount.reset();
+	mCounting = false;
+	mHits.clear();
+	emit hitsChanged();
 	mAsked.clear();
 	mLater.clear();
 	mRestart = false;
@@ -335,6 +377,7 @@ void EntryModel::load(DataBase::Id folder, const Filter &filter, bool quietly)
 	mShown		 = quietly ? qMax(mShown, mLimit) : mLimit;
 
 	mRestart	 = false;
+	countHits(quietly);
 
 	mSearch			 = std::make_shared<EntrySearch>();
 	mSearch->folder	 = folder;
@@ -380,6 +423,7 @@ void EntryModel::loadMore()
 
 void EntryModel::loadNew()
 {
+	countNewHits();
 	if(mBusy || (mSearch == nullptr) || mHasMore || !mPattern.isValid()) return;
 	if(!isSearch()) {
 		load(mFolder, mFilter, true);
@@ -399,6 +443,99 @@ void EntryModel::loadNew()
 	mSearch->last	  = qMax(mSearch->last, mSearch->highest);
 	mSearch->highest  = (mFolder == FolderRecord::TopLevel) ? -1 : qMax(mSearch->last, mTree->highestFile());
 	start(false);
+}
+
+// Another folder does not change them. "quietly": the catalog may have changed
+void EntryModel::countHits(bool quietly)
+{
+	if(mHitReader == nullptr) return;
+
+	const bool same = (mHitCount != nullptr) && (mHitCount->search.filter == mFilter);
+	if(same && !quietly) return;
+
+	mHitReader->cancel();
+	mHitCount.reset();
+	mCounting = false;
+	if(!same && !mHits.isEmpty()) {
+		mHits.clear();
+		emit hitsChanged();
+	}
+	if(!isSearch() || !mPattern.isValid()) return;
+
+	mHitCount				  = std::make_shared<HitCount>();
+	mHitCount->search.filter  = mFilter;
+	mHitCount->search.pattern = mPattern;
+	mHitCount->search.whole	  = true;
+	startCount(quietly);
+}
+
+// What a scan has added since
+void EntryModel::countNewHits()
+{
+	if(mCounting) return;
+	if(mHitCount == nullptr) {
+		countHits(true);
+		return;
+	}
+	mHitCount->search.highest = -1;
+	startCount(true);
+}
+
+// Reads on where mHitCount is. Without "quietly" the numbers grow while it counts.
+void EntryModel::startCount(bool quietly)
+{
+	const auto count = mHitCount;
+
+	mCounting = true;
+	mHitReader->add([this, count, quietly](const CatalogReader::Reading &reading) {
+		EntrySearch	 &search = count->search;
+		QSqlQuery	  query	 = reading.db.newQuery();
+		QElapsedTimer timer;
+		timer.start();
+
+		query.setForwardOnly(true);
+		if(search.highest < 0) {
+			if(!query.exec("SELECT max(id) FROM Entry") || !query.next()) return false;
+			search.highest = query.value(0).toLongLong();
+			query.finish();
+		}
+		const auto send = [&](bool finished) {
+			reading.deliver([this, count, hits = count->hits, finished] {
+				if(count != mHitCount) return;
+				if(finished) mCounting = false;
+				if(hits == mHits) return;
+				mHits = hits;
+				emit hitsChanged();
+			});
+			timer.restart();
+		};
+
+		if(!search.prepare(reading.db, query)) return false;
+		while(search.last < search.highest) {
+			if(reading.isStopped()) return false;
+			const DataBase::Id until = qMin(search.last + Page, search.highest);
+			Hits			   found;		// counted only if the whole page can be read
+			search.bind(reading.db, query, until);
+			if(!query.exec()) return false;
+			for(int row = 1; query.next(); row++) {
+				if(((row & 255) == 0) && reading.isStopped()) return false;
+				const Item item = search.item(query);
+				if(search.matches(reading.db, item, query)) found[item.folder]++;
+			}
+			if(query.lastError().isValid()) return false;
+			query.finish();
+			for(auto it = found.cbegin(); it != found.cend(); ++it) count->hits[it.key()] += it.value();
+			search.last = until;
+			if(!quietly && (timer.elapsed() > NextBatch)) send(false);
+		}
+		send(true);
+		return true;
+	}, [this, count] {
+		if(count != mHitCount) return;
+		mHitCount.reset();		// from the beginning next time
+		mCounting = false;
+		emit failed();
+	});
 }
 
 // Reads on where mSearch is. Without "quietly" the files come as they are found.
@@ -447,27 +584,13 @@ void EntryModel::start(bool quietly)
 			timer.restart();
 		};
 
-		// few columns if there is no text to look for: the others may be long
-		const QString columns = QString(Columns) + (search->filter.text.isEmpty() ? "" : ", d.title, d.author, d.album, d.sealed, EXISTS (SELECT 1 FROM Meta m WHERE m.entry = e.id), d.extra") + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
-		const QString ordered = " ORDER BY e.id";
-		const QVariant part	 = search->likePattern();
-		if(!query.prepare(columns + (search->byFolder ? "WHERE e.folder = ? AND e.id > ? AND e.id <= ?" : "WHERE e.id > ? AND e.id <= ?") + search->condition(reading.db) + ordered + (search->byFolder ? " LIMIT 20000" : ""))) return false;
+		if(!search->prepare(reading.db, query)) return false;
 
 		const NaturalOrder natural;
 		while(search->byFolder ? (search->next < search->folders.size()) : (search->last < search->highest)) {
 			if(reading.isStopped()) return false;
 			const DataBase::Id until = search->byFolder ? search->highest : qMin(search->last + Page, search->highest);
-			int bound = 0;
-			if(search->byFolder) query.bindValue(bound++, search->folders.at(search->next));
-			query.bindValue(bound++, search->last);
-			query.bindValue(bound++, until);
-			// see EntrySearch::condition()
-			for(int i = 0; part.isValid() && (i < 5); i++) query.bindValue(bound++, part);
-			if(part.isValid()) {
-				query.bindValue(bound++, search->last);
-				query.bindValue(bound++, until);
-				if(!reading.db.cipher().isActive()) query.bindValue(bound++, part);
-			}
+			search->bind(reading.db, query, until);
 			if(!query.exec()) return false;
 
 			int count = 0;

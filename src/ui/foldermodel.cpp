@@ -121,7 +121,33 @@ void FolderModel::setTree(const FolderTreePointer &tree)
 {
 	beginResetModel();
 	mTree = tree;
+	sumUp();
 	endResetModel();
+}
+
+void FolderModel::setHits(const QHash<DataBase::Id, qint64> &hits)
+{
+	if(hits == mHits) return;
+
+	// the numbers make the names longer, so the view has to measure them again
+	emit layoutAboutToBeChanged();
+	mHits = hits;
+	sumUp();
+	emit layoutChanged();
+}
+
+void FolderModel::sumUp()
+{
+	const QList<FolderTree::Node> &nodes = mTree->nodes();
+
+	mSums.clear();
+	if(mHits.isEmpty()) return;
+	mSums.resize(nodes.size());
+	for(auto it = mHits.cbegin(); it != mHits.cend(); ++it) {
+		// a damaged catalog may have folders inside each other
+		int depth = 0;
+		for(int i = mTree->find(it.key()); (i >= 0) && (depth < 1000); i = nodes.at(i).parent, depth++) mSums[i] += it.value();
+	}
 }
 
 QModelIndex FolderModel::find(DataBase::Id id) const
@@ -169,6 +195,7 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const
 	switch(role) {
 		case Qt::DisplayRole: return (index.internalId() == 0) ? tr("All media") : node.name;
 		case IdRole:		  return node.id;
+		case HitsRole:		  return (mSums.value(static_cast<qsizetype>(index.internalId())) > 0) ? QVariant(mSums.at(static_cast<qsizetype>(index.internalId()))) : QVariant();
 		case Qt::DecorationRole:
 			if(!mIcons.contains(node.type)) mIcons.insert(node.type, Icons::get(Icons::forFolder(node.type)));
 			return mIcons.value(node.type);

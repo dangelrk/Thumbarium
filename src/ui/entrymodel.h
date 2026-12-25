@@ -43,6 +43,7 @@ class EntryModel : public QAbstractListModel
 			int					width	 = 0;
 			int					height	 = 0;
 			QString				codec;
+			QString				audio;				// all tracks of a film, see MediaResult
 			EntryRecord::Status status	 = EntryRecord::ES_OK;
 			DataBase::Id		cover	 = 0;		// the file that has the picture of this one, 0: itself
 			bool				isFolder = false;
@@ -81,6 +82,7 @@ class EntryModel : public QAbstractListModel
 			QDate	   to;
 
 			bool isEmpty() const { return text.trimmed().isEmpty() && (type == AllFiles) && fileType.isEmpty() && !from.isValid() && !to.isValid(); }
+			bool operator==(const Filter &other) const { return (text == other.text) && (regex == other.regex) && (type == other.type) && (fileType == other.fileType) && (from == other.from) && (to == other.to); }
 		};
 		enum Role {
 			ItemRole = Qt::UserRole,
@@ -98,9 +100,9 @@ class EntryModel : public QAbstractListModel
 
 		static bool fileTypes(const CatalogReader::Reading &reading, FileTypes &types);
 
-		// Both may be null, then the list is empty. They must live longer than their
+		// All may be null, then the list is empty. They must live longer than their
 		// use here: call it again before they are deleted.
-		void setReaders(CatalogReader *list, CatalogReader *thumbs);
+		void setReaders(CatalogReader *list, CatalogReader *thumbs, CatalogReader *hits);
 		void setTree(const FolderTreePointer &tree);
 
 		// "quietly": what is shown stays until everything new is there
@@ -130,6 +132,12 @@ class EntryModel : public QAbstractListModel
 		int			fileCount() const { return static_cast<int>(mItems.size()) - mFolderCount; }
 		void		thumbChanged(DataBase::Id id);
 
+		// How many files a search finds in each folder, without those below it. Of the
+		// whole catalog, whatever folder is shown and however many files are listed.
+		typedef QHash<DataBase::Id, qint64> Hits;
+		const Hits &hits() const { return mHits; }
+		bool		isCounting() const { return mCounting; }
+
 		int		 rowCount(const QModelIndex &parent = QModelIndex()) const override;
 		QVariant data(const QModelIndex &index, int role) const override;
 
@@ -138,10 +146,14 @@ class EntryModel : public QAbstractListModel
 		void loaded(bool quietly);	// everything is there
 		void failed();				// the catalog cannot be read
 		void itemRefreshed(DataBase::Id file);
+		void hitsChanged();
 
 	private:
+		struct HitCount;
+
 		CatalogReader	  *mReader = nullptr;
 		CatalogReader	  *mThumbReader = nullptr;
+		CatalogReader	  *mHitReader = nullptr;
 		FolderTreePointer  mTree;
 		DataBase::Id	   mFolder	= 0;
 		Filter			   mFilter;
@@ -152,6 +164,10 @@ class EntryModel : public QAbstractListModel
 		int				   mShown	= 0;		// files to be shown at most
 		std::shared_ptr<EntrySearch> mSearch;	// may be continued
 		quint64			   mNumber	= 0;		// of the current search
+
+		Hits					  mHits;
+		std::shared_ptr<HitCount> mHitCount;	// may be continued
+		bool					  mCounting = false;
 
 		QList<Item>		   mItems;				// folders first
 		int				   mFolderCount = 0;
@@ -185,6 +201,9 @@ class EntryModel : public QAbstractListModel
 		void receive(QList<Item> items, bool first, bool finished, bool quietly, bool sorted);
 		void replaceItems(const QList<Item> &items);
 		void loadThumbs();
+		void countHits(bool quietly);
+		void countNewHits();
+		void startCount(bool quietly);
 };
 
 Q_DECLARE_METATYPE(EntryModel::Item)

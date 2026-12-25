@@ -26,8 +26,8 @@ TagColorsWin::TagColorsWin(const QList<Tag> &used, QWidget *parent) : QDialog(pa
 	note->setWordWrap(true);
 	layout->addWidget(note);
 
-	const QStringList titles = {tr("File type"), tr("Codec"), tr("Resolution")};
-	for(int group = Tag::Type; group <= Tag::Resolution; group++) {
+	const QStringList titles = {tr("File type"), tr("Codec"), tr("Resolution"), tr("Sound of films")};
+	for(int group = Tag::Type; group <= Tag::Audio; group++) {
 		QGroupBox	*box  = new QGroupBox(titles.at(group));
 		QGridLayout *grid = new QGridLayout(box);
 		int			 count = 0;

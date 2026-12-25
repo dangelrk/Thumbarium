@@ -53,7 +53,8 @@ class FolderModel : public QAbstractItemModel
 
 	public:
 		enum Role {
-			IdRole = Qt::UserRole + 1
+			IdRole = Qt::UserRole + 1,
+			HitsRole		// files found in it and below, invalid if there are none
 		};
 
 		explicit FolderModel(QObject *parent = nullptr);
@@ -61,6 +62,7 @@ class FolderModel : public QAbstractItemModel
 		void					 setTree(const FolderTreePointer &tree);
 		const FolderTreePointer &tree() const { return mTree; }
 		QModelIndex				 find(DataBase::Id id) const;
+		void					 setHits(const QHash<DataBase::Id, qint64> &hits);		// of each folder alone
 		void					 updateIcons();		// after the theme has changed
 
 		QModelIndex index(int row, int column, const QModelIndex &parent = QModelIndex()) const override;
@@ -72,4 +74,8 @@ class FolderModel : public QAbstractItemModel
 	private:
 		FolderTreePointer		  mTree;
 		mutable QHash<int, QIcon> mIcons;
+
+		QHash<DataBase::Id, qint64> mHits;
+		QList<qint64>				mSums;		// with those below, like nodes(); empty: no hits
+		void						sumUp();
 };

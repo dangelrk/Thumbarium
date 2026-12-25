@@ -42,13 +42,17 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - Fotos mit Kamera, Objektiv, Blende, Belichtungszeit, ISO, Brennweite, Ort, Fotograf,
   Beschreibung und Copyright aus den EXIF-Daten; ein eigener Wert ersetzt den gelesenen
 - Suche nach Namen, Titeln, Interpreten, Alben, Objektiven und eigenen Angaben, auch mit regulären Ausdrücken,
-  Filter nach Dateityp und Datum; Treffer erscheinen schon während der Suche
+  Filter nach Dateityp und Datum; Treffer erscheinen schon während der Suche,
+  und im Ordnerbaum steht hinter jedem Ordner, wie viele darin sind
+- farbige Tags für Dateityp, Codec, Auflösung und Ton eines Films; bei mehreren Tonspuren
+  zählt die in der gewählten Sprache, sonst die erste
+  (Menü „Ansicht → Ton von Filmen in den Tags“)
 - Export als Webseiten: Startseite, Übersichten je Medium, Ordner und Dateiart als
   Kacheln oder Liste, eine Seite je Datei und eine Suche; läuft ohne Server und ohne
   Internet in jedem Browser
 - komplett offline, kein Netzwerkzugriff; der Aufnahmeort eines Fotos ist ein Link zu
   Google Maps oder OpenStreetMap (abschaltbar), den erst ein Klick im Browser öffnet
-- beim Einlesen werden die Originale nur gelesen; nur wer den „Gott-Modus“ einschaltet (nach jedem
+- beim Einlesen werden die Originale nur gelesen; nur wer den „Bearbeitungsmodus“ einschaltet (nach jedem
   Start ist er aus), kann bei angeschlossenem Medium Originale umbenennen, kopieren und
   löschen. Überschrieben wird nie etwas. Gelöscht wird in den Papierkorb; gibt es keinen oder
   reicht sein Platz nicht, fragt Thumbarium, ob es endgültig löschen soll. Eine Datei
@@ -57,11 +61,11 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   Thumbarium eine kleine versteckte Datei (Vorgabe: `.thumbarium-id`) in den Hauptordner
   des Mediums. An ihr erkennt es eine Platte, die mal am Rechner und mal am NAS hängt.
   In den Einstellungen des Katalogs lassen sich ein anderer Name und die Laufwerke
-  wählen (alle beschreibbaren, nur wo nötig, nie). Ohne sie bleibt der Gott-Modus auf
+  wählen (alle beschreibbaren, nur wo nötig, nie). Ohne sie bleibt der Bearbeitungsmodus auf
   Netzlaufwerken gesperrt. Jede Datei enthält eine eigene, weltweit einmalige Nummer.
   Fehlt sie später, fragt Thumbarium beim Auffrischen, ob es noch dieselbe Platte ist
 - wer eine Platte samt `.thumbarium-id` kopiert, kopiert auch die Nummer. Am NAS sind
-  Original und Kopie dann nicht zu unterscheiden, und der Gott-Modus könnte die Kopie
+  Original und Kopie dann nicht zu unterscheiden, und der Bearbeitungsmodus könnte die Kopie
   bearbeiten, wenn nur sie verbunden ist. Deshalb die Datei auf der Kopie löschen; wird
   die Kopie eingelesen, bekommt sie eine eigene
 - helles oder dunkles Aussehen wie das System oder fest gewählt
@@ -94,6 +98,7 @@ Umgekehrt kann die Version 0.1 neue Kataloge nicht öffnen.
 
 Version 0.2 ist das erste richtige Release. Ändert sich das Format in einem späteren,
 bringt Thumbarium einen Konverter mit, der Kataloge des vorigen Release übernimmt.
+Kataloge der Version 0.2 öffnet die Version 0.3 unverändert.
 
 ## Bauen
 

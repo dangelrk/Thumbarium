@@ -8,17 +8,19 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include "entrymodel.h"
 
 // Coloured labels that follow from the data of a file: its type, the codec and,
-// for films, the resolution. The colours belong to the program, not to the
+// for films, the resolution and the sound. The colours belong to the program, not to the
 // catalog, and are the same everywhere.
 struct Tag {
 	enum Group {
 		Type,
 		Codec,
-		Resolution
+		Resolution,
+		Audio
 	};
 
 	Group	group = Type;
@@ -38,6 +40,20 @@ class Tags
 		static QString typeName(const QString &fileName);			// "MKV"
 		static QString codecName(const QString &codec);				// "hevc" -> "H.265"
 		static QString resolutionName(int width, int height);		// "1080p"
+		static QString audioName(const QString &codec);				// "eac3" -> "E-AC3"
+
+		// A film may have several audio tracks: that in this language gets the tag, or
+		// else the first one. For the whole program, may be asked for in any thread.
+		struct Language {
+			QString		code;		// "de"
+			QString		name;		// as its speakers write it
+			QStringList tags;		// what films call it
+		};
+		static const QList<Language> &languages();
+		static QString audioLanguage();							// empty: always the first track
+		static void	   setAudioLanguage(const QString &code);
+		// "ac3 eng 5.1, dts deu 5.1" -> "dts", see MediaResult::audio
+		static QString audioCodec(const QString &tracks, const QString &language);
 
 		static QColor color(const Tag &tag);
 		// a copy of the chosen colours, for other threads

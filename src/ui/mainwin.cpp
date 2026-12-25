@@ -43,6 +43,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QStyledItemDelegate>
 #include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
@@ -102,7 +103,7 @@ MainWin::MainWin(QWidget *parent) : QMainWindow(parent)
 MainWin::~MainWin()
 {
 	delete mJob;		// cancels and waits
-	mEntries->setReaders(nullptr, nullptr);
+	mEntries->setReaders(nullptr, nullptr, nullptr);
 	mReaders.reset();
 	if(mDB != nullptr) Cipher::forget(mDB->cipher().catalog());
 	delete mDB;
@@ -146,10 +147,10 @@ void MainWin::createActions()
 	mFrames		  = action(tr("Pictures of the &film ..."), QKeySequence("Ctrl+B"), &MainWin::editFrames);
 
 	// Off after every start: this must never happen by accident
-	mGodMode = new QAction(tr("Change &originals (god mode)"), this);
-	mGodMode->setObjectName("godMode");
-	mGodMode->setCheckable(true);
-	connect(mGodMode, &QAction::toggled, this, &MainWin::setGodMode);
+	mEditMode = new QAction(tr("Change &originals (edit mode)"), this);
+	mEditMode->setObjectName("editMode");
+	mEditMode->setCheckable(true);
+	connect(mEditMode, &QAction::toggled, this, &MainWin::setEditMode);
 	mRenameOriginal	 = action(tr("Rena&me original ..."), QKeySequence(), &MainWin::renameOriginal);
 	mCopyOriginals	 = action(tr("&Copy originals ..."), QKeySequence(), &MainWin::copyOriginals);
 	mDeleteOriginals = action(tr("De&lete originals ..."), QKeySequence(), &MainWin::deleteOriginals);
@@ -203,12 +204,29 @@ void MainWin::createActions()
 	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
 	mediumMenu->addActions({mAdd, mRefresh, mRetry, mEdit, mMediumStatistics, mRemove});
 	mediumMenu->addSeparator();
-	mediumMenu->addActions({mGodMode, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
+	mediumMenu->addActions({mEditMode, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mediumMenu->setToolTipsVisible(true);
 	QMenu *view = menuBar()->addMenu(tr("&View"));
 	view->addActions({mUp, mDescending});
 	view->addSeparator();
 	view->addActions({mShowTags, mTagColors, mEnlarge});
+	QMenu		 *sound	 = view->addMenu(tr("&Sound of films in the tags"));
+	QActionGroup *tracks = new QActionGroup(this);
+	sound->setObjectName("audioLanguage");
+	const auto addTrack = [this, sound, tracks](const QString &text, const QString &code) {
+		QAction *track = sound->addAction(text);
+		track->setCheckable(true);
+		track->setChecked(Tags::audioLanguage() == code);
+		track->setData(code);
+		tracks->addAction(track);
+		connect(track, &QAction::triggered, this, [this, code] {
+			Tags::setAudioLanguage(code);
+			mList->viewport()->update();
+		});
+	};
+	addTrack(tr("Always the first audio track"), QString());
+	sound->addSection(tr("This language, or else the first track"));
+	for(const Tags::Language &language : Tags::languages()) addTrack(language.name, language.code);
 	QMenu		 *maps	 = view->addMenu(tr("&Map for positions of photos"));
 	QActionGroup *choice = new QActionGroup(this);
 	maps->setObjectName("maps");
@@ -249,6 +267,24 @@ void MainWin::createActions()
 	setContextMenuPolicy(Qt::NoContextMenu);
 }
 
+namespace {
+// Behind the name of a folder: what a search has found in it. The name itself stays
+// as it is, others ask the model for it.
+class FolderDelegate final : public QStyledItemDelegate
+{
+	public:
+		using QStyledItemDelegate::QStyledItemDelegate;
+
+	protected:
+		void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
+		{
+			QStyledItemDelegate::initStyleOption(option, index);
+			const QVariant hits = index.data(FolderModel::HitsRole);
+			if(hits.isValid()) option->text += " [" + QLocale().toString(hits.toLongLong()) + "]";
+		}
+};
+}
+
 void MainWin::createWidgets()
 {
 	mFolders  = new FolderModel(this);
@@ -257,6 +293,7 @@ void MainWin::createWidgets()
 
 	mTree = new QTreeView;
 	mTree->setModel(mFolders);
+	mTree->setItemDelegate(new FolderDelegate(mTree));
 	mTree->setHeaderHidden(true);
 	mTree->setUniformRowHeights(true);
 	// long names can be reached by scrolling
@@ -297,6 +334,7 @@ void MainWin::createWidgets()
 	connect(mEntries, &QAbstractItemModel::rowsAboutToBeInserted, this, [this] { mList->setBatchSize(qMax(LayoutBatch, firstVisible() + LayoutBatch)); });
 	connect(mEntries, &EntryModel::stateChanged, this, &MainWin::updateCount);
 	connect(mEntries, &EntryModel::loaded, this, &MainWin::listLoaded);
+	connect(mEntries, &EntryModel::hitsChanged, this, [this] { mFolders->setHits(mEntries->hits()); });
 	connect(mEntries, &EntryModel::failed, this, &MainWin::unreachable);
 	connect(mEntries, &EntryModel::itemRefreshed, this, [this](DataBase::Id file) { if(file == mDetail->entry()) entryChanged(); });
 	connect(mList, &QListView::activated, this, &MainWin::activate);
@@ -385,15 +423,15 @@ void MainWin::createWidgets()
 	QVBoxLayout *column = new QVBoxLayout(center);
 	column->setContentsMargins(0, 4, 0, 0);
 	column->addLayout(filter);
-	mGodHint = new QLabel(tr("God mode: the original files can be renamed, copied and deleted. <a href=\"off\" style=\"color: white\">Turn off</a>"));
-	mGodHint->setObjectName("godHint");
-	mGodHint->setTextFormat(Qt::RichText);
-	mGodHint->setWordWrap(true);
-	mGodHint->setMargin(6);
-	mGodHint->setStyleSheet("background: #b3261e; color: white; font-weight: bold;");
-	mGodHint->hide();
-	connect(mGodHint, &QLabel::linkActivated, this, [this] { mGodMode->setChecked(false); });
-	column->addWidget(mGodHint);
+	mEditHint = new QLabel(tr("Edit mode: the original files can be renamed, copied and deleted. <a href=\"off\" style=\"color: white\">Turn off</a>"));
+	mEditHint->setObjectName("editHint");
+	mEditHint->setTextFormat(Qt::RichText);
+	mEditHint->setWordWrap(true);
+	mEditHint->setMargin(6);
+	mEditHint->setStyleSheet("background: #b3261e; color: white; font-weight: bold;");
+	mEditHint->hide();
+	connect(mEditHint, &QLabel::linkActivated, this, [this] { mEditMode->setChecked(false); });
+	column->addWidget(mEditHint);
 	column->addWidget(mList, 1);
 
 	mInfo = new QLabel;
@@ -534,13 +572,13 @@ void MainWin::updateActions()
 	mFrames->setEnabled(entry && (mEntries->item(mList->currentIndex().row()).type == FileType::GT_VIDEO));
 	mUp->setEnabled(open && mTree->currentIndex().parent().isValid());
 
-	const bool		god	  = mGodMode->isChecked();
-	const qsizetype files = (god && open && idle) ? selectedFiles().size() : 0;
+	const bool		editing = mEditMode->isChecked();
+	const qsizetype files = (editing && open && idle) ? selectedFiles().size() : 0;
 	mRenameOriginal->setEnabled(files == 1);
 	mCopyOriginals->setEnabled(files > 0);
 	mDeleteOriginals->setEnabled(files > 0);
 	for(QAction *change : {mRenameOriginal, mCopyOriginals, mDeleteOriginals}) {
-		change->setVisible(god);
+		change->setVisible(editing);
 		change->setToolTip(idle ? QString() : tr("Not while something else is running, e.g. a medium is being read"));
 	}
 }
@@ -622,7 +660,7 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	}
 	replaceCatalog(db);
 	mReaders = std::make_unique<Readers>(fileName);
-	mEntries->setReaders(&mReaders->list, &mReaders->thumbs);
+	mEntries->setReaders(&mReaders->list, &mReaders->thumbs, &mReaders->hits);
 
 	const QString name = QFileInfo(fileName).completeBaseName();
 	setWindowTitle((mDB->cipher().isActive() ? tr("%1 (encrypted)").arg(name) : name) + " - Thumbarium");
@@ -641,7 +679,7 @@ void MainWin::replaceCatalog(DataBase *db)
 	DataBase		*old	= mDB;
 	const QByteArray before = (old != nullptr) ? old->cipher().catalog() : QByteArray();
 
-	mEntries->setReaders(nullptr, nullptr);
+	mEntries->setReaders(nullptr, nullptr, nullptr);
 	mDetail->clear();
 	mReaders.reset();
 	mWriting = 0;
@@ -667,7 +705,7 @@ void MainWin::closeCatalog()
 	if((mDB == nullptr) || (mJob != nullptr) || !finishWrites()) return;
 
 	replaceCatalog(nullptr);
-	mGodMode->setChecked(false);
+	mEditMode->setChecked(false);
 	{
 		const QSignalBlocker block(mType);
 		mType->setCurrentIndex(0);
@@ -1391,20 +1429,20 @@ void MainWin::editFrames()
 	dialog.exec();
 }
 
-void MainWin::setGodMode(bool on)
+void MainWin::setEditMode(bool on)
 {
 	if(on) {
-		QMessageBox box(QMessageBox::Warning, tr("God mode"), tr("From now on you can rename, copy and delete the original files on a connected medium, not only their entries in the catalog."), QMessageBox::Cancel, this);
+		QMessageBox box(QMessageBox::Warning, tr("Edit mode"), tr("From now on you can rename, copy and delete the original files on a connected medium, not only their entries in the catalog."), QMessageBox::Cancel, this);
 		box.setInformativeText(tr("Thumbarium asks before it deletes anything. This stays on until you turn it off or quit."));
 		QPushButton *yes = box.addButton(tr("Turn on"), QMessageBox::AcceptRole);
 		box.setDefaultButton(QMessageBox::Cancel);
 		box.exec();
 		if(box.clickedButton() != yes) {
-			mGodMode->setChecked(false);
+			mEditMode->setChecked(false);
 			return;
 		}
 	}
-	mGodHint->setVisible(on);
+	mEditHint->setVisible(on);
 	updateActions();
 }
 
@@ -1412,7 +1450,7 @@ QList<OriginalJob::File> MainWin::selectedOriginals() const
 {
 	QList<OriginalJob::File> result;
 
-	if(!mGodMode->isChecked() || (mJob != nullptr)) return result;
+	if(!mEditMode->isChecked() || (mJob != nullptr)) return result;
 	const QList<EntryModel::Item> items = selectedFiles();
 	for(const EntryModel::Item &item : items) result << OriginalJob::File{item.ref(), item.size, item.modified};
 	return result;
@@ -1502,7 +1540,7 @@ void MainWin::deleteOriginals()
 	changeOriginals(OriginalJob::Trash, files, QString(), [this](const QList<OriginalJob::File> &left) {
 		if(mJob != nullptr) return;
 		if(!confirmDelete(tr("There is no recycle bin for %n file(s), or not enough room in it. Delete for good?", nullptr, static_cast<int>(left.size())), tr("There is no way to get them back."), tr("Delete for good"), left)) return;
-		if(mGodMode->isChecked()) changeOriginals(OriginalJob::Delete, left);
+		if(mEditMode->isChecked()) changeOriginals(OriginalJob::Delete, left);
 	});
 }
 

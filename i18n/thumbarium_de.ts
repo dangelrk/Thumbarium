@@ -812,8 +812,8 @@
             <translation>&amp;Bilder des Films ...</translation>
         </message>
         <message>
-            <source>Change &amp;originals (god mode)</source>
-            <translation>&amp;Originale bearbeiten (Gott-Modus)</translation>
+            <source>Change &amp;originals (edit mode)</source>
+            <translation>&amp;Originale bearbeiten (Bearbeitungsmodus)</translation>
         </message>
         <message>
             <source>Rena&amp;me original ...</source>
@@ -874,6 +874,18 @@
         <message>
             <source>&amp;View</source>
             <translation>&amp;Ansicht</translation>
+        </message>
+        <message>
+            <source>&amp;Sound of films in the tags</source>
+            <translation>&amp;Ton von Filmen in den Tags</translation>
+        </message>
+        <message>
+            <source>Always the first audio track</source>
+            <translation>Immer die erste Tonspur</translation>
+        </message>
+        <message>
+            <source>This language, or else the first track</source>
+            <translation>Diese Sprache, sonst die erste Tonspur</translation>
         </message>
         <message>
             <source>&amp;Map for positions of photos</source>
@@ -980,8 +992,8 @@
             <translation>Größe der Vorschaubilder</translation>
         </message>
         <message>
-            <source>God mode: the original files can be renamed, copied and deleted. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Turn off&lt;/a&gt;</source>
-            <translation>Gott-Modus: Die Originaldateien lassen sich umbenennen, kopieren und löschen. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Ausschalten&lt;/a&gt;</translation>
+            <source>Edit mode: the original files can be renamed, copied and deleted. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Turn off&lt;/a&gt;</source>
+            <translation>Bearbeitungsmodus: Die Originaldateien lassen sich umbenennen, kopieren und löschen. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Ausschalten&lt;/a&gt;</translation>
         </message>
         <message>
             <source>Descending</source>
@@ -1141,8 +1153,8 @@
             <translation>Nicht mehr fragen</translation>
         </message>
         <message>
-            <source>God mode</source>
-            <translation>Gott-Modus</translation>
+            <source>Edit mode</source>
+            <translation>Bearbeitungsmodus</translation>
         </message>
         <message>
             <source>From now on you can rename, copy and delete the original files on a connected medium, not only their entries in the catalog.</source>
@@ -2523,6 +2535,10 @@
         <message>
             <source>Resolution</source>
             <translation>Auflösung</translation>
+        </message>
+        <message>
+            <source>Sound of films</source>
+            <translation>Ton von Filmen</translation>
         </message>
         <message>
             <source>Default colour</source>

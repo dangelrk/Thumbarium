@@ -94,7 +94,7 @@ class MainWin : public QMainWindow
 		void openFolder();
 		void editDetails();
 		void editFrames();
-		void setGodMode(bool on);
+		void setEditMode(bool on);
 		void renameOriginal();
 		void copyOriginals();
 		void deleteOriginals();
@@ -109,11 +109,12 @@ class MainWin : public QMainWindow
 		// One for each purpose, so that nothing waits for something slow. The window
 		// itself uses mDB only when the user changes something.
 		struct Readers {
-			explicit Readers(const QString &file) : list(file), thumbs(file), detail(file), folders(file), slow(file), writer(file) {}
-			~Readers() { for(CatalogReader *reader : {&list, &thumbs, &detail, &folders, &slow, &writer}) reader->quit(); }
+			explicit Readers(const QString &file) : list(file), thumbs(file), detail(file), folders(file), slow(file), hits(file), writer(file) {}
+			~Readers() { for(CatalogReader *reader : {&list, &thumbs, &detail, &folders, &slow, &hits, &writer}) reader->quit(); }
 
 			CatalogReader list, thumbs, detail, folders;
 			CatalogReader slow;		// file types and the like
+			CatalogReader hits;		// how many in which folder
 			CatalogReader writer;	// what the user changed
 		};
 		std::unique_ptr<Readers> mReaders;
@@ -144,7 +145,7 @@ class MainWin : public QMainWindow
 		DetailPanel			 *mDetail;
 		QSplitter			 *mSplitter;
 		QLabel				 *mHint;
-		QLabel				 *mGodHint;		// originals can be changed
+		QLabel				 *mEditHint;		// originals can be changed
 		QLabel				 *mCount;
 		QLabel				 *mInfo;		// what a search is doing, with links
 		JobBar				 *mJobBar;
@@ -161,7 +162,7 @@ class MainWin : public QMainWindow
 		QMenu	*mStart;
 		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
 		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
-		QAction *mGodMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
+		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
 		void		 createActions();
 		void		 replaceCatalog(DataBase *db);		// nullptr: none is open then

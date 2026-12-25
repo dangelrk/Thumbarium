@@ -123,6 +123,7 @@ StatisticsWin::Data StatisticsWin::collect(DataBase *db, DataBase::Id medium, co
 
 			const QList<Tag> tags = Tags::of(item);
 			for(const Tag &tag : tags) {
+				if(tag.group == Tag::Audio) continue;		// has no table
 				Row &row = ((tag.group == Tag::Type) ? types : (tag.group == Tag::Codec) ? codecs : resolutions)[tag.text];
 				if(row.name.isEmpty()) {
 					row.name  = tag.text;

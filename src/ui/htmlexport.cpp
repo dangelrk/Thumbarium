@@ -351,6 +351,7 @@ bool HtmlExport::writeFile(DataBase &db, int number, int before, int next, QStri
 		const QDateTime taken = QDateTime::fromString(detail.taken, Qt::ISODate);
 		if(taken.isValid()) item.time = taken.toSecsSinceEpoch();
 		item.codec	  = detail.codec;
+		item.audio	  = detail.audio;
 		item.width	  = detail.width;
 		item.height	  = detail.height;
 		item.duration = detail.durationMs;

@@ -71,6 +71,8 @@ class TestUi : public QObject
 		void pictureQuality();
 		void chosenThumb();
 		void tags();
+		void audioTags();
+		void hitsInTree();
 		void treeScrolls();
 		void statistics();
 		void statisticsOfMedium();
@@ -84,7 +86,7 @@ class TestUi : public QObject
 		void typeChoices();
 		void framesDialog();
 		void framesInStrip();
-		void godMode();
+		void editMode();
 		void exportPages();
 		void exportProtected();
 		void mapLinks();
@@ -565,6 +567,100 @@ void TestUi::tags()
 	Tags::setColor(tag, QColor());
 	QCOMPARE(Tags::color(tag), Tags::defaultColor(tag));
 	QVERIFY(!AppSettings().contains("tagColors/codec-H.264"));
+}
+
+void TestUi::audioTags()
+{
+	const QString both = "ac3 eng 5.1(side), dts ger 5.1(side), aac deu stereo";
+	QCOMPARE(Tags::audioCodec(both, "de"), QString("dts"));
+	QCOMPARE(Tags::audioCodec(both, "en"), QString("ac3"));
+	QCOMPARE(Tags::audioCodec(both, "fr"), QString("ac3"));		// there is none
+	QCOMPARE(Tags::audioCodec(both, QString()), QString("ac3"));
+	QCOMPARE(Tags::audioCodec("mp3 stereo", "de"), QString("mp3"));
+	QCOMPARE(Tags::audioCodec("mp3 eng stereo, opus de-AT mono", "de"), QString("opus"));
+	QCOMPARE(Tags::audioCodec(QString(), "de"), QString());
+	QCOMPARE(Tags::audioName("eac3"), QString("E-AC3"));
+	QCOMPARE(Tags::audioName("pcm_s16le"), QString("PCM"));
+
+	EntryModel::Item item;
+	item.name  = "Film.mkv";
+	item.type  = FileType::GT_VIDEO;
+	item.audio = both;
+	MainWin win;
+	QMenu  *menu	= win.findChild<QMenu *>("audioLanguage");
+	const auto pick = [menu](const QString &code) {
+		const auto actions = menu->actions();
+		for(QAction *action : actions) if(action->isCheckable() && (action->data().toString() == code)) action->trigger();
+	};
+	pick("de");
+	QCOMPARE(AppSettings().value("audioLanguage").toString(), QString("de"));
+	QVERIFY(Tags::of(item).contains(Tag{Tag::Audio, "DTS"}));
+	pick(QString());
+	QCOMPARE(Tags::audioLanguage(), QString());
+	QVERIFY(Tags::of(item).contains(Tag{Tag::Audio, "AC3"}));
+	pick("de");
+
+	// the catalog has it
+	const QString file = mDir.filePath("sound.thumbarium");
+	QVERIFY(fill("sound.thumbarium", 1));
+	{
+		DataBase db;
+		db.setFile(file);
+		QVERIFY(db.init() && db.open());
+		QSqlQuery query = db.newQuery();
+		QVERIFY(query.exec("UPDATE Entry SET filename = 'Film.mkv', generictype = 3"));
+		QVERIFY(query.exec("INSERT INTO Detail (entry, codec, width, height, audio, title) SELECT id, 'hevc', 1920, 1080, '" + both + "', 'Abspann' FROM Entry"));
+	}
+	show(win);
+	QVERIFY(open(win, file));
+	win.findChild<QLineEdit *>("search")->setText("abspann");		// the title is still found
+	QTRY_COMPARE(win.entries()->rowCount(), 1);
+	QTRY_VERIFY(win.entries()->isSearch() && !win.isLoading());
+	QCOMPARE(Tags::of(win.entries()->item(0)), (QList<Tag>{{Tag::Type, "MKV"}, {Tag::Codec, "H.265"}, {Tag::Resolution, "1080p"}, {Tag::Audio, "DTS"}}));
+	QTest::qWait(100);
+	shot(&win, "12-sound");
+}
+
+void TestUi::hitsInTree()
+{
+	QVERIFY(fill("hits.thumbarium", 20, 3));
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, mDir.filePath("hits.thumbarium")));
+	QTreeView *tree = win.findChild<QTreeView *>();
+	QLineEdit *search = win.findChild<QLineEdit *>("search");
+	tree->expandAll();
+	const auto place = [tree](int folder) {		// -1: the medium
+		const QModelIndex medium = tree->model()->index(0, 0, tree->model()->index(0, 0));
+		return (folder < 0) ? medium : tree->model()->index(folder, 0, medium);
+	};
+	const auto hits = [&place](int folder) { return place(folder).data(FolderModel::HitsRole).toInt(); };
+	QVERIFY(!place(-1).data(FolderModel::HitsRole).isValid());
+
+	win.entries()->setLimit(5);		// counts all of them nevertheless
+	search->setText("Bild 1");		// 1, 10 to 19
+	QTRY_COMPARE(hits(-1), 33);
+	QCOMPARE(tree->model()->index(0, 0).data(FolderModel::HitsRole).toInt(), 33);
+	QCOMPARE(hits(0), 11);
+	QCOMPARE(place(-1).data().toString(), QString("CD"));		// others use the name
+	QVERIFY(tree->isExpanded(place(-1)));
+	QTest::qWait(100);
+	shot(&win, "13-hits");
+
+	// they stay when one of the folders is looked at
+	tree->setCurrentIndex(place(1));
+	QVERIFY(ready(win));
+	QCOMPARE(hits(-1), 33);
+	QCOMPARE(hits(0), 11);
+
+	search->setText("Bild 20");
+	QTRY_COMPARE(hits(-1), 3);
+	search->setText("(");
+	QTRY_VERIFY(!place(-1).data(FolderModel::HitsRole).isValid());
+	search->setText("Bild 2");
+	QTRY_COMPARE(hits(2), 2);
+	search->clear();
+	QTRY_VERIFY(!place(-1).data(FolderModel::HitsRole).isValid());
 }
 
 void TestUi::treeScrolls()
@@ -1170,10 +1266,10 @@ void TestUi::framesInStrip()
 	QVERIFY(!view->removeAction()->isEnabled());		// never all of them
 }
 
-void TestUi::godMode()
+void TestUi::editMode()
 {
-	const QString file = mDir.filePath("god.thumbarium");
-	QDir		  source(mDir.filePath("god"));
+	const QString file = mDir.filePath("edit.thumbarium");
+	QDir		  source(mDir.filePath("edit"));
 	QVERIFY(source.mkpath("."));
 	if(MediumRecord::fromPath(source.path()).serials[MediumRecord::thisSystem()].isEmpty()) QSKIP("this volume has no number");
 	for(const char *name : {"a.jpg", "b.jpg", "c.jpg"}) QVERIFY(TestFiles::write(source.filePath(name), TestFiles::encoded(TestFiles::picture(300, 200), "JPG")));
@@ -1188,9 +1284,9 @@ void TestUi::godMode()
 	QListView *list = win.findChild<QListView *>("files");
 	list->setCurrentIndex(win.entries()->index(0));
 
-	QAction *god = win.findChild<QAction *>("godMode"), *rename = win.findChild<QAction *>("renameOriginal"), *remove = win.findChild<QAction *>("deleteOriginals");
-	QLabel	*hint = win.findChild<QLabel *>("godHint");
-	QVERIFY(!god->isChecked() && !rename->isVisible() && !rename->isEnabled() && !remove->isEnabled() && hint->isHidden());
+	QAction *mode = win.findChild<QAction *>("editMode"), *rename = win.findChild<QAction *>("renameOriginal"), *remove = win.findChild<QAction *>("deleteOriginals");
+	QLabel	*hint = win.findChild<QLabel *>("editHint");
+	QVERIFY(!mode->isChecked() && !rename->isVisible() && !rename->isEnabled() && !remove->isEnabled() && hint->isHidden());
 	QVERIFY(QMetaObject::invokeMethod(&win, "deleteOriginals"));		// not even so
 	const auto press = [](const QString &button) {
 		QTimer::singleShot(150, qApp, [button] {
@@ -1205,12 +1301,12 @@ void TestUi::godMode()
 		});
 	};
 	press("no");
-	god->setChecked(true);
-	QVERIFY(!god->isChecked() && hint->isHidden());
+	mode->setChecked(true);
+	QVERIFY(!mode->isChecked() && hint->isHidden());
 	press("yes");
-	god->setChecked(true);
-	QVERIFY(god->isChecked() && !hint->isHidden() && rename->isEnabled() && remove->isEnabled());
-	shot(&win, "11-god");
+	mode->setChecked(true);
+	QVERIFY(mode->isChecked() && !hint->isHidden() && rename->isEnabled() && remove->isEnabled());
+	shot(&win, "11-edit");
 
 	QTimer::singleShot(150, qApp, [this] {
 		QInputDialog *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
@@ -1231,7 +1327,7 @@ void TestUi::godMode()
 	QTest::qWait(100);
 	QCOMPARE(source.entryList(QDir::Files).size(), 3);
 
-	god->setChecked(false);
+	mode->setChecked(false);
 	QVERIFY(!remove->isEnabled() && !remove->isVisible() && hint->isHidden());
 }
 
@@ -2064,6 +2160,7 @@ void TestUi::searchWhileReading()
 	QTRY_VERIFY_WITH_TIMEOUT(done, 60000);
 	QVERIFY(ready(win));
 	QCOMPARE(win.entries()->rowCount(), 11);		// 7, 70 to 79
+	QTRY_COMPARE(win.findChild<QTreeView *>()->model()->index(0, 0).data(FolderModel::HitsRole).toInt(), 11);
 	for(int row = 0; row < 11; row++) {
 		QCOMPARE(win.entries()->item(row).status, EntryRecord::ES_OK);
 		QCOMPARE(win.entries()->index(row).data(EntryModel::PathRole).toString(), QString("Live / tief / unten"));

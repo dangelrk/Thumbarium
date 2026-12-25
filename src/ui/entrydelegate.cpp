@@ -32,12 +32,12 @@ QFont EntryDelegate::tagFont(const QFont &font)
 	return result;
 }
 
-// Type and resolution, below them the codec; all in one line if there is room
+// Type and resolution, below them the codecs of picture and sound; all in one line if there is room
 int EntryDelegate::tagLines(const QFontMetrics &metrics) const
 {
 	if(!mShowTags) return 0;
 
-	return (metrics.horizontalAdvance("WEBM1080pMPEG-4") + 6 * TagPadding + 2 * TagGap <= mSize) ? 1 : 2;
+	return (metrics.horizontalAdvance("WEBM1080pMPEG-4E-AC3") + 8 * TagPadding + 3 * TagGap <= mSize) ? 1 : 2;
 }
 
 void EntryDelegate::paintTags(QPainter *painter, const QFont &font, QRect line, const QList<Tag> &tags) const
@@ -137,7 +137,7 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 		QList<Tag> first, second;
 		const QList<Tag> tags = Tags::of(item);
 		for(const Tag &tag : tags) {
-			if((lines == 2) && (tag.group == Tag::Codec)) second << tag;
+			if((lines == 2) && ((tag.group == Tag::Codec) || (tag.group == Tag::Audio))) second << tag;
 			else										  first << tag;
 		}
 		paintTags(painter, small, tagLine, first);

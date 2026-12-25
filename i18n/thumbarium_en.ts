@@ -812,7 +812,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Change &amp;originals (god mode)</source>
+            <source>Change &amp;originals (edit mode)</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -873,6 +873,18 @@
         </message>
         <message>
             <source>&amp;View</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&amp;Sound of films in the tags</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Always the first audio track</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This language, or else the first track</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -980,7 +992,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>God mode: the original files can be renamed, copied and deleted. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Turn off&lt;/a&gt;</source>
+            <source>Edit mode: the original files can be renamed, copied and deleted. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Turn off&lt;/a&gt;</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1141,7 +1153,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>God mode</source>
+            <source>Edit mode</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2522,6 +2534,10 @@
         </message>
         <message>
             <source>Resolution</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Sound of films</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

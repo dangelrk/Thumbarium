@@ -6,10 +6,14 @@
 #include "appsettings.h"
 
 #include <QHash>
+#include <QLocale>
+
+#include <algorithm>
+#include <atomic>
 
 static QString key(const Tag &tag)
 {
-	static const char *groups[] = {"type", "codec", "resolution"};
+	static const char *groups[] = {"type", "codec", "resolution", "audio"};
 
 	return QString("%1-%2").arg(groups[tag.group], tag.text);
 }
@@ -70,6 +74,89 @@ QString Tags::resolutionName(int width, int height)
 	return "SD";
 }
 
+QString Tags::audioName(const QString &codec)
+{
+	static const QHash<QString, QString> names = {
+		{"eac3", "E-AC3"}, {"truehd", "TrueHD"}, {"opus", "Opus"}, {"vorbis", "Vorbis"}, {"speex", "Speex"},
+		{"wmav1", "WMA"}, {"wmav2", "WMA"}, {"wmapro", "WMA Pro"}, {"wmalossless", "WMA Lossless"}, {"wmavoice", "WMA Voice"},
+		{"amr_nb", "AMR"}, {"amr_wb", "AMR"}, {"cook", "RealAudio"}, {"sipr", "RealAudio"}, {"ra_144", "RealAudio"}, {"ra_288", "RealAudio"}, {"ralf", "RealAudio"}
+	};
+
+	if(codec.startsWith("pcm_"))   return "PCM";
+	if(codec.startsWith("adpcm_")) return "ADPCM";
+	return names.value(codec, codec.toUpper());
+}
+
+const QList<Tags::Language> &Tags::languages()
+{
+	// two letters, both codes with three, and what people type
+	static const QList<Language> list = {
+		{"de", "Deutsch", {"de", "deu", "ger", "german", "deutsch"}},
+		{"en", "English", {"en", "eng", "english"}},
+		{"fr", "Français", {"fr", "fra", "fre", "french", "français"}},
+		{"it", "Italiano", {"it", "ita", "italian", "italiano"}},
+		{"es", "Español", {"es", "spa", "spanish", "español"}},
+		{"pt", "Português", {"pt", "por", "portuguese", "português"}},
+		{"nl", "Nederlands", {"nl", "nld", "dut", "dutch", "nederlands"}},
+		{"da", "Dansk", {"da", "dan", "danish", "dansk"}},
+		{"sv", "Svenska", {"sv", "swe", "swedish", "svenska"}},
+		{"no", "Norsk", {"no", "nor", "nb", "nob", "nn", "nno", "norwegian", "norsk"}},
+		{"fi", "Suomi", {"fi", "fin", "finnish", "suomi"}},
+		{"pl", "Polski", {"pl", "pol", "polish", "polski"}},
+		{"cs", "Čeština", {"cs", "ces", "cze", "czech", "čeština"}},
+		{"hu", "Magyar", {"hu", "hun", "hungarian", "magyar"}},
+		{"tr", "Türkçe", {"tr", "tur", "turkish", "türkçe"}},
+		{"ru", "Русский", {"ru", "rus", "russian", "русский"}},
+		{"ja", "日本語", {"ja", "jpn", "japanese", "日本語"}},
+		{"ko", "한국어", {"ko", "kor", "korean", "한국어"}},
+		{"zh", "中文", {"zh", "zho", "chi", "chinese", "中文"}}
+	};
+
+	return list;
+}
+
+static int languageIndex(const QString &code)
+{
+	const QList<Tags::Language> &list  = Tags::languages();
+	const auto					 found = std::find_if(list.cbegin(), list.cend(), [&code](const Tags::Language &language) { return language.code == code; });
+
+	return (found == list.cend()) ? -1 : static_cast<int>(found - list.cbegin());
+}
+
+// The place in languages(), -1: the first track. Without a choice that of the system.
+static std::atomic<int> &chosenLanguage()
+{
+	static std::atomic<int> index = languageIndex(AppSettings().value("audioLanguage", QLocale::system().name().section('_', 0, 0)).toString());
+
+	return index;
+}
+
+QString Tags::audioLanguage()
+{
+	const int index = chosenLanguage();
+
+	return (index < 0) ? QString() : languages().at(index).code;
+}
+
+void Tags::setAudioLanguage(const QString &code)
+{
+	chosenLanguage() = languageIndex(code);
+	AppSettings().setValue("audioLanguage", code.isEmpty() ? QString("first") : code);
+}
+
+QString Tags::audioCodec(const QString &tracks, const QString &language)
+{
+	const int		  index = languageIndex(language);
+	const QStringList list	= tracks.split(", ", Qt::SkipEmptyParts);
+
+	for(const QString &track : list) {
+		if(index < 0) break;
+		const QStringList words = track.split(' ', Qt::SkipEmptyParts).mid(1);
+		for(const QString &word : words) if(languages().at(index).tags.contains(word.section('-', 0, 0), Qt::CaseInsensitive)) return track.section(' ', 0, 0);		// also "de-AT"
+	}
+	return list.isEmpty() ? QString() : list.constFirst().section(' ', 0, 0);
+}
+
 QList<Tag> Tags::of(const EntryModel::Item &item)
 {
 	QList<Tag> result;
@@ -84,6 +171,8 @@ QList<Tag> Tags::of(const EntryModel::Item &item)
 	if(item.type == FileType::GT_VIDEO) {
 		const QString resolution = resolutionName(item.width, item.height);
 		if(!resolution.isEmpty()) result << Tag{Tag::Resolution, resolution};
+		const QString audio = audioName(audioCodec(item.audio, audioLanguage()));
+		if(!audio.isEmpty()) result << Tag{Tag::Audio, audio};
 	}
 
 	return result;
@@ -96,6 +185,7 @@ QList<Tag> Tags::common()
 	for(const char *name : {"MKV", "MP4", "AVI", "MOV", "WMV", "MPG", "VOB", "TS", "M2TS", "WEBM", "FLV", "JPG", "PNG", "GIF", "TIFF", "WEBP", "HEIC", "CR2", "NEF", "ARW", "DNG", "MP3", "FLAC", "PDF"}) result << Tag{Tag::Type, name};
 	for(const char *name : {"H.264", "H.265", "AV1", "VP9", "VP8", "MPEG-4", "DivX 3", "MPEG-2", "MPEG-1", "WMV 9", "VC-1", "MJPEG", "RAW"}) result << Tag{Tag::Codec, name};
 	for(const char *name : {"SD", "720p", "1080p", "1440p", "4K", "8K"}) result << Tag{Tag::Resolution, name};
+	for(const char *name : {"AC3", "E-AC3", "DTS", "TrueHD", "AAC", "MP3", "MP2", "FLAC", "Opus", "Vorbis", "PCM", "WMA"}) result << Tag{Tag::Audio, name};
 
 	return result;
 }
@@ -106,6 +196,7 @@ QColor Tags::defaultColor(const Tag &tag)
 		{"resolution-SD", QColor(QRgb(0x7a7f87))}, {"resolution-720p", QColor(QRgb(0xd08a1d))}, {"resolution-1080p", QColor(QRgb(0x1f8a5b))}, {"resolution-1440p", QColor(QRgb(0x17808f))}, {"resolution-4K", QColor(QRgb(0xb3362f))}, {"resolution-8K", QColor(QRgb(0x8c2f7d))},
 		{"codec-H.264", QColor(QRgb(0x2f6fc0))}, {"codec-H.265", QColor(QRgb(0x5a4fc4))}, {"codec-AV1", QColor(QRgb(0x9242b5))}, {"codec-VP9", QColor(QRgb(0xb03f86))}, {"codec-VP8", QColor(QRgb(0xa85a80))},
 		{"codec-MPEG-4", QColor(QRgb(0xb5651d))}, {"codec-DivX 3", QColor(QRgb(0xa0522d))}, {"codec-MPEG-2", QColor(QRgb(0x8a6d3b))}, {"codec-MPEG-1", QColor(QRgb(0x75685a))}, {"codec-RAW", QColor(QRgb(0x9c4a3c))},
+		{"audio-AC3", QColor(QRgb(0x4a6a8a))}, {"audio-E-AC3", QColor(QRgb(0x2d7d8f))}, {"audio-DTS", QColor(QRgb(0xa8553a))}, {"audio-TrueHD", QColor(QRgb(0x7d4a94))}, {"audio-AAC", QColor(QRgb(0x4f7a4a))}, {"audio-MP3", QColor(QRgb(0x80703a))}, {"audio-FLAC", QColor(QRgb(0x94476a))},
 		{"type-MKV", QColor(QRgb(0x3d5a80))}, {"type-MP4", QColor(QRgb(0x2a7f9e))}, {"type-AVI", QColor(QRgb(0x6b7a2f))}, {"type-MOV", QColor(QRgb(0x55677a))}, {"type-WMV", QColor(QRgb(0x4b6cb7))}, {"type-JPG", QColor(QRgb(0x3f7d4e))}, {"type-PNG", QColor(QRgb(0x2e8b8b))}, {"type-HEIC", QColor(QRgb(0x8a5a9e))}, {"type-PDF", QColor(QRgb(0xa8423a))}
 	};
 	const QString name	= key(tag);

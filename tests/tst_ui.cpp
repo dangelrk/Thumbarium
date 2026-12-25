@@ -911,9 +911,10 @@ void TestUi::settingsChoices()
 	frames->setCurrentIndex(frames->findData(25));
 	QCOMPARE(window.findChild<QComboBox *>("marks")->currentData().toInt(), static_cast<int>(CatalogSettings::NeededMarks));
 	window.findChild<QComboBox *>("marks")->setCurrentIndex(2);
-	window.findChild<QLineEdit *>("markName")->setText(".meine-id");
+	QCOMPARE(window.findChild<QLineEdit *>("markName")->text(), QString(".thumbarium-id"));
 	window.findChild<QTabWidget *>()->setCurrentIndex(2);
 	shot(&window, "14-marks");
+	window.findChild<QLineEdit *>("markName")->setText(".meine-id");
 	window.accept();
 	QVERIFY(!window.isOutdated());		// the catalog is empty
 
@@ -921,6 +922,8 @@ void TestUi::settingsChoices()
 	QVERIFY(saved.load(&db));
 	QCOMPARE(saved.marks(), CatalogSettings::AllMarks);
 	QCOMPARE(saved.markName(), QString(".meine-id"));
+	saved.setMarkName(" ");
+	QCOMPARE(saved.markName(), QString(".thumbarium-id"));
 	QCOMPARE(saved.media(FileType::GT_VIDEO).quality, 77);
 	QCOMPARE(saved.media("a.avi", FileType::GT_VIDEO).framesPerVideo, 13);
 	QCOMPARE(saved.media("a.mkv", FileType::GT_VIDEO).framesPerVideo, 25);

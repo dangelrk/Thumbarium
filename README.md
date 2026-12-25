@@ -56,9 +56,9 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   wird nur angefasst, wenn sie sicher die aus dem Katalog ist.
 - auch Platten an einem NAS werden sicher wiedererkannt: Weil ein Netzlaufwerk keine
   verlässliche Seriennummer hat, legt Thumbarium dort beim Einlesen oder Auffrischen
-  eine kleine versteckte Datei (`.thumbarium-id`) in den Hauptordner des Mediums. In den
-  Einstellungen des Katalogs lassen sich ihr Name und die Laufwerke wählen (nie, nur wo
-  nötig, alle beschreibbaren). Für Platten, die mal am Rechner und mal am NAS hängen, ist
+  eine kleine versteckte Datei (Vorgabe: `.thumbarium-id`) in den Hauptordner des Mediums. In den
+  Einstellungen des Katalogs lassen sich ein anderer Name und die Laufwerke wählen (nie,
+  nur wo nötig, alle beschreibbaren). Für Platten, die mal am Rechner und mal am NAS hängen, ist
   „alle“ richtig: einmal auffrischen, dann findet Thumbarium sie an beiden Orten
 
 ## Herunterladen

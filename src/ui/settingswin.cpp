@@ -84,6 +84,9 @@ QWidget *SettingsWin::createMarks()
 	mMarks->setCurrentIndex(mMarks->findData(mValues.marks()));
 	mMarkName = new QLineEdit(mValues.markName());
 	mMarkName->setObjectName("markName");
+	mMarkName->setPlaceholderText(CatalogSettings::defaultMarkName());
+	QLabel *hint = new QLabel(tr("The default is %1. You can choose another name; if the field is empty, the default applies.").arg(CatalogSettings::defaultMarkName()));
+	hint->setWordWrap(true);
 	mMarkName->setToolTip(tr("With a dot at the beginning it is hidden on macOS and Linux as well. Media that have a file already keep it."));
 
 	QWidget		*page = new QWidget;
@@ -91,6 +94,7 @@ QWidget *SettingsWin::createMarks()
 	form->addRow(note);
 	form->addRow(tr("File on the medium:"), mMarks);
 	form->addRow(tr("Its name:"), mMarkName);
+	form->addRow(QString(), hint);
 	return page;
 }
 
@@ -238,7 +242,7 @@ void SettingsWin::accept()
 {
 	takeType();
 	mValues.setSelection(mSelector->selection());
-	const QString problem = OriginalFile::nameProblem(mMarkName->text());
+	const QString problem = mMarkName->text().trimmed().isEmpty() ? QString() : OriginalFile::nameProblem(mMarkName->text());
 	if(!problem.isEmpty()) {
 		QMessageBox::warning(this, windowTitle(), problem);
 		return;

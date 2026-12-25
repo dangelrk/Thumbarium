@@ -2166,6 +2166,10 @@ For disks that are sometimes connected to this computer and sometimes to a serve
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The default is %1. You can choose another name; if the field is empty, the default applies.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>With a dot at the beginning it is hidden on macOS and Linux as well. Media that have a file already keep it.</source>
             <translation type="unfinished"></translation>
         </message>

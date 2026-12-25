@@ -2168,6 +2168,10 @@ Für Platten, die mal an diesem Rechner und mal an einem Server hängen, bitte �
             <translation>Alle beschreibbaren Medien</translation>
         </message>
         <message>
+            <source>The default is %1. You can choose another name; if the field is empty, the default applies.</source>
+            <translation>Vorgabe ist %1. Ein anderer Name ist möglich; bleibt das Feld leer, gilt die Vorgabe.</translation>
+        </message>
+        <message>
             <source>With a dot at the beginning it is hidden on macOS and Linux as well. Media that have a file already keep it.</source>
             <translation>Mit einem Punkt am Anfang ist sie auch unter macOS und Linux versteckt. Medien, die schon eine Datei haben, behalten sie.</translation>
         </message>

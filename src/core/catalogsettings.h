@@ -75,12 +75,13 @@ class CatalogSettings
 		};
 		Marks		   marks() const { return mMarks; }
 		void		   setMarks(Marks marks) { mMarks = marks; }
+		static QString defaultMarkName() { return ".thumbarium-id"; }
 		const QString &markName() const { return mMarkName; }
-		void		   setMarkName(const QString &name) { mMarkName = name; }
+		void		   setMarkName(const QString &name) { mMarkName = name.trimmed().isEmpty() ? defaultMarkName() : name; }		// empty: the default
 
 	private:
 		Marks				   mMarks	 = NeededMarks;
-		QString				   mMarkName = ".thumbarium-id";
+		QString				   mMarkName = defaultMarkName();
 		QHash<QString, Values> mValues;
 		TypeSelection		   mSelection;
 };

@@ -6,9 +6,11 @@ shows them even when the disk is not connected. Qt 6, for Windows, macOS
 (Apple Silicon) and Linux. The documentation is in German.*
 
 > **Alpha version / Alpha-Version:** zum Ausprobieren, noch nicht für den Alltag.
-> Das Format der Kataloge kann sich bis 1.0 ohne Umwandlung ändern, dann müssen
-> die Medien neu eingelesen werden. Das gilt auch für diese Version: Kataloge
-> älterer Versionen öffnet sie nicht mehr, lässt sie aber unverändert.
+> Kataloge der Version 0.1 (Alpha) sind mit dem jetzigen Stand nicht mehr
+> verträglich, siehe [Kataloge älterer Versionen](#kataloge-älterer-versionen).
+> *Catalogues made by version 0.1 (alpha) cannot be opened any more, please read
+> your media again.*
+>
 > Developed with the help of Claude (an AI
 > assistant by Anthropic). Use at your own risk.
 
@@ -58,6 +60,18 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 Fertige Pakete stehen unter
 [Releases](https://github.com/dangelrk/Thumbarium/releases), eine Vorstellung mit
 Bildern auf [planet-rk.de](https://planet-rk.de/thumbarium.html).
+
+## Kataloge älterer Versionen
+
+Das Format der Kataloge hat sich seit der Version 0.1 (Alpha) geändert. Einen
+Katalog von damals öffnet Thumbarium nicht mehr, es meldet das und lässt die Datei
+unverändert; mit der Version 0.1 bleibt sie lesbar. Umwandeln lässt sie sich nicht:
+Bitte einen neuen Katalog anlegen, Dateitypen wählen und die Medien neu einlesen.
+Umgekehrt kann die Version 0.1 neue Kataloge nicht öffnen.
+
+Bis zum ersten richtigen Release kann sich das Format noch einmal so ändern. Ab dem
+zweiten richtigen Release bringt Thumbarium einen Konverter mit, der Kataloge des
+vorigen Release übernimmt.
 
 ## Bauen
 

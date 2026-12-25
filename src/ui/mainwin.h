@@ -214,5 +214,6 @@ class MainWin : public QMainWindow
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(EntryModel::Item item, bool folderOnly);
 		ScanJob::Decision confirmRefresh(const QString &name, const ScanJob::Summary &summary);
+		ScanJob::LostMark	askLostMark(const QString &name);
 		ScanJob::Decision confirmUnwanted(int files, ScanJob::Decision decision);
 };

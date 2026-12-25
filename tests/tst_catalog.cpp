@@ -839,9 +839,26 @@ void TestCatalog::markInScan()
 	QVERIFY(MediumRecord::removeMark(mSource.path(), name));
 	mDB->getSettings()->setMarkName("other");
 	QVERIFY(marks(CatalogSettings::NeededMarks));
-	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	int		   asked   = 0;
+	const auto refresh = [&](ScanJob::LostMark answer) {
+		ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+		job.setLostMark([&asked, answer] { asked++; return answer; });
+		return run(job);
+	};
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);		// nobody to ask: nothing is written
+	QVERIFY(!mSource.exists(name));
+	QCOMPARE(text("SELECT mark FROM Medium"), number);
+	addPhoto("new.jpg");
+	QCOMPARE(refresh(ScanJob::StopRefresh), Job::Cancelled);
+	QVERIFY(!mSource.exists(name));
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 1);
+	QCOMPARE(refresh(ScanJob::SameMedium), Job::Succeeded);
+	QCOMPARE(asked, 2);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
 	QCOMPARE(MediumRecord::readMark(mSource.path(), name), number);
 	QVERIFY(!mSource.exists("other"));
+	QCOMPARE(refresh(ScanJob::StopRefresh), Job::Succeeded);		// it is there, no question
+	QCOMPARE(asked, 2);
 	mDB->getSettings()->setMarkName(name);
 	QVERIFY(marks(CatalogSettings::AllMarks));
 
@@ -925,6 +942,7 @@ void TestCatalog::otherDiskAtShare()
 	};
 	const auto refresh = [&](DataBase::Id medium) {
 		ScanJob job(mFile, share, medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+		job.setLostMark([] { return ScanJob::OtherMedium; });
 		return run(job);
 	};
 	QVERIFY(QDir().mkpath(disk));

@@ -53,6 +53,17 @@ class ScanJob final : public Job
 		// called in the job's thread before a refresh changes anything
 		typedef std::function<Decision(const Summary &)> ConfirmFunction;
 
+		// The file by which the medium was recognized is gone: is it still the same one?
+		enum LostMark {
+			StopRefresh = 0,		// nothing is changed
+			SameMedium	= 1,		// it gets its old number again
+			OtherMedium = 2,		// a copy or a replacement: a new number
+			LeaveIt		= 3			// nothing is written, as if nobody could be asked
+		};
+		// called in the job's thread before a refresh changes anything
+		typedef std::function<LostMark()> LostMarkFunction;
+		void setLostMark(const LostMarkFunction &ask) { mAskLostMark = ask; }
+
 		// new medium
 		ScanJob(const QString &catalog, const QString &path, const QString &name, FolderRecord::Type type, QObject *parent = nullptr);
 		// refresh of the medium with this top level folder
@@ -182,6 +193,8 @@ class ScanJob final : public Job
 
 		MediumRecord	   mRecord;			// what the catalog knows of it
 		bool			   mHasRecord = false;
+		LostMarkFunction   mAskLostMark;
+		LostMark		   mLostMark = LeaveIt;
 		MediumRecord	   mVolume;			// where the files are being read from
 		CatalogSettings	   mSettings;
 		TypeSelection	   mSelection;		// files that go into the catalog
@@ -230,6 +243,8 @@ class ScanJob final : public Job
 		Result enterChanges(DataBase &db);
 		Result finishListing(DataBase &db, bool certain);
 		bool   setMark(DataBase &db, MediumRecord &medium);
+		bool   wantsMark() const;		// by the settings
+		QString markName() const;
 		Result readFiles(DataBase &db);
 
 		Result	catalogError();

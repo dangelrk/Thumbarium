@@ -1794,24 +1794,29 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	}
 
 	const auto cancelled = std::make_shared<const Job *>(nullptr);		// the job below
-	const ScanJob::ConfirmFunction confirm = [this, cancelled, name](const ScanJob::Summary &summary) {
-		// Not a blocking connection: if the window goes away, nobody answers
+	// Not a blocking connection: if the window goes away, nobody answers
+	const auto ask = [this, cancelled](auto question, auto none) {
 		struct Answer {
-			QSemaphore		  ready;
-			ScanJob::Decision decision = ScanJob::Cancel;
+			QSemaphore	   ready;
+			decltype(none) value;
 		};
 		const auto answer = std::make_shared<Answer>();
-		QMetaObject::invokeMethod(this, [this, summary, answer, name] {
-			answer->decision = confirmRefresh(name, summary);
+		answer->value	  = none;
+		QMetaObject::invokeMethod(this, [question, answer] {
+			answer->value = question();
 			answer->ready.release();
 		}, Qt::QueuedConnection);
 		while(!answer->ready.tryAcquire(1, 100)) {
-			if(*cancelled && (*cancelled)->isCancelled()) return ScanJob::Cancel;
+			if(*cancelled && (*cancelled)->isCancelled()) return none;
 		}
-		return answer->decision;
+		return answer->value;
+	};
+	const ScanJob::ConfirmFunction confirm = [this, ask, name](const ScanJob::Summary &summary) {
+		return ask([this, name, summary] { return confirmRefresh(name, summary); }, ScanJob::Cancel);
 	};
 	ScanJob *job = new ScanJob(mDB->file(), path, medium, confirm);
 	*cancelled = job;
+	job->setLostMark([this, ask, name] { return ask([this, name] { return askLostMark(name); }, ScanJob::StopRefresh); });
 	job->setAnyVolume(anyVolume);
 	job->setRetryFailed(retryFailed);
 	job->setContentOnly(contentOnly);
@@ -1820,6 +1825,18 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 		if(mChooseFolder && !mCloseAfterJob) QTimer::singleShot(0, this, [this, medium, name, retryFailed] { refresh(medium, name, retryFailed, true); });
 		if(job->result() != Job::Cancelled) statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
 	});
+}
+
+// The file by which it was recognized is not there any more
+ScanJob::LostMark MainWin::askLostMark(const QString &name)
+{
+	QMessageBox box(QMessageBox::Question, tr("Refresh medium"), tr("The ID file of the medium \"%1\" is missing. Is this still the same disk?").arg(plain(name)), QMessageBox::Cancel, this);
+	box.setInformativeText(tr("The same disk gets a file with its old number again. A copy or a replacement gets a new number, and the catalog no longer recognizes the disk from before as this medium. To keep both, cancel and read the copy as a medium of its own."));
+	QPushButton *same  = box.addButton(tr("The same disk"), QMessageBox::AcceptRole);
+	QPushButton *other = box.addButton(tr("Copy or replacement"), QMessageBox::AcceptRole);
+	box.setDefaultButton(QMessageBox::Cancel);
+	box.exec();
+	return (box.clickedButton() == same) ? ScanJob::SameMedium : (box.clickedButton() == other) ? ScanJob::OtherMedium : ScanJob::StopRefresh;
 }
 
 void MainWin::editMedium()

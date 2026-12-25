@@ -1205,6 +1205,22 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The ID file of the medium &quot;%1&quot; is missing. Is this still the same disk?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The same disk gets a file with its old number again. A copy or a replacement gets a new number, and the catalog no longer recognizes the disk from before as this medium. To keep both, cancel and read the copy as a medium of its own.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The same disk</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Copy or replacement</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Remove &quot;%1&quot; with all its previews and the details you entered from the catalog?</source>
             <translation type="unfinished"></translation>
         </message>

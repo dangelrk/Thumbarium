@@ -606,6 +606,14 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 		}
 		if(mSummary.doubtful && !mConfirm) return fail(wrongText());
 
+		// Which medium this is comes first. Never decided without asking: it may as well be
+		// a copy that was made without the file.
+		mLostMark = LeaveIt;
+		if(mHasRecord && !mRecord.mark.isEmpty() && mVolume.mark.isEmpty() && wantsMark() && !QFileInfo::exists(QDir(mPath).filePath(markName()))) {
+			if(mAskLostMark) mLostMark = mAskLostMark();
+			if((mLostMark == StopRefresh) || isCancelled()) return Cancelled;
+		}
+
 		const Decision decision = mConfirm ? mConfirm(mSummary) : KeepMissing;
 		if((decision == Cancel) || isCancelled()) return Cancelled;
 
@@ -624,21 +632,31 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 	return finishListing(db, (serials == MediumRecord::Same) || (mHasRecord && (serials == MediumRecord::Unsure) && !mSummary.doubtful));
 }
 
+QString ScanJob::markName() const
+{
+	return !mVolume.markName.isEmpty() ? mVolume.markName : !mRecord.markName.isEmpty() ? mRecord.markName : mSettings.markName();
+}
+
+bool ScanJob::wantsMark() const
+{
+	if(mOptical || (mSettings.marks() == CatalogSettings::NoMarks)) return false;
+	return (mSettings.marks() == CatalogSettings::AllMarks) || mNetwork || mVolume.serials[MediumRecord::thisSystem()].isEmpty() || !mRecord.mark.isEmpty();
+}
+
 // The number of the medium is that in its file. If there is none it gets one, as far as
 // the user wants that and the medium can be written.
 bool ScanJob::setMark(DataBase &db, MediumRecord &medium)
 {
-	const QString name	 = !mVolume.markName.isEmpty() ? mVolume.markName : !mRecord.markName.isEmpty() ? mRecord.markName : mSettings.markName();
+	const QString name	 = markName();
 	const int	  system = MediumRecord::thisSystem();
 	const QString serial = mVolume.serials[system];
-	const auto	  wanted = mSettings.marks();
 	QString		  number = mVolume.mark;
 	bool		  copy	 = false;
 
 	// Another medium has the same: all its files were copied to this one, or this is the
 	// same folder in another way. Only if both are there it is certain. If not, both keep
 	// the number, and OriginalJob touches neither.
-	if(!number.isEmpty() && (wanted != CatalogSettings::NoMarks)) {
+	if(!number.isEmpty() && (mSettings.marks() != CatalogSettings::NoMarks)) {
 		QList<MediumRecord> others;
 		const bool ok = attempt(db, false, [&] {
 			QSqlQuery query = db.newQuery();
@@ -664,10 +682,9 @@ bool ScanJob::setMark(DataBase &db, MediumRecord &medium)
 		if(copy && MediumRecord::removeMark(mPath, name)) number.clear();
 	}
 
-	if(number.isEmpty() && !mOptical && ((wanted == CatalogSettings::AllMarks) || ((wanted == CatalogSettings::NeededMarks) && (mNetwork || serial.isEmpty() || !mRecord.mark.isEmpty())))) {
-		// Lost? Without a serial number it may as well be a copy that was made without it.
-		const bool lost = !copy && !mAnyVolume && !mRecord.mark.isEmpty() && !serial.isEmpty() && (serial == mRecord.serials[system]);
-		number = lost ? mRecord.mark : MediumRecord::newMark();
+	const bool lost = !copy && number.isEmpty() && !mRecord.mark.isEmpty();
+	if(number.isEmpty() && wantsMark() && (!lost || (mLostMark != LeaveIt))) {
+		number = (lost && (mLostMark == SameMedium)) ? mRecord.mark : MediumRecord::newMark();
 		if(!MediumRecord::writeMark(mPath, name, number)) number.clear();
 	}
 	mVolume.setMark(name, number);

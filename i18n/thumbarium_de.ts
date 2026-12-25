@@ -1205,6 +1205,22 @@
             <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen oder erkennt dieser Rechner das Medium nicht, wähle seinen Ordner.</translation>
         </message>
         <message>
+            <source>The ID file of the medium &quot;%1&quot; is missing. Is this still the same disk?</source>
+            <translation>Die ID-Datei des Mediums „%1“ fehlt. Ist das noch dieselbe Platte?</translation>
+        </message>
+        <message>
+            <source>The same disk gets a file with its old number again. A copy or a replacement gets a new number, and the catalog no longer recognizes the disk from before as this medium. To keep both, cancel and read the copy as a medium of its own.</source>
+            <translation>Dieselbe Platte bekommt wieder eine Datei mit ihrer alten Nummer. Eine Kopie oder ein Ersatz bekommt eine neue Nummer, und der Katalog erkennt die bisherige Platte nicht mehr als dieses Medium. Sollen beide bleiben, bitte abbrechen und die Kopie als eigenes Medium einlesen.</translation>
+        </message>
+        <message>
+            <source>The same disk</source>
+            <translation>Dieselbe Platte</translation>
+        </message>
+        <message>
+            <source>Copy or replacement</source>
+            <translation>Kopie oder Ersatz</translation>
+        </message>
+        <message>
             <source>Remove &quot;%1&quot; with all its previews and the details you entered from the catalog?</source>
             <translation>„%1“ mit allen Vorschauen und deinen Angaben aus dem Katalog entfernen?</translation>
         </message>

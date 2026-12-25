@@ -1770,11 +1770,9 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	mChooseFolder = false;
 	if(!chooseFolder && record.load(mDB, medium)) {
 		const auto places = std::make_shared<QList<MediumRecord::Place>>();
-		if(!Background::run(this, tr("Looking for the medium ..."), [places, record] { *places = record.locate(); })) return;
+		if(!Background::run(this, tr("Looking for the medium ..."), [places, record] { *places = record.locateOnce(); })) return;
 		several = (places->size() > 1);
 		if(places->size() == 1) path = places->constFirst().path;
-		// a share can be connected twice; what is read is compared with the catalog anyway
-		for(const MediumRecord::Place &place : std::as_const(*places)) if(!record.mark.isEmpty() && (place.match == MediumRecord::Same) && (place.path == record.path)) path = place.path;
 	}
 
 	if(path.isEmpty()) {
@@ -1933,9 +1931,8 @@ void MainWin::about()
 	box.setWindowTitle(tr("About Thumbarium"));
 	box.setIconPixmap(Icons::pixmap("thumbarium", 64, palette().color(QPalette::WindowText), devicePixelRatioF()));
 	box.setTextFormat(Qt::RichText);
-	box.setText(QString("<h3>Thumbarium %1 %2</h3>").arg(THUMBARIUM_VERSION, THUMBARIUM_STAGE)
+	box.setText(QString("<h3>Thumbarium %1</h3>").arg(THUMBARIUM_VERSION)
 				+ (built.isValid() ? "<p>" + tr("Compiled on %1").arg(QLocale().toString(built, QLocale::ShortFormat)) + "</p>" : QString())
-				+ "<p><b>" + tr("Alpha version: for trying out, not for the only copy of anything.") + "</b></p>"
 				+ tr("<p>Offline media catalogue.</p>"
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
 					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"

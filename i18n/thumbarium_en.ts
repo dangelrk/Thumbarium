@@ -1246,10 +1246,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Alpha version: for trying out, not for the only copy of anything.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1693,7 +1689,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog</source>
+            <source>it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog or the medium cannot be written</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1710,6 +1706,10 @@
         </message>
         <message>
             <source>the catalog does not know where its medium is, please refresh it once</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>another medium in the catalog has the same file &quot;%1&quot;. If one is a copy, please delete this file there and refresh the copy, then it gets its own</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1922,10 +1922,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>The catalog itself lies in this folder. Please move it somewhere else, Thumbarium never writes to a medium.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>A medium with the name %1 already exists.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1987,6 +1983,10 @@
         </message>
         <message>
             <source>Reading files</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The catalog itself lies in this folder. Please move it somewhere else, it would become part of the medium.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2148,12 +2148,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>A disk is recognized by its serial number. A network drive has none that can be relied on: it is that of the share, whatever disk is connected to the server. So Thumbarium can put a small hidden file into the main folder of a medium when it reads or refreshes it. That is the only file it ever writes there by itself. It is needed to change originals on network drives.
-
-For disks that are sometimes connected to this computer and sometimes to a server, choose &quot;All media that can be written&quot; and refresh them once: then they are recognized in both places.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>Never</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2223,6 +2217,14 @@ For disks that are sometimes connected to this computer and sometimes to a serve
         </message>
         <message>
             <source>Thumbnails:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Thumbarium puts a small hidden file into the main folder of a medium when it reads or refreshes it. By this file it recognizes a disk that is sometimes connected to this computer and sometimes to a server, and only with it originals on network drives can be changed: the serial number there is that of the share, whatever disk is behind it.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>If a disk is copied with this file, the copy cannot be told from the original on a network drive. Please delete the file on the copy, it gets its own when the copy is read.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

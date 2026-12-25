@@ -9,9 +9,11 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QStorageInfo>
+#include <QThread>
 #include <QUuid>
 #include <QVariant>
 
+#include <algorithm>
 #include <utility>
 
 #if defined(Q_OS_WIN)
@@ -156,8 +158,6 @@ void MediumRecord::setMark(const QString &name, const QString &number)
 {
 	mark	 = number;
 	markName = number.isEmpty() ? QString() : name;
-	// It would be that of the share. The disk itself may have another one.
-	if(network && !mark.isEmpty()) serials[thisSystem()].clear();
 }
 
 MediumRecord MediumRecord::fromPath(const QString &directory, const QString &markName)
@@ -172,7 +172,9 @@ MediumRecord MediumRecord::fromPath(const QString &directory, const QString &mar
 	medium.size		  = volume.bytesTotal();
 	medium.subPath	  = QDir(volume.rootPath()).relativeFilePath(QDir(directory).canonicalPath());
 
-	medium.network	  = Drive::isNetwork(directory);
+	// It would be that of the share, whatever disk is behind it
+	medium.network = Drive::isNetwork(directory);
+	if(medium.network) medium.serials[thisSystem()].clear();
 	medium.setMark(markName, readMark(directory, markName));
 
 	return medium;
@@ -216,9 +218,6 @@ MediumRecord::Match MediumRecord::matchSerials(const MediumRecord &other) const
 		for(int i = 0; i < SystemCount; i++) if(!serials[i].isEmpty() && !other.serials[i].isEmpty() && (serials[i].compare(other.serials[i], Qt::CaseInsensitive) != 0)) return Different;
 		return Same;
 	}
-	// The file is missing, and without it a share can have any disk behind it
-	if(!mark.isEmpty() && other.network) return Unsure;
-
 	// the same system decides, if it knows both
 	bool known = false;
 	for(int i = 0; i < SystemCount; i++) {
@@ -226,12 +225,13 @@ MediumRecord::Match MediumRecord::matchSerials(const MediumRecord &other) const
 		if(serials[i].compare(other.serials[i], Qt::CaseInsensitive) != 0) return Different;
 		known = true;
 	}
-	if(known) return Same;
+	// Without its file it may be a copy, or a folder above the right one
+	if(known) return mark.isEmpty() ? Same : Unsure;
 	if(isOptical() || other.isOptical()) return Unsure;
 
 	for(const auto &pair : {std::make_pair(serials[Windows], other.serials[Linux]), std::make_pair(other.serials[Windows], serials[Linux])}) {
 		const Match result = compareWindowsLinux(pair.first, pair.second);
-		if(result != Unsure) return result;
+		if(result != Unsure) return ((result == Same) && !mark.isEmpty()) ? Unsure : result;
 	}
 	return Unsure;
 }
@@ -275,6 +275,34 @@ bool MediumRecord::isReal(const QString &path)
 #endif
 }
 
+std::optional<bool> MediumRecord::isSameFolder(const QString &one, const QString &two)
+{
+	const QString name = ".thumbarium-" + newMark() + ".part";
+	QFile		  file(QDir(one).filePath(name));
+
+	if(!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return std::nullopt;
+	file.close();
+	bool same = false;
+	for(int i = 0; !same && (i < 6); i++) {		// some systems remember for a moment what is in a folder
+		if(i > 0) QThread::msleep(300);
+		same = QFileInfo::exists(QDir(two).filePath(name));
+	}
+	file.remove();
+	return same;
+}
+
+QList<MediumRecord::Place> MediumRecord::locateOnce() const
+{
+	QList<Place> result;
+	const QList<Place> places = locate();
+
+	for(const Place &place : places) {
+		const bool twin = (place.match == Same) && std::any_of(result.cbegin(), result.cend(), [&place](const Place &other) { return isSameFolder(place.path, other.path).value_or(false); });
+		if(!twin) result << place;
+	}
+	return result;
+}
+
 QList<MediumRecord::Place> MediumRecord::locate(bool quick) const
 {
 	// still where it was; otherwise all drives are asked, which can take a while
@@ -290,13 +318,17 @@ QList<MediumRecord::Place> MediumRecord::locate(bool quick) const
 	for(const QStorageInfo &volume : volumes) {
 		if(!volume.isValid() || !volume.isReady()) continue;
 		candidates << QDir::cleanPath(QDir(volume.rootPath()).filePath(subPath));
-		// A server may show each of its disks as a folder of one share
-		if(mark.isEmpty() || !Drive::isNetwork(volume.rootPath())) continue;
-		const QString	  own	  = volume.rootPath();
-		const QStringList folders = QDir(own).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-		for(const QString &folder : folders.mid(0, 200)) {
-			const QString deeper = QDir::cleanPath(QDir(QDir(own).filePath(folder)).filePath(subPath));
-			for(const QString &place : {QDir(own).filePath(folder), deeper}) if(!candidates.contains(place) && (readMark(place, markName) == mark)) candidates << place;
+		if(mark.isEmpty()) continue;
+		// A server may show a disk as a folder of its share, or a folder of the disk as a
+		// share. The file tells which one it is.
+		const QDir	root(volume.rootPath());
+		QStringList ends = {"."};
+		for(QString rest = QDir::cleanPath(subPath); !rest.isEmpty() && (rest != "."); rest = rest.contains('/') ? rest.section('/', 1) : QString()) ends << rest;
+		QStringList starts = root.entryList(QDir::Dirs | QDir::NoDotAndDotDot).mid(0, 200);
+		starts.prepend(".");
+		for(const QString &start : std::as_const(starts)) for(const QString &end : std::as_const(ends)) {
+			const QString place = QDir::cleanPath(root.filePath(start + '/' + end));
+			if(!candidates.contains(place) && (readMark(place, markName) == mark)) candidates << place;
 		}
 	}
 
@@ -310,7 +342,7 @@ QList<MediumRecord::Place> MediumRecord::locate(bool quick) const
 		if(result != Same) continue;
 
 		// The same folder in another way or a copy of it: only trying it out would tell
-		if(!mark.isEmpty() && Drive::isNetwork(candidate)) {
+		if(!mark.isEmpty()) {
 			certain << Place{candidate, Same};
 			continue;
 		}

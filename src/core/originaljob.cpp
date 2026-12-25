@@ -13,7 +13,6 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
-#include <QUuid>
 #include <QVariant>
 
 #include <algorithm>
@@ -27,30 +26,15 @@ QString OriginalJob::title() const
 	}
 }
 
-// A server can show the same folder in several ways. What appears in one of them has to
-// appear in the other, too; in a copy it does not.
-static bool isSameFolder(const QString &one, const QString &two)
-{
-	const QString name = ".thumbarium-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".part";
-	QFile		  file(QDir(one).filePath(name));
-
-	if(!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
-	file.close();
-	const bool same = QFileInfo::exists(QDir(two).filePath(name));
-	file.remove();
-	return same;
-}
-
 // There may be a copy of the disk, so all drives are asked, once for each medium
 static QString locate(const MediumRecord &medium, QString &problem)
 {
-	QList<MediumRecord::Place> places = medium.locate();
-	while((places.size() > 1) && (places.constLast().match == MediumRecord::Same) && isSameFolder(places.constFirst().path, places.constLast().path)) places.removeLast();
+	const QList<MediumRecord::Place> places = medium.locateOnce();
 
 	if(places.isEmpty()) {
 		problem = OriginalJob::tr("its medium is not connected");
 	} else if(places.constFirst().match != MediumRecord::Same) {
-		problem = OriginalJob::tr("it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog");
+		problem = OriginalJob::tr("it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog or the medium cannot be written");
 	} else if(places.size() > 1) {
 		problem = OriginalJob::tr("its medium is there several times, please disconnect the copies");
 	} else {
@@ -106,6 +90,20 @@ QString OriginalJob::pathOf(DataBase &db, const File &file, QString &problem)
 		if(record.load(&db, folder)) medium.root = locate(record, medium.problem);
 		else						 medium.problem = tr("the catalog does not know where its medium is, please refresh it once");
 		if(!medium.root.isEmpty()) medium.now = record.at(medium.root);
+
+		// Two media with the same file: only the serial number of a local disk can tell
+		// which one it is
+		const QString serial = record.serials[MediumRecord::thisSystem()];
+		if(!record.mark.isEmpty() && (serial.isEmpty() || (serial != medium.now.serials[MediumRecord::thisSystem()]))) {
+			query.prepare("SELECT 1 FROM Medium WHERE mark = ? AND folder <> ?");
+			query.addBindValue(record.mark);
+			query.addBindValue(folder);
+			if(!query.exec() || query.next()) {
+				medium.root.clear();
+				medium.problem = tr("another medium in the catalog has the same file \"%1\". If one is a copy, please delete this file there and refresh the copy, then it gets its own").arg(record.markName);
+			}
+			query.finish();
+		}
 		mMedia.insert(folder, medium);
 	}
 	mCurrent = folder;

@@ -14,7 +14,7 @@ if(CMAKE_HOST_APPLE AND NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
     string(REGEX REPLACE "\\..*" ".0" macos "${macos}")
     set(CMAKE_OSX_DEPLOYMENT_TARGET ${macos} CACHE STRING "oldest macOS")
 endif()
-project(Thumbarium VERSION 0.1 LANGUAGES C CXX)
+project(Thumbarium VERSION 0.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,7 +70,7 @@ else()
     # nothing in these libraries may replace what Qt uses
     target_link_options(thumbarium_lib INTERFACE LINKER:--exclude-libs,ALL)
 endif()
-target_compile_definitions(thumbarium_lib PUBLIC THUMBARIUM_VERSION="${PROJECT_VERSION}" THUMBARIUM_STAGE="Alpha")
+target_compile_definitions(thumbarium_lib PUBLIC THUMBARIUM_VERSION="${PROJECT_VERSION}")
 target_compile_options(thumbarium_lib PRIVATE -Wall -Wextra)
 
 add_executable(thumbarium WIN32 MACOSX_BUNDLE src/ui/main.cpp icons/icons.qrc)

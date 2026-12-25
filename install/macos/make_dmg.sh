@@ -118,7 +118,7 @@ for f in deps/*/lib/*.a; do
     [ -z "$M" ] || [ "$(printf '%s\n%s\n' "$M" "$MINOS" | sort -t. -k1,1n -k2,2n | tail -1)" = "$MINOS" ] || fail "$f verlangt macOS $M, das Programm $MINOS: deps/ neu bauen"
 done
 {
-    echo "Thumbarium $VERSION (Alpha) fuer macOS (Apple Silicon, ab macOS ${MINOS%.0})"
+    echo "Thumbarium $VERSION fuer macOS (Apple Silicon, ab macOS ${MINOS%.0})"
     echo
     echo "Thumbarium: nach Programme ziehen."
     echo
@@ -127,7 +127,7 @@ done
         echo "Systemeinstellungen > Datenschutz & Sicherheit freigeben."
         echo
     fi
-    echo "Alpha-Version zum Ausprobieren, Benutzung auf eigene Gefahr. Lizenz: GPL-3.0-or-later,"
+    echo "Benutzung auf eigene Gefahr. Lizenz: GPL-3.0-or-later,"
     echo "alle Lizenztexte liegen im Ordner Lizenzen."
     echo "Quellen: https://github.com/dangelrk/Thumbarium"
 } > "$S/image/LIESMICH.txt"

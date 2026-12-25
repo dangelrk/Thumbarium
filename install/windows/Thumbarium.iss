@@ -18,7 +18,7 @@
 AppId={{B87827AB-C150-4700-9356-09387D5EB561}
 AppName=Thumbarium
 AppVersion={#AppVer}
-AppVerName=Thumbarium {#AppVer} (Alpha)
+AppVerName=Thumbarium {#AppVer}
 AppPublisher=Ronny Krueger
 AppPublisherURL=https://github.com/dangelrk/Thumbarium
 AppSupportURL=https://github.com/dangelrk/Thumbarium/issues

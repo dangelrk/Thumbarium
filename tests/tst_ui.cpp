@@ -909,8 +909,8 @@ void TestUi::settingsChoices()
 	QVERIFY(!frames->currentData().isValid());		// inherited
 	QVERIFY(frames->currentText().contains("13"));
 	frames->setCurrentIndex(frames->findData(25));
-	QCOMPARE(window.findChild<QComboBox *>("marks")->currentData().toInt(), static_cast<int>(CatalogSettings::NeededMarks));
-	window.findChild<QComboBox *>("marks")->setCurrentIndex(2);
+	QCOMPARE(window.findChild<QComboBox *>("marks")->currentData().toInt(), static_cast<int>(CatalogSettings::AllMarks));
+	window.findChild<QComboBox *>("marks")->setCurrentIndex(1);
 	QCOMPARE(window.findChild<QLineEdit *>("markName")->text(), QString(".thumbarium-id"));
 	window.findChild<QTabWidget *>()->setCurrentIndex(2);
 	shot(&window, "14-marks");
@@ -920,7 +920,7 @@ void TestUi::settingsChoices()
 
 	CatalogSettings saved;
 	QVERIFY(saved.load(&db));
-	QCOMPARE(saved.marks(), CatalogSettings::AllMarks);
+	QCOMPARE(saved.marks(), CatalogSettings::NeededMarks);
 	QCOMPARE(saved.markName(), QString(".meine-id"));
 	saved.setMarkName(" ");
 	QCOMPARE(saved.markName(), QString(".thumbarium-id"));

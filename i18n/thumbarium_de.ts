@@ -1246,10 +1246,6 @@
             <translation>Im Browser öffnen</translation>
         </message>
         <message>
-            <source>Alpha version: for trying out, not for the only copy of anything.</source>
-            <translation>Alpha-Version: zum Ausprobieren, noch nicht für den Alltag.</translation>
-        </message>
-        <message>
             <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation>&lt;p&gt;Offline-Medienkatalog.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
         </message>
@@ -1693,8 +1689,8 @@
             <translation>ihr Medium ist nicht angeschlossen</translation>
         </message>
         <message>
-            <source>it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog</source>
-            <translation>es ist nicht sicher, dass dies ihr Medium ist. Bitte einmal auffrischen, dann bekommt es eine Datei, an der es zu erkennen ist, falls das in den Einstellungen des Katalogs nicht abgeschaltet ist</translation>
+            <source>it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog or the medium cannot be written</source>
+            <translation>es ist nicht sicher, dass dies ihr Medium ist. Bitte einmal auffrischen, dann bekommt es eine Datei, an der es zu erkennen ist, falls das in den Einstellungen des Katalogs nicht abgeschaltet ist und das Medium beschreibbar ist</translation>
         </message>
         <message>
             <source>its medium is there several times, please disconnect the copies</source>
@@ -1711,6 +1707,10 @@
         <message>
             <source>the catalog does not know where its medium is, please refresh it once</source>
             <translation>der Katalog weiß nicht, wo ihr Medium ist, bitte es einmal auffrischen</translation>
+        </message>
+        <message>
+            <source>another medium in the catalog has the same file &quot;%1&quot;. If one is a copy, please delete this file there and refresh the copy, then it gets its own</source>
+            <translation>ein anderes Medium im Katalog hat dieselbe Datei „%1“. Ist eines eine Kopie, bitte diese Datei dort löschen und die Kopie auffrischen, dann bekommt sie eine eigene</translation>
         </message>
         <message>
             <source>Windows cannot open files or folders whose names end with a dot</source>
@@ -1922,10 +1922,6 @@
             <translation>Der Ordner %1 ist nicht erreichbar.</translation>
         </message>
         <message>
-            <source>The catalog itself lies in this folder. Please move it somewhere else, Thumbarium never writes to a medium.</source>
-            <translation>Der Katalog selbst liegt in diesem Ordner. Bitte verschiebe ihn an einen anderen Ort, Thumbarium schreibt nie auf ein Medium.</translation>
-        </message>
-        <message>
             <source>A medium with the name %1 already exists.</source>
             <translation>Es gibt schon ein Medium mit dem Namen %1.</translation>
         </message>
@@ -1988,6 +1984,10 @@
         <message>
             <source>Reading files</source>
             <translation>Dateien werden gelesen</translation>
+        </message>
+        <message>
+            <source>The catalog itself lies in this folder. Please move it somewhere else, it would become part of the medium.</source>
+            <translation>Der Katalog selbst liegt in diesem Ordner. Bitte an einen anderen Ort verschieben, er würde sonst Teil des Mediums.</translation>
         </message>
         <message>
             <source>Removing missing files</source>
@@ -2148,14 +2148,6 @@
             <translation>Medien erkennen</translation>
         </message>
         <message>
-            <source>A disk is recognized by its serial number. A network drive has none that can be relied on: it is that of the share, whatever disk is connected to the server. So Thumbarium can put a small hidden file into the main folder of a medium when it reads or refreshes it. That is the only file it ever writes there by itself. It is needed to change originals on network drives.
-
-For disks that are sometimes connected to this computer and sometimes to a server, choose &quot;All media that can be written&quot; and refresh them once: then they are recognized in both places.</source>
-            <translation>Eine Platte erkennt Thumbarium an ihrer Seriennummer. Ein Netzlaufwerk hat keine verlässliche: Sie gehört zur Freigabe, egal welche Platte am Server hängt. Deshalb kann Thumbarium beim Einlesen oder Auffrischen eine kleine versteckte Datei in den Hauptordner eines Mediums legen. Das ist die einzige Datei, die es dort von sich aus anlegt. Um Originale auf Netzlaufwerken zu bearbeiten, wird sie gebraucht.
-
-Für Platten, die mal an diesem Rechner und mal an einem Server hängen, bitte „Alle beschreibbaren Medien“ wählen und sie einmal auffrischen: Dann werden sie an beiden Orten erkannt.</translation>
-        </message>
-        <message>
             <source>Never</source>
             <translation>Nie</translation>
         </message>
@@ -2226,6 +2218,14 @@ Für Platten, die mal an diesem Rechner und mal an einem Server hängen, bitte �
         <message>
             <source>Thumbnails:</source>
             <translation>Vorschaubilder:</translation>
+        </message>
+        <message>
+            <source>Thumbarium puts a small hidden file into the main folder of a medium when it reads or refreshes it. By this file it recognizes a disk that is sometimes connected to this computer and sometimes to a server, and only with it originals on network drives can be changed: the serial number there is that of the share, whatever disk is behind it.</source>
+            <translation>Beim Einlesen oder Auffrischen legt Thumbarium eine kleine versteckte Datei in den Hauptordner eines Mediums. An ihr erkennt es eine Platte, die mal an diesem Rechner und mal an einem Server hängt. Nur mit ihr lassen sich Originale auf Netzlaufwerken bearbeiten, denn die Seriennummer gehört dort zur Freigabe, egal welche Platte dahinter steckt.</translation>
+        </message>
+        <message>
+            <source>If a disk is copied with this file, the copy cannot be told from the original on a network drive. Please delete the file on the copy, it gets its own when the copy is read.</source>
+            <translation>Wird eine Platte samt dieser Datei kopiert, ist die Kopie auf einem Netzlaufwerk nicht vom Original zu unterscheiden. Bitte die Datei auf der Kopie löschen, beim Einlesen bekommt sie eine eigene.</translation>
         </message>
         <message>
             <source>Film pictures:</source>

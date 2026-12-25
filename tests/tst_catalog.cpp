@@ -61,6 +61,8 @@ class TestCatalog : public QObject
 		void markOfMedium();
 		void markInScan();
 		void networkDrive();
+		void otherDiskAtShare();
+		void markAndUserFile();
 #ifdef Q_OS_WIN
 		void dotAtTheEnd();
 		void spaceAtTheEnd();
@@ -796,7 +798,7 @@ void TestCatalog::markOfMedium()
 
 	const auto medium = [](const QString &mark, const QString &serial, bool network) {
 		MediumRecord record;
-		record.serials[MediumRecord::thisSystem()] = serial;
+		if(!network) record.serials[MediumRecord::thisSystem()] = serial;		// as fromPath() does
 		record.network = network;
 		record.size	   = 1000;
 		record.setMark("id", mark);
@@ -807,7 +809,7 @@ void TestCatalog::markOfMedium()
 	QCOMPARE(medium("a", "9999", true).match(disk), MediumRecord::Same);		// and back
 	QCOMPARE(disk.match(medium("b", "1111", true)), MediumRecord::Different);	// another disk behind the share
 	QCOMPARE(disk.match(medium("", "1111", true)), MediumRecord::Unsure);
-	QCOMPARE(disk.match(medium("", "1111", false)), MediumRecord::Same);		// only the file is lost
+	QCOMPARE(disk.match(medium("", "1111", false)), MediumRecord::Unsure);		// lost, or a folder above it
 	QCOMPARE(disk.match(medium("a", "2222", false)), MediumRecord::Different);	// a copy with all files
 	QCOMPARE(medium("a", "9999", true).match(medium("b", "9999", true)), MediumRecord::Different);
 }
@@ -900,6 +902,102 @@ void TestCatalog::networkDrive()
 #else
 	QSKIP("only on Windows");
 #endif
+}
+
+// Disks are exchanged by renaming folders
+void TestCatalog::otherDiskAtShare()
+{
+#ifdef Q_OS_WIN
+	const QString path = mDir->path(), base = "//localhost/" + path.left(1) + "$" + path.mid(2), name = ".thumbarium-id";
+	const QString disk = mDir->filePath("disk"), other = mDir->filePath("other"), away = mDir->filePath("away"), share = base + "/disk";
+	if(!QDir(base).exists()) QSKIP("no share to try it with");
+	const auto exchange = [&] { return QDir().rename(disk, away) && QDir().rename(other, disk) && QDir().rename(away, other); };
+	const auto copy = [&](bool withMark) {
+		if(!QDir(other).removeRecursively() || !QDir().mkpath(other)) return false;
+		for(const char *file : {"a.jpg", "b.jpg"}) {
+			if(!QFile::copy(disk + '/' + file, other + '/' + file)) return false;
+		}
+		return !withMark || QFile::copy(disk + '/' + name, other + '/' + name);
+	};
+	const auto refused = [&](const QString &where) {
+		OriginalJob job(mFile, OriginalJob::Delete, originals(mDB, where));
+		return (run(job) == Job::Succeeded) && (job.done() == 0) && !job.problems().isEmpty();
+	};
+	const auto refresh = [&](DataBase::Id medium) {
+		ScanJob job(mFile, share, medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+		return run(job);
+	};
+	QVERIFY(QDir().mkpath(disk));
+	for(int i = 0; i < 2; i++) QVERIFY(TestFiles::write(disk + (i ? "/b.jpg" : "/a.jpg"), TestFiles::encoded(TestFiles::picture(400, 300, i), "JPG")));
+	mDB->getSettings()->setMarks(CatalogSettings::AllMarks);
+	QVERIFY(mDB->getSettings()->save(mDB));
+	ScanJob first(mFile, share, "A", FolderRecord::FR_NETWORK);
+	QCOMPARE(run(first), Job::Succeeded);
+	const QString number = MediumRecord::readMark(disk, name);
+	QVERIFY(!number.isEmpty());
+
+	// a copy with the file at the same share: nobody can tell, so neither is touched
+	QVERIFY(copy(true) && exchange());
+	ScanJob second(mFile, share, "B", FolderRecord::FR_NETWORK);
+	QCOMPARE(run(second), Job::Succeeded);
+	const QString ofA = QString("folder = %1").arg(first.medium()), ofB = QString("folder = %1").arg(second.medium());
+	QVERIFY(refused(ofA) && refused(ofB));
+	// as the message says: without the file the copy gets its own
+	QVERIFY(MediumRecord::removeMark(disk, name));
+	QVERIFY(refused(ofB));
+	QCOMPARE(refresh(second.medium()), Job::Succeeded);
+	const QString fresh = MediumRecord::readMark(disk, name);
+	QVERIFY(!fresh.isEmpty() && (fresh != number));
+	QVERIFY(refused(ofA));
+	QVERIFY(exchange());
+	QVERIFY(refused(ofB));
+	QCOMPARE(MediumRecord::readMark(disk, name), number);
+
+	// never without the file, whatever the settings say; the number stays known
+	mDB->getSettings()->setMarks(CatalogSettings::NoMarks);
+	QVERIFY(mDB->getSettings()->save(mDB));
+	QVERIFY(MediumRecord::removeMark(disk, name));
+	QCOMPARE(refresh(first.medium()), Job::Succeeded);
+	QVERIFY(!QFileInfo::exists(disk + '/' + name));
+	QCOMPARE(text(QString("SELECT mark FROM Medium WHERE folder = %1").arg(first.medium())), number);
+	QVERIFY(refused(ofA));
+	QVERIFY(QFileInfo::exists(disk + "/a.jpg") && QFileInfo::exists(other + "/a.jpg"));
+
+	// the same folder in two ways is no copy, its file stays
+	QVERIFY(MediumRecord::writeMark(disk, name, number));
+	mDB->getSettings()->setMarks(CatalogSettings::AllMarks);
+	QVERIFY(mDB->getSettings()->save(mDB));
+	ScanJob local(mFile, disk, "C", FolderRecord::FR_HDD);
+	QCOMPARE(run(local), Job::Succeeded);
+	QCOMPARE(MediumRecord::readMark(disk, name), number);
+	QVERIFY(QDir(disk).entryList({".thumbarium-*.part"}, QDir::Files | QDir::Hidden).isEmpty());
+#else
+	QSKIP("only on Windows");
+#endif
+}
+
+void TestCatalog::markAndUserFile()
+{
+	addPhoto("a.jpg");
+	addPhoto("b.jpg");
+	const QByteArray before = TestFiles::encoded(TestFiles::picture(400, 300, 0), "JPG");
+	mDB->getSettings()->setMarks(CatalogSettings::AllMarks);
+	mDB->getSettings()->setMarkName("a.jpg");
+	QVERIFY(mDB->getSettings()->save(mDB));
+	QVERIFY(scanSource() != 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+	QFile file(mSource.filePath("a.jpg"));
+	QVERIFY(file.open(QIODevice::ReadOnly));
+	QCOMPARE(file.readAll(), before);
+
+	// the root of a drive is not the medium only because its number is the same
+	MediumRecord record;
+	QVERIFY(record.load(mDB, count("SELECT folder FROM Medium")));
+	record.path	   = mDir->filePath("gone");
+	record.subPath = ".";
+	record.setMark(".thumbarium-id", MediumRecord::newMark());
+	const QList<MediumRecord::Place> places = record.locate();
+	for(const MediumRecord::Place &place : places) QVERIFY(place.match != MediumRecord::Same);
 }
 
 void TestCatalog::fileNames()

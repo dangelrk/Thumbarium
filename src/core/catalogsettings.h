@@ -80,7 +80,7 @@ class CatalogSettings
 		void		   setMarkName(const QString &name) { mMarkName = name.trimmed().isEmpty() ? defaultMarkName() : name; }		// empty: the default
 
 	private:
-		Marks				   mMarks	 = NeededMarks;
+		Marks				   mMarks	 = AllMarks;		// disks move between computers and servers
 		QString				   mMarkName = defaultMarkName();
 		QHash<QString, Values> mValues;
 		TypeSelection		   mSelection;

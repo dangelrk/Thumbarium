@@ -5,7 +5,6 @@ hard disks and folders, stores thumbnails in one portable database file and
 shows them even when the disk is not connected. Qt 6, for Windows, macOS
 (Apple Silicon) and Linux. The documentation is in German.*
 
-> **Alpha version / Alpha-Version:** zum Ausprobieren, noch nicht für den Alltag.
 > Kataloge der Version 0.1 (Alpha) sind mit dem jetzigen Stand nicht mehr
 > verträglich, siehe [Kataloge älterer Versionen](#kataloge-älterer-versionen).
 > *Catalogues made by version 0.1 (alpha) cannot be opened any more, please read
@@ -54,12 +53,13 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   löschen. Überschrieben wird nie etwas. Gelöscht wird in den Papierkorb; gibt es keinen oder
   reicht sein Platz nicht, fragt Thumbarium, ob es endgültig löschen soll. Eine Datei
   wird nur angefasst, wenn sie sicher die aus dem Katalog ist.
-- auch Platten an einem NAS werden sicher wiedererkannt: Weil ein Netzlaufwerk keine
-  verlässliche Seriennummer hat, legt Thumbarium dort beim Einlesen oder Auffrischen
-  eine kleine versteckte Datei (Vorgabe: `.thumbarium-id`) in den Hauptordner des Mediums. In den
-  Einstellungen des Katalogs lassen sich ein anderer Name und die Laufwerke wählen (nie,
-  nur wo nötig, alle beschreibbaren). Für Platten, die mal am Rechner und mal am NAS hängen, ist
-  „alle“ richtig: einmal auffrischen, dann findet Thumbarium sie an beiden Orten
+- auch Platten an einem NAS werden wiedererkannt: Beim Einlesen oder Auffrischen legt
+  Thumbarium eine kleine versteckte Datei (Vorgabe: `.thumbarium-id`) in den Hauptordner
+  des Mediums. An ihr erkennt es eine Platte, die mal am Rechner und mal am NAS hängt.
+  In den Einstellungen des Katalogs lassen sich ein anderer Name und die Laufwerke
+  wählen (alle beschreibbaren, nur wo nötig, nie). Ohne sie bleibt der Gott-Modus auf
+  Netzlaufwerken gesperrt. Wer eine Platte samt dieser Datei kopiert, sollte sie auf der
+  Kopie löschen: Am NAS sind beide sonst nicht zu unterscheiden
 
 ## Herunterladen
 

@@ -71,10 +71,8 @@ SettingsWin::SettingsWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(d
 
 QWidget *SettingsWin::createMarks()
 {
-	QLabel *note = new QLabel(tr("A disk is recognized by its serial number. A network drive has none that can be relied on: it is that of the share, whatever disk is connected to the server. "
-								 "So Thumbarium can put a small hidden file into the main folder of a medium when it reads or refreshes it. That is the only file it ever writes there by itself. "
-								 "It is needed to change originals on network drives.\n\n"
-								 "For disks that are sometimes connected to this computer and sometimes to a server, choose \"All media that can be written\" and refresh them once: then they are recognized in both places."));
+	QLabel *note = new QLabel(tr("Thumbarium puts a small hidden file into the main folder of a medium when it reads or refreshes it. By this file it recognizes a disk that is sometimes connected to this computer and sometimes to a server, and only with it originals on network drives can be changed: the serial number there is that of the share, whatever disk is behind it.") + "\n\n"
+								 + tr("If a disk is copied with this file, the copy cannot be told from the original on a network drive. Please delete the file on the copy, it gets its own when the copy is read."));
 	note->setWordWrap(true);
 	mMarks = new QComboBox;
 	mMarks->setObjectName("marks");

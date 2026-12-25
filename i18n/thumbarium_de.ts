@@ -554,6 +554,14 @@
             <source>Writing to the catalog ...</source>
             <translation>Schreibt in den Katalog ...</translation>
         </message>
+        <message>
+            <source>Discard your choice of pictures?</source>
+            <translation>Auswahl der Bilder verwerfen?</translation>
+        </message>
+        <message>
+            <source>Discard</source>
+            <translation>Verwerfen</translation>
+        </message>
     </context>
     <context>
         <name>HtmlExport</name>
@@ -732,6 +740,10 @@
             <translation>Katalog ö&amp;ffnen ...</translation>
         </message>
         <message>
+            <source>C&amp;lose catalog</source>
+            <translation>Katalog sch&amp;ließen</translation>
+        </message>
+        <message>
             <source>&amp;Add medium ...</source>
             <translation>Medium &amp;hinzufügen ...</translation>
         </message>
@@ -842,6 +854,18 @@
         <message>
             <source>&amp;Catalog</source>
             <translation>&amp;Katalog</translation>
+        </message>
+        <message>
+            <source>When the program &amp;starts</source>
+            <translation>Beim &amp;Programmstart</translation>
+        </message>
+        <message>
+            <source>Open the &amp;last catalog</source>
+            <translation>Den &amp;letzten Katalog öffnen</translation>
+        </message>
+        <message>
+            <source>Open &amp;no catalog</source>
+            <translation>&amp;Keinen Katalog öffnen</translation>
         </message>
         <message>
             <source>&amp;Medium</source>
@@ -984,8 +1008,36 @@
             <translation>%1 (verschlüsselt)</translation>
         </message>
         <message>
+            <source>The catalog that is to be opened at the start is not there: %1</source>
+            <translation>Der Katalog, der beim Start geöffnet werden soll, ist nicht da: %1</translation>
+        </message>
+        <message>
             <source>Thumbarium catalog (*.thumbarium)</source>
             <translation>Thumbarium-Katalog (*.thumbarium)</translation>
+        </message>
+        <message>
+            <source>Open this catalog at every start</source>
+            <translation>Diesen Katalog bei jedem Start öffnen</translation>
+        </message>
+        <message>
+            <source>Open a &amp;certain catalog ...</source>
+            <translation>Einen &amp;bestimmten Katalog öffnen ...</translation>
+        </message>
+        <message>
+            <source>Open a &amp;certain catalog (%1) ...</source>
+            <translation>Einen &amp;bestimmten Katalog öffnen (%1) ...</translation>
+        </message>
+        <message>
+            <source>%1 exists already. Replace it with an empty catalog?</source>
+            <translation>%1 gibt es schon. Durch einen leeren Katalog ersetzen?</translation>
+        </message>
+        <message>
+            <source>All its previews and the details you entered are lost for good.</source>
+            <translation>Alle Vorschauen darin und die eingetragenen Angaben sind dann endgültig weg.</translation>
+        </message>
+        <message>
+            <source>Replace</source>
+            <translation>Ersetzen</translation>
         </message>
         <message numerus="yes">
             <source>%n file(s)</source>
@@ -1056,6 +1108,21 @@
         <message>
             <source>Remove picture</source>
             <translation>Bild entfernen</translation>
+        </message>
+        <message numerus="yes">
+            <source>Remove %n picture(s) of this film from the catalog?</source>
+            <translation>
+                <numerusform>%n Bild dieses Films aus dem Katalog entfernen?</numerusform>
+                <numerusform>%n Bilder dieses Films aus dem Katalog entfernen?</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>The film itself is not changed. New pictures can only be read while its medium is connected.</source>
+            <translation>Der Film selbst bleibt unverändert. Neue Bilder lassen sich nur holen, wenn sein Medium verbunden ist.</translation>
+        </message>
+        <message>
+            <source>Do not ask again</source>
+            <translation>Nicht mehr fragen</translation>
         </message>
         <message>
             <source>God mode</source>
@@ -1203,6 +1270,18 @@
         <message>
             <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
             <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen oder erkennt dieser Rechner das Medium nicht, wähle seinen Ordner.</translation>
+        </message>
+        <message>
+            <source>This disk has another ID file than the medium &quot;%1&quot;. Shall it take its place in the catalog?</source>
+            <translation>Diese Platte hat eine andere ID-Datei als das Medium „%1“. Soll sie im Katalog dessen Platz einnehmen?</translation>
+        </message>
+        <message>
+            <source>The catalog no longer recognizes the disk from before as this medium then. To keep both, cancel and read this one as a medium of its own.</source>
+            <translation>Der Katalog erkennt dann die bisherige Platte nicht mehr als dieses Medium. Sollen beide bleiben, bitte abbrechen und diese als eigenes Medium einlesen.</translation>
+        </message>
+        <message>
+            <source>Use this disk</source>
+            <translation>Diese Platte nehmen</translation>
         </message>
         <message>
             <source>The ID file of the medium &quot;%1&quot; is missing. Is this still the same disk?</source>
@@ -1625,6 +1704,14 @@
         <message>
             <source>Writing to the catalog ...</source>
             <translation>Schreibt in den Katalog ...</translation>
+        </message>
+        <message>
+            <source>Discard what you entered?</source>
+            <translation>Eingaben verwerfen?</translation>
+        </message>
+        <message>
+            <source>Discard</source>
+            <translation>Verwerfen</translation>
         </message>
     </context>
     <context>

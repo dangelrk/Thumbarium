@@ -61,7 +61,8 @@ class ScanJob final : public Job
 			LeaveIt		= 3			// nothing is written, as if nobody could be asked
 		};
 		// called in the job's thread before a refresh changes anything
-		typedef std::function<LostMark()> LostMarkFunction;
+		// "other": there is one, but with another number
+		typedef std::function<LostMark(bool other)> LostMarkFunction;
 		void setLostMark(const LostMarkFunction &ask) { mAskLostMark = ask; }
 
 		// new medium

@@ -48,6 +48,14 @@ class MainWin : public QMainWindow
 		// whether it worked. "task" may run again after an error.
 		void write(const std::function<bool(DataBase &)> &task, const std::function<void(bool)> &done);
 
+		// at the start of the program, as the user has set it
+		enum Start {
+			LastCatalog	 = 0,
+			FixedCatalog = 1,
+			NoCatalog	 = 2
+		};
+		void openFirst(const QString &given = QString());
+
 		EntryModel *entries() const { return mEntries; }
 		bool		isLoading() const { return mFoldersLoading || mEntries->isBusy(); }
 
@@ -58,6 +66,7 @@ class MainWin : public QMainWindow
 	private slots:
 		void newCatalog();
 		void openCatalog();
+		void closeCatalog();
 		void addMedium();
 		void continueReading();
 		void refreshMedium();
@@ -149,11 +158,16 @@ class MainWin : public QMainWindow
 		QDateEdit			 *mTo;
 		QSlider				 *mSize;
 
-		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
+		QMenu	*mStart;
+		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
 		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mGodMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
 		void		 createActions();
+		void		 replaceCatalog(DataBase *db);		// nullptr: none is open then
+		void		 chooseStart(int start);
+		void		 updateStart();
+		bool		 confirmReplace(const QString &fileName);
 		QTimer		*mLive;				// shows what a job has done so far
 		int			 mLiveInterval;		// ms
 		QElapsedTimer mLastNews;
@@ -214,6 +228,6 @@ class MainWin : public QMainWindow
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(EntryModel::Item item, bool folderOnly);
 		ScanJob::Decision confirmRefresh(const QString &name, const ScanJob::Summary &summary);
-		ScanJob::LostMark	askLostMark(const QString &name);
+		ScanJob::LostMark	askLostMark(const QString &name, bool other);
 		ScanJob::Decision confirmUnwanted(int files, ScanJob::Decision decision);
 };

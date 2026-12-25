@@ -216,5 +216,13 @@ void MetaWin::accept()
 // What is being written cannot be taken back
 void MetaWin::reject()
 {
-	if(!mSaving) QDialog::reject();
+	if(mSaving) return;
+	if(mReady && !edits().isEmpty()) {
+		QMessageBox box(QMessageBox::Question, windowTitle(), tr("Discard what you entered?"), QMessageBox::Cancel, this);
+		QPushButton *discard = box.addButton(tr("Discard"), QMessageBox::DestructiveRole);
+		box.setDefaultButton(QMessageBox::Cancel);
+		box.exec();
+		if(box.clickedButton() != discard) return;
+	}
+	QDialog::reject();
 }

@@ -118,6 +118,8 @@ void MainWin::createActions()
 
 	mNew	  = action(tr("&New catalog ..."), QKeySequence::New, &MainWin::newCatalog);
 	mOpen	  = action(tr("&Open catalog ..."), QKeySequence::Open, &MainWin::openCatalog);
+	mClose	  = action(tr("C&lose catalog"), QKeySequence("Ctrl+Shift+W"), &MainWin::closeCatalog);
+	mClose->setObjectName("closeCatalog");
 	mAdd	  = action(tr("&Add medium ..."), QKeySequence("Ctrl+Shift+N"), &MainWin::addMedium);
 	mRefresh  = action(tr("&Refresh medium"), QKeySequence("F5"), &MainWin::refreshMedium);
 	mRetry	  = action(tr("Read &unreadable files again"), QKeySequence(), &MainWin::retryFailed);
@@ -179,7 +181,20 @@ void MainWin::createActions()
 	mExport = action(tr("&Export as web pages ..."), QKeySequence("Ctrl+Shift+E"), &MainWin::exportPages);
 
 	QMenu *catalog = menuBar()->addMenu(tr("&Catalog"));
-	catalog->addActions({mNew, mOpen});
+	catalog->addActions({mNew, mOpen, mClose});
+	QMenu		 *start	 = catalog->addMenu(tr("When the program &starts"));
+	QActionGroup *starts = new QActionGroup(this);
+	start->setObjectName("start");
+	for(const auto &[value, text] : {std::make_pair(LastCatalog, tr("Open the &last catalog")), std::make_pair(FixedCatalog, QString()), std::make_pair(NoCatalog, tr("Open &no catalog"))}) {
+		QAction *choice = start->addAction(text);
+		choice->setCheckable(true);
+		choice->setData(value);
+		starts->addAction(choice);
+		connect(choice, &QAction::triggered, this, [this, value = value] { chooseStart(value); });
+	}
+	connect(start, &QMenu::aboutToShow, this, &MainWin::updateStart);
+	mStart = start;
+	updateStart();
 	catalog->addSeparator();
 	catalog->addActions({mStatistics, mExport, mImport, mCompact, mSettings, mPassword});
 	catalog->addSeparator();
@@ -488,6 +503,7 @@ void MainWin::updateActions()
 
 	mNew->setEnabled(idle);
 	mOpen->setEnabled(idle);
+	mClose->setEnabled(open && idle);
 	mAdd->setEnabled(open && idle);
 	mRefresh->setEnabled(medium && idle);
 	mRetry->setEnabled(medium && idle);
@@ -593,24 +609,7 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 		delete db;
 		return false;
 	}
-	DataBase *old = mDB;
-	mEntries->setReaders(nullptr, nullptr);
-	mDetail->clear();
-	mReaders.reset();
-	mWriting = 0;
-	mDB = db;
-	const QByteArray before = (old != nullptr) ? old->cipher().catalog() : QByteArray();
-	delete old;
-	if(before != mDB->cipher().catalog()) Cipher::forget(before);
-
-	// its ids mean something else in the new catalog
-	mExpanded = {FolderRecord::TopLevel};
-	mUnfinished.clear();
-	mJobBar->finish();
-	mReachable		= true;
-	mReloadLater	= false;
-	mFoldersLoading = false;
-	mFolders->setTree(std::make_shared<FolderTree>());
+	replaceCatalog(db);
 	mReaders = std::make_unique<Readers>(fileName);
 	mEntries->setReaders(&mReaders->list, &mReaders->thumbs);
 
@@ -625,19 +624,125 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	return true;
 }
 
+// Its ids mean something else in another catalog
+void MainWin::replaceCatalog(DataBase *db)
+{
+	DataBase		*old	= mDB;
+	const QByteArray before = (old != nullptr) ? old->cipher().catalog() : QByteArray();
+
+	mEntries->setReaders(nullptr, nullptr);
+	mDetail->clear();
+	mReaders.reset();
+	mWriting = 0;
+	mDB		 = db;
+	delete old;
+	if((old != nullptr) && ((db == nullptr) || (before != db->cipher().catalog()))) Cipher::forget(before);
+
+	mExpanded = {FolderRecord::TopLevel};
+	mUnfinished.clear();
+	mAgain->stop();
+	mJobBar->finish();
+	mJobBar->offer(QString(), QString());
+	mReachable		= true;
+	mReloadLater	= false;
+	mFoldersLoading = false;
+	mNewNames		= false;
+	mNewContent		= false;
+	mFolders->setTree(std::make_shared<FolderTree>());
+}
+
+void MainWin::closeCatalog()
+{
+	if((mDB == nullptr) || (mJob != nullptr) || !finishWrites()) return;
+
+	replaceCatalog(nullptr);
+	mGodMode->setChecked(false);
+	{
+		const QSignalBlocker block(mType);
+		mType->setCurrentIndex(0);
+		while(mType->count() > FixedFilters) mType->removeItem(FixedFilters);
+	}
+	setWindowTitle("Thumbarium");
+	updateCount();
+	updateActions();
+}
+
+// What is opened first. A catalog given on the command line goes before the setting.
+void MainWin::openFirst(const QString &given)
+{
+	const AppSettings settings;
+	const int		  start = settings.value("start", LastCatalog).toInt();
+	const bool		  fixed = (start == FixedCatalog);
+
+	if(!given.isEmpty()) {
+		useCatalog(given, false);
+		return;
+	}
+	const QString file = fixed ? settings.value("startCatalog").toString() : (start == NoCatalog) ? QString() : settings.value("lastCatalog").toString();
+	if(file.isEmpty()) return;
+
+	const auto there = std::make_shared<bool>(false);
+	if(!Background::run(this, tr("Opening the catalog ..."), [there, file] { *there = QFileInfo::exists(file); })) return;
+	if(*there) useCatalog(file, false);
+	else if(fixed) QMessageBox::warning(this, tr("Open catalog"), tr("The catalog that is to be opened at the start is not there: %1").arg(plain(QDir::toNativeSeparators(file))));
+}
+
+void MainWin::chooseStart(int start)
+{
+	AppSettings settings;
+
+	if(start == FixedCatalog) {
+		const QString now  = settings.value("startCatalog").toString();
+		const QString file = QFileDialog::getOpenFileName(this, tr("Open this catalog at every start"), !now.isEmpty() ? now : (mDB != nullptr) ? mDB->file() : settings.value("lastCatalog").toString(), tr("Thumbarium catalog (*.thumbarium)"));
+		if(!file.isEmpty()) {
+			settings.setValue("startCatalog", QFileInfo(file).absoluteFilePath());
+			settings.setValue("start", start);
+		}
+	} else {
+		settings.setValue("start", start);
+	}
+	updateStart();
+}
+
+void MainWin::updateStart()
+{
+	const AppSettings settings;
+	const QString	  fixed	  = QFileInfo(settings.value("startCatalog").toString()).completeBaseName();
+	const int		  start	  = settings.value("start", LastCatalog).toInt();
+	const auto		  actions = mStart->actions();
+
+	for(QAction *action : actions) {
+		if(action->data().toInt() == FixedCatalog) action->setText(fixed.isEmpty() ? tr("Open a &certain catalog ...") : tr("Open a &certain catalog (%1) ...").arg(QString(fixed).replace('&', "&&")));
+		action->setChecked(action->data().toInt() == start);
+	}
+}
+
 void MainWin::newCatalog()
 {
 	QFileDialog dialog(this, tr("New catalog"), QFileInfo(AppSettings().value("lastCatalog").toString()).path(), tr("Thumbarium catalog (*.thumbarium)"));
 
-	// with the default suffix the dialog asks before overwriting the real name
 	dialog.setAcceptMode(QFileDialog::AcceptSave);
 	dialog.setDefaultSuffix("thumbarium");
+	dialog.setOption(QFileDialog::DontConfirmOverwrite);		// asked below, with what would be lost
 
 	if(!dialog.exec() || dialog.selectedFiles().isEmpty()) return;
+	if(!confirmReplace(dialog.selectedFiles().constFirst())) return;
 
 	PasswordWin protection(PasswordWin::NewCatalog, this);
 	// it takes nothing in before somebody says what
 	if(protection.exec() && useCatalog(dialog.selectedFiles().constFirst(), true, protection.password())) editSettings();
+}
+
+bool MainWin::confirmReplace(const QString &fileName)
+{
+	if(!QFileInfo::exists(fileName)) return true;
+
+	QMessageBox box(QMessageBox::Warning, tr("New catalog"), tr("%1 exists already. Replace it with an empty catalog?").arg(plain(QDir::toNativeSeparators(fileName))), QMessageBox::Cancel, this);
+	box.setInformativeText(tr("All its previews and the details you entered are lost for good."));
+	QPushButton *replace = box.addButton(tr("Replace"), QMessageBox::DestructiveRole);
+	box.setDefaultButton(QMessageBox::Cancel);
+	box.exec();
+	return box.clickedButton() == replace;
 }
 
 void MainWin::openCatalog()
@@ -1216,8 +1321,25 @@ void MainWin::removeFrames(DataBase::Id entry, const QList<qint64> &before, cons
 {
 	const int row = mEntries->rowOf(entry);
 	if(row < 0) return;
+	const EntryRef film = mEntries->item(row).ref();
 
-	replaceFrames(mEntries->item(row).ref(), before, keep, {}, [this, done](const QString &error) {
+	if(AppSettings().value("askRemovePictures", true).toBool()) {
+		QMessageBox box(QMessageBox::Question, tr("Remove picture"), tr("Remove %n picture(s) of this film from the catalog?", nullptr, static_cast<int>(before.size() - keep.size())), QMessageBox::Cancel, QApplication::activeWindow());
+		box.setInformativeText(tr("The film itself is not changed. New pictures can only be read while its medium is connected."));
+		QPushButton *remove = box.addButton(tr("Remove"), QMessageBox::AcceptRole);
+		QCheckBox	*never	= new QCheckBox(tr("Do not ask again"));
+		box.setCheckBox(never);
+		box.setDefaultButton(remove);
+		box.exec();
+		if(box.clickedButton() != remove) {
+			if(done) done();
+			else	 entryChanged();
+			return;
+		}
+		if(never->isChecked()) AppSettings().setValue("askRemovePictures", false);
+	}
+
+	replaceFrames(film, before, keep, {}, [this, done](const QString &error) {
 		if(!error.isEmpty()) QMessageBox::critical(this, tr("Remove picture"), error);
 		if(done) done();
 	});
@@ -1816,7 +1938,7 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	};
 	ScanJob *job = new ScanJob(mDB->file(), path, medium, confirm);
 	*cancelled = job;
-	job->setLostMark([this, ask, name] { return ask([this, name] { return askLostMark(name); }, ScanJob::StopRefresh); });
+	job->setLostMark([this, ask, name](bool other) { return ask([this, name, other] { return askLostMark(name, other); }, ScanJob::StopRefresh); });
 	job->setAnyVolume(anyVolume);
 	job->setRetryFailed(retryFailed);
 	job->setContentOnly(contentOnly);
@@ -1827,16 +1949,25 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	});
 }
 
-// The file by which it was recognized is not there any more
-ScanJob::LostMark MainWin::askLostMark(const QString &name)
+// The file by which it was recognized is not there any more, or it is that of another disk
+ScanJob::LostMark MainWin::askLostMark(const QString &name, bool other)
 {
+	if(other) {
+		QMessageBox box(QMessageBox::Warning, tr("Refresh medium"), tr("This disk has another ID file than the medium \"%1\". Shall it take its place in the catalog?").arg(plain(name)), QMessageBox::Cancel, this);
+		box.setInformativeText(tr("The catalog no longer recognizes the disk from before as this medium then. To keep both, cancel and read this one as a medium of its own."));
+		QPushButton *replace = box.addButton(tr("Use this disk"), QMessageBox::AcceptRole);
+		box.setDefaultButton(QMessageBox::Cancel);
+		box.exec();
+		return (box.clickedButton() == replace) ? ScanJob::OtherMedium : ScanJob::StopRefresh;
+	}
+
 	QMessageBox box(QMessageBox::Question, tr("Refresh medium"), tr("The ID file of the medium \"%1\" is missing. Is this still the same disk?").arg(plain(name)), QMessageBox::Cancel, this);
 	box.setInformativeText(tr("The same disk gets a file with its old number again. A copy or a replacement gets a new number, and the catalog no longer recognizes the disk from before as this medium. To keep both, cancel and read the copy as a medium of its own."));
 	QPushButton *same  = box.addButton(tr("The same disk"), QMessageBox::AcceptRole);
-	QPushButton *other = box.addButton(tr("Copy or replacement"), QMessageBox::AcceptRole);
+	QPushButton *copy  = box.addButton(tr("Copy or replacement"), QMessageBox::AcceptRole);
 	box.setDefaultButton(QMessageBox::Cancel);
 	box.exec();
-	return (box.clickedButton() == same) ? ScanJob::SameMedium : (box.clickedButton() == other) ? ScanJob::OtherMedium : ScanJob::StopRefresh;
+	return (box.clickedButton() == same) ? ScanJob::SameMedium : (box.clickedButton() == copy) ? ScanJob::OtherMedium : ScanJob::StopRefresh;
 }
 
 void MainWin::editMedium()

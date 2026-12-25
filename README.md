@@ -64,6 +64,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   Original und Kopie dann nicht zu unterscheiden, und der Gott-Modus könnte die Kopie
   bearbeiten, wenn nur sie verbunden ist. Deshalb die Datei auf der Kopie löschen; wird
   die Kopie eingelesen, bekommt sie eine eigene
+- beim Start öffnet Thumbarium den letzten Katalog, immer denselben oder keinen
+  (Menü „Katalog → Beim Programmstart“)
 
 ## Herunterladen
 

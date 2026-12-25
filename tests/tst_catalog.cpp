@@ -842,7 +842,7 @@ void TestCatalog::markInScan()
 	int		   asked   = 0;
 	const auto refresh = [&](ScanJob::LostMark answer) {
 		ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
-		job.setLostMark([&asked, answer] { asked++; return answer; });
+		job.setLostMark([&asked, answer](bool) { asked++; return answer; });
 		return run(job);
 	};
 	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);		// nobody to ask: nothing is written
@@ -871,6 +871,19 @@ void TestCatalog::markInScan()
 	QVERIFY(!MediumRecord::readMark(copy, name).isEmpty() && (MediumRecord::readMark(copy, name) != number));
 	QCOMPARE(MediumRecord::readMark(mSource.path(), name), number);
 	QCOMPARE(count("SELECT count(DISTINCT mark) FROM Medium"), 2);
+
+	// another disk is chosen by hand for a known medium
+	QVERIFY(MediumRecord::removeMark(copy, name) && MediumRecord::writeMark(copy, name, MediumRecord::newMark()));
+	QVERIFY(QFile::copy(mSource.filePath("new.jpg"), copy + "/new.jpg"));
+	for(const ScanJob::LostMark answer : {ScanJob::StopRefresh, ScanJob::OtherMedium}) {
+		bool	other = false;
+		ScanJob chosen(mFile, copy, medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+		chosen.setAnyVolume(true);
+		chosen.setLostMark([&other, answer](bool found) { other = found; return answer; });
+		QCOMPARE(run(chosen), (answer == ScanJob::StopRefresh) ? Job::Cancelled : Job::Succeeded);
+		QVERIFY(other);
+		QCOMPARE(text(QString("SELECT mark FROM Medium WHERE folder = %1").arg(medium)) == number, answer == ScanJob::StopRefresh);
+	}
 }
 
 // The share Windows has for its own drives
@@ -942,7 +955,7 @@ void TestCatalog::otherDiskAtShare()
 	};
 	const auto refresh = [&](DataBase::Id medium) {
 		ScanJob job(mFile, share, medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
-		job.setLostMark([] { return ScanJob::OtherMedium; });
+		job.setLostMark([](bool) { return ScanJob::OtherMedium; });
 		return run(job);
 	};
 	QVERIFY(QDir().mkpath(disk));

@@ -554,6 +554,14 @@
             <source>Writing to the catalog ...</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>Discard your choice of pictures?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Discard</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>HtmlExport</name>
@@ -732,6 +740,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>C&amp;lose catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>&amp;Add medium ...</source>
             <translation type="unfinished"></translation>
         </message>
@@ -841,6 +853,18 @@
         </message>
         <message>
             <source>&amp;Catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>When the program &amp;starts</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Open the &amp;last catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Open &amp;no catalog</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -984,7 +1008,35 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The catalog that is to be opened at the start is not there: %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Thumbarium catalog (*.thumbarium)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Open this catalog at every start</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Open a &amp;certain catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Open a &amp;certain catalog (%1) ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 exists already. Replace it with an empty catalog?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>All its previews and the details you entered are lost for good.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Replace</source>
             <translation type="unfinished"></translation>
         </message>
         <message numerus="yes">
@@ -1055,6 +1107,21 @@
         </message>
         <message>
             <source>Remove picture</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>Remove %n picture(s) of this film from the catalog?</source>
+            <translation>
+                <numerusform>Remove %n picture of this film from the catalog?</numerusform>
+                <numerusform>Remove %n pictures of this film from the catalog?</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>The film itself is not changed. New pictures can only be read while its medium is connected.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Do not ask again</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1202,6 +1269,18 @@
         </message>
         <message>
             <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This disk has another ID file than the medium &quot;%1&quot;. Shall it take its place in the catalog?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The catalog no longer recognizes the disk from before as this medium then. To keep both, cancel and read this one as a medium of its own.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Use this disk</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1624,6 +1703,14 @@
         </message>
         <message>
             <source>Writing to the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Discard what you entered?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Discard</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

@@ -233,6 +233,17 @@ void FramesWin::accept()
 void FramesWin::reject()
 {
 	if(mSaving) return;
+	bool changed = false;
+	for(int i = 0; mReady && (i < mOld->count()); i++) changed = changed || (mOld->item(i)->checkState() != Qt::Checked);
+	for(int i = 0; mReady && (i < mNew->count()); i++) changed = changed || (mNew->item(i)->checkState() == Qt::Checked);
+	if(changed) {
+		QMessageBox box(QMessageBox::Question, windowTitle(), tr("Discard your choice of pictures?"), QMessageBox::Cancel, this);
+		QPushButton *discard = box.addButton(tr("Discard"), QMessageBox::DestructiveRole);
+		box.setDefaultButton(QMessageBox::Cancel);
+		box.exec();
+		if(box.clickedButton() != discard) return;
+		if(mSaving) return;
+	}
 	if(isReading()) stopReading();
 	QDialog::reject();
 }

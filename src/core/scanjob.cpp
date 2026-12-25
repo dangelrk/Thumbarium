@@ -610,8 +610,10 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 		// a copy that was made without the file.
 		mLostMark = LeaveIt;
 		if(mHasRecord && !mRecord.mark.isEmpty() && mVolume.mark.isEmpty() && wantsMark() && !QFileInfo::exists(QDir(mPath).filePath(markName()))) {
-			if(mAskLostMark) mLostMark = mAskLostMark();
+			if(mAskLostMark) mLostMark = mAskLostMark(false);
 			if((mLostMark == StopRefresh) || isCancelled()) return Cancelled;
+		} else if(mHasRecord && !mRecord.mark.isEmpty() && !mVolume.mark.isEmpty() && (mRecord.mark != mVolume.mark)) {		// its folder was chosen by hand
+			if((mAskLostMark && (mAskLostMark(true) == StopRefresh)) || isCancelled()) return Cancelled;
 		}
 
 		const Decision decision = mConfirm ? mConfirm(mSummary) : KeepMissing;

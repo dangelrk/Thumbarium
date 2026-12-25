@@ -34,6 +34,8 @@
 #include <QScrollBar>
 #include <QSlider>
 #include <QListWidget>
+#include <QMenu>
+#include <QAction>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QScrollBar>
@@ -93,6 +95,9 @@ class TestUi : public QObject
 		void closeQuestionOutlivesJob();
 		void quitWhileRunning();
 		void refreshQuestion();
+		void closeAndStart();
+		void discardQuestions();
+		void removePictures();
 		void placeIsKept();
 		void otherSelection();
 		void previewFollowsFile();
@@ -1133,6 +1138,7 @@ void TestUi::framesDialog()
 
 void TestUi::framesInStrip()
 {
+	AppSettings().setValue("askRemovePictures", false);		// see removePictures()
 	const QString file = mDir.filePath("strip.thumbarium");
 	QDir		  source(mDir.filePath("strip"));
 	QVERIFY(source.mkpath("."));
@@ -1614,6 +1620,160 @@ void TestUi::quitWhileRunning()
 	answer(200, QMessageBox::Yes);
 	win.close();
 	QTRY_VERIFY(!win.isVisible());
+}
+
+void TestUi::closeAndStart()
+{
+	const QString one = mDir.filePath("start1.thumbarium"), two = mDir.filePath("start2.thumbarium");
+	const auto	  isOpen = [](const MainWin &win, const QString &name) { return win.windowTitle().startsWith(name); };
+	{
+		MainWin win;
+		show(win);
+		QAction *close = win.findChild<QAction *>("closeCatalog");
+		QVERIFY(!close->isEnabled());
+		QVERIFY(fill("start1.thumbarium", 5, 2) && open(win, one));
+		QVERIFY(findAll(win));
+		QVERIFY(win.entries()->rowCount() > 0);
+		QVERIFY(close->isEnabled());
+		close->trigger();
+		QCOMPARE(win.windowTitle(), QString("Thumbarium"));
+		QCOMPARE(win.entries()->rowCount(), 0);
+		QVERIFY(!close->isEnabled() && !win.isLoading());
+		QVERIFY(QFile::rename(one, one + ".x") && QFile::rename(one + ".x", one));		// nothing holds the file
+		// the window works without one, and with the next
+		win.findChild<QLineEdit *>("search")->setText("Bild");
+		win.findChild<QTreeView *>()->setCurrentIndex(win.findChild<QTreeView *>()->model()->index(0, 0));
+		QTest::qWait(500);
+		QCOMPARE(win.entries()->rowCount(), 0);
+		shot(&win, "15-closed");
+		QVERIFY(create(win, two));
+		QVERIFY(ready(win) && isOpen(win, "start2"));
+	}
+
+	const auto starts = [&](int start, const QString &given = QString()) {
+		AppSettings().setValue("start", start);
+		MainWin win;
+		show(win);
+		win.openFirst(given);
+		ready(win);
+		return win.windowTitle();
+	};
+	AppSettings().setValue("startCatalog", one);
+	AppSettings().setValue("lastCatalog", two);
+	QVERIFY(starts(MainWin::LastCatalog).startsWith("start2"));
+	QCOMPARE(starts(MainWin::NoCatalog), QString("Thumbarium"));
+	QVERIFY(starts(MainWin::NoCatalog, two).startsWith("start2"));		// given on the command line
+	QVERIFY(starts(MainWin::FixedCatalog).startsWith("start1"));
+	{
+		MainWin		win;
+		const QMenu *menu = win.findChild<QMenu *>("start");
+		QCOMPARE(menu->actions().size(), 3);
+		QVERIFY(menu->actions().at(1)->isChecked() && menu->actions().at(1)->text().contains("start1"));
+		menu->actions().at(2)->trigger();
+		QCOMPARE(AppSettings().value("start").toInt(), static_cast<int>(MainWin::NoCatalog));
+	}
+	AppSettings().setValue("startCatalog", mDir.filePath("gone.thumbarium"));
+	bool   told = false;
+	QTimer closer;
+	connect(&closer, &QTimer::timeout, qApp, [&told] {
+		if(QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+			told = true;
+			box->close();
+		}
+	});
+	closer.start(50);
+	QCOMPARE(starts(MainWin::FixedCatalog), QString("Thumbarium"));
+	QVERIFY(told);
+	AppSettings().remove("start");
+	AppSettings().remove("startCatalog");
+}
+
+// Pictures are removed from the strip after one question, which can be turned off
+void TestUi::removePictures()
+{
+	const QString file = mDir.filePath("remove.thumbarium");
+	QDir		  source(mDir.filePath("remove"));
+	QVERIFY(source.mkpath("."));
+	QVERIFY(TestFiles::write(source.filePath("a.avi"), TestFiles::avi(320, 240, 500, 24)));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, source.path(), "CD", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+	QVERIFY(ready(win));
+	QVERIFY(findAll(win));
+	win.findChild<QListView *>("files")->setCurrentIndex(win.entries()->index(0));
+	PreviewView *view  = win.findChild<DetailPanel *>()->preview();
+	QListWidget *strip = view->findChild<QListWidget *>();
+	QTRY_VERIFY(strip->count() >= 8);
+	const int count = strip->count();
+
+	int		   asked  = 0;
+	bool	   accept = false, never = false;
+	QTimer	   clicker;
+	connect(&clicker, &QTimer::timeout, qApp, [&] {
+		QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+		if(box == nullptr) return;
+		asked++;
+		if(never && (box->checkBox() != nullptr)) box->checkBox()->setChecked(true);
+		for(QAbstractButton *button : box->buttons()) {
+			if((box->buttonRole(button) == QMessageBox::AcceptRole) != accept) continue;
+			button->click();
+			return;
+		}
+	});
+	clicker.start(50);
+	const auto remove = [strip, view] {
+		strip->clearSelection();
+		strip->setCurrentRow(1);
+		view->removeAction()->trigger();
+	};
+	AppSettings().remove("askRemovePictures");
+	remove();
+	QCOMPARE(asked, 1);
+	QTest::qWait(500);
+	QCOMPARE(strip->count(), count);
+	accept = never = true;
+	remove();
+	QCOMPARE(asked, 2);
+	QTRY_COMPARE(strip->count(), count - 1);
+	remove();
+	QTRY_COMPARE(strip->count(), count - 2);
+	QCOMPARE(asked, 2);
+	AppSettings().remove("askRemovePictures");
+}
+
+// What was entered or chosen is not thrown away by one key
+void TestUi::discardQuestions()
+{
+	MediaPreview frame;
+	frame.jpeg	 = TestFiles::encoded(TestFiles::picture(40, 30), "JPG");
+	FramesWin dialog("film.mp4", MediaSettings(), [] { return QString(); }, [](const QList<qint64> &, const QList<qint64> &, const QList<MediaPreview> &, const FramesWin::DoneFunction &) {});
+	QList<MediaPreview> frames;
+	for(int i = 0; i < 3; i++) {
+		frame.timeMs = 1000 * i;
+		frames << frame;
+	}
+	dialog.setFrames(frames);
+	dialog.setAttribute(Qt::WA_DontShowOnScreen);
+	dialog.show();
+	dialog.reject();		// nothing changed, no question
+	QVERIFY(!dialog.isVisible());
+
+	dialog.show();
+	const QList<QListWidget *> lists = dialog.findChildren<QListWidget *>();
+	for(QListWidget *list : lists) if(list->count() == 3) list->item(1)->setCheckState(Qt::Unchecked);
+	answer(300, QMessageBox::Cancel);
+	dialog.reject();
+	QVERIFY(dialog.isVisible());
+	QTimer::singleShot(300, qApp, [] {
+		QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+		if(box == nullptr) return;
+		for(QAbstractButton *button : box->buttons()) if(box->buttonRole(button) == QMessageBox::DestructiveRole) button->click();
+	});
+	dialog.reject();
+	QVERIFY(!dialog.isVisible());
 }
 
 void TestUi::refreshQuestion()

@@ -3,12 +3,12 @@
 
 #include "catalogjobs.h"
 #include "catalogreader.h"
+#include "catalogsettings.h"
 #include "cdcatimporter.h"
 #include "database.h"
 #include "entrydetail.h"
 #include "entryrecord.h"
 #include "scanjob.h"
-#include "settingsrecord.h"
 #include "cipher.h"
 #include "testfiles.h"
 #include "thumbnailrecord.h"
@@ -42,6 +42,8 @@ class TestCatalog : public QObject
 		void albumCover();
 		void smallPhotosFirst();
 		void olderCatalog();
+		void settingsByType();
+		void otherSettings();
 		void scanRefusesCatalogInside();
 		void scanRefusesDuplicateName();
 		void cancelAndResume();
@@ -94,7 +96,6 @@ class TestCatalog : public QObject
 		void numbersGivenAgain();
 		void removedMeanwhile();
 		void coverOfSuspect();
-		void convertPages();
 		void readerSurvives();
 		void readerIsReplaced();
 		void cdCat();
@@ -191,9 +192,9 @@ void TestCatalog::createAndReopen()
 {
 	mDB->close();
 	QVERIFY(mDB->open());
-	QCOMPARE(mDB->getSettings()->values().framesPerVideo, 10);
-	QCOMPARE(mDB->getSettings()->values().quality, 50);
-	QCOMPARE(mDB->getSettings()->values().previewSize, 800);
+	QCOMPARE(mDB->getSettings()->media(FileType::GT_VIDEO).framesPerVideo, 10);
+	QCOMPARE(mDB->getSettings()->media(FileType::GT_VIDEO).quality, 50);
+	QCOMPARE(mDB->getSettings()->media(FileType::GT_IMAGE).previewSize, 800);
 }
 
 void TestCatalog::foreignFiles()
@@ -319,27 +320,123 @@ void TestCatalog::smallPhotosFirst()
 	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
 }
 
+// There is no way to take over a catalog of an older version, and it stays as it is
 void TestCatalog::olderCatalog()
 {
-	addPhoto("a.jpg");
-	QVERIFY(scanSource() != 0);
-	count("DROP INDEX PreviewBytes");
-	count("DROP INDEX DetailCover");
-	count("ALTER TABLE Folder DROP COLUMN token");
-	for(const char *column : {"album", "bitrate", "info", "cover", "coverkey"}) count(QString("ALTER TABLE Detail DROP COLUMN %1").arg(column));
-	count("CREATE INDEX EntryFingerprint ON Entry (fingerprint)");
-	count("PRAGMA user_version = 1");
+	count("PRAGMA user_version = 3");
 	mDB->close();
+	const auto content = [this] {
+		QFile file(mFile);
+		return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+	};
+	const QByteArray before = content();
+	QVERIFY(!mDB->open());
+	QVERIFY2(mDB->errorText().contains("older version"), qPrintable(mDB->errorText()));
+	QCOMPARE(content(), before);
+	QVERIFY(!before.isEmpty());
 
-	QVERIFY2(mDB->open(), qPrintable(mDB->errorText()));
-	QCOMPARE(count("PRAGMA user_version"), 3);
-	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
-	QCOMPARE(count("SELECT count(*) FROM Detail WHERE album IS NULL AND cover IS NULL"), 1);
-	QCOMPARE(count("SELECT count(*) FROM sqlite_master WHERE name = 'EntryFingerprint'"), 0);
-	EntryDetail detail;
-	QVERIFY(detail.load(mDB, count("SELECT id FROM Entry")));
-	mDB->close();
+	DataBase other;
+	QVERIFY(other.init());
+	other.setFile(mDir->filePath("new.thumbarium"));
+	QVERIFY(other.create());
+	mDB->setFile(other.file());
 	QVERIFY(mDB->open());
+}
+
+void TestCatalog::settingsByType()
+{
+	CatalogSettings settings;
+	settings.fillIn();
+	QCOMPARE(settings.media(FileType::GT_DOCUMENT).previewSize, 1280);
+	QCOMPARE(settings.media(FileType::GT_IMAGE).previewSize, 800);
+	QVERIFY(!settings.fields("a.mkv", FileType::GT_VIDEO).isEmpty());
+
+	CatalogSettings::Values films, mkv;
+	films.framesPerVideo = 5;
+	films.quality		 = 70;
+	films.fields		 = QStringList{"Actors"};
+	mkv.framesPerVideo	 = 3;
+	mkv.fields			 = QStringList();
+	settings.setValues(CatalogSettings::key(FileType::GT_VIDEO), films);
+	settings.setValues("mkv", mkv);
+	QVERIFY(settings.save(mDB));
+	QVERIFY(!mDB->transactionActive());
+	CatalogSettings loaded;
+	QVERIFY(loaded.load(mDB));
+	QCOMPARE(loaded.media("a.avi", FileType::GT_VIDEO).framesPerVideo, 5);
+	QCOMPARE(loaded.media("a.MKV", FileType::GT_VIDEO).framesPerVideo, 3);
+	QCOMPARE(loaded.media("a.MKV", FileType::GT_VIDEO).quality, 70);
+	QCOMPARE(loaded.media("a.MKV", FileType::GT_VIDEO).frameSize, 480);
+	QCOMPARE(loaded.media("a.mkv", FileType::GT_AUDIO).quality, 50);		// not what the name says
+	QCOMPARE(loaded.fields("a.avi", FileType::GT_VIDEO), QStringList{"Actors"});
+	QCOMPARE(loaded.fields("a.mkv", FileType::GT_VIDEO), QStringList());
+
+	QVERIFY(loaded.looksSame(settings, "a.mkv", FileType::GT_VIDEO));
+	mkv.framesPerVideo = std::nullopt;
+	loaded.setValues("mkv", mkv);
+	QVERIFY(!loaded.looksSame(settings, "a.mkv", FileType::GT_VIDEO));
+	QVERIFY(loaded.looksSame(settings, "a.avi", FileType::GT_VIDEO));
+}
+
+// Only files that would look different are read again, and nothing gets worse meanwhile
+void TestCatalog::otherSettings()
+{
+	const CatalogSettings before = *mDB->getSettings();
+	addPhoto("a.jpg");
+	addPhoto("damaged.jpg", 1);
+	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 100, 5)));
+	QVERIFY(TestFiles::write(mSource.filePath("b.divx"), TestFiles::avi(320, 240, 100, 5)));
+	QVERIFY(TestFiles::write(mSource.filePath("big.jpg"), TestFiles::jpegWithThumb(TestFiles::picture(1600, 800)) + QByteArray(600 * 1024, '\0')));
+	const DataBase::Id medium = scanSource();
+	const auto frames = [this](const char *name) { return count(QString("SELECT count(*) FROM Preview WHERE kind = 2 AND entry = (SELECT id FROM Entry WHERE filename = '%1')").arg(name)); };
+	QCOMPARE(frames("a.avi"), 10);
+	QCOMPARE(frames("b.divx"), 10);
+
+	CatalogSettings::Values photos, divx;
+	divx.framesPerVideo = 4;
+	photos.previewSize	= 300;
+	mDB->getSettings()->setValues("divx", divx);
+	QVERIFY(mDB->getSettings()->save(mDB));
+	OutdateJob films(mFile, before, *mDB->getSettings());
+	QCOMPARE(run(films), Job::Succeeded);
+	QCOMPARE(films.files(), 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 5 AND filename = 'b.divx'"), 1);
+	QCOMPARE(frames("b.divx"), 10);
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(frames("a.avi"), 10);
+	QCOMPARE(frames("b.divx"), 4);
+
+	const CatalogSettings then = *mDB->getSettings();
+	mDB->getSettings()->setValues(CatalogSettings::key(FileType::GT_IMAGE), photos);
+	QVERIFY(mDB->getSettings()->save(mDB));
+	OutdateJob pictures(mFile, then, *mDB->getSettings());
+	QCOMPARE(run(pictures), Job::Succeeded);
+	QCOMPARE(pictures.files(), 3);
+
+	// this one cannot be read any more, although it is the same: it keeps what it has
+	const QString damaged = mSource.filePath("damaged.jpg");
+	const qint64  size	  = QFileInfo(damaged).size();
+	const QDateTime time  = QFileInfo(damaged).lastModified();
+	QVERIFY(TestFiles::write(damaged, QByteArray(size, 'x')));
+	QFile file(damaged);
+	QVERIFY(file.open(QIODevice::ReadWrite) && file.setFileTime(time, QFileDevice::FileModificationTime));
+	file.close();
+	QSqlQuery query = mDB->newQuery();
+	query.prepare("UPDATE Entry SET fingerprint = ? WHERE filename = 'damaged.jpg'");
+	query.addBindValue(QCryptographicHash::hash(QByteArray::number(size) + QByteArray(size, 'x').left(64 * 1024), QCryptographicHash::Sha1));
+	QVERIFY(size < 64 * 1024);
+	QVERIFY(query.exec());
+	query.finish();
+
+	// a large preview is not replaced by a small one first
+	ScanJob small(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+	small.setPhotos(ScanJob::SmallOnly);
+	QCOMPARE(run(small), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status IN (5, 6)"), 0);
+	QCOMPARE(count("SELECT max(width) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE filename IN ('a.jpg', 'big.jpg'))"), 300);
+	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE generictype = 1)"), 3);
+	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'damaged.jpg'"), 3);
+	QCOMPARE(count("SELECT count(*) FROM Detail d JOIN Entry e ON e.id = d.entry WHERE e.filename = 'damaged.jpg'"), 1);
 }
 
 void TestCatalog::scanRefusesCatalogInside()
@@ -1167,10 +1264,10 @@ void TestCatalog::lockedFileIsReadLater()
 void TestCatalog::cancelledFilm()
 {
 	// 4K and many pictures, or a fast computer is done before anybody can cancel
-	MediaSettings values;
+	CatalogSettings::Values values;
 	values.framesPerVideo = 30;
-	mDB->getSettings()->setValues(values);
-	QVERIFY(mDB->getSettings()->save());
+	mDB->getSettings()->setValues(CatalogSettings::key(FileType::GT_VIDEO), values);
+	QVERIFY(mDB->getSettings()->save(mDB));
 	const QByteArray film = TestFiles::avi(3840, 2160, 32, 1);
 	for(int i = 0; i < 12; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1.avi").arg(i)), film));
 
@@ -1524,26 +1621,6 @@ void TestCatalog::removeInPortions()
 	QCOMPARE(refreshAll(again, ScanJob::KeepMissing), Job::Succeeded);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), files);
 	QVERIFY(count("SELECT scanned FROM Medium") > 0);
-}
-
-void TestCatalog::convertPages()
-{
-	addPhoto("a.jpg");
-	QVERIFY(scanSource() != 0);
-	QVERIFY(!CompactJob::canConvert(*mDB));
-	QSqlQuery query = mDB->newQuery();
-	QVERIFY(query.exec("PRAGMA page_size = 4096") && query.exec("VACUUM"));
-	query.finish();
-	QVERIFY(CompactJob::canConvert(*mDB));
-
-	CompactJob job(mFile);
-	job.setConvert(true);
-	QCOMPARE(run(job), Job::Succeeded);
-	mDB->close();
-	QVERIFY(mDB->open());
-	QCOMPARE(count("PRAGMA page_size"), 16384);
-	QCOMPARE(count("PRAGMA auto_vacuum"), 2);
-	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
 }
 
 // The drive of the catalog goes away and comes back

@@ -311,7 +311,7 @@ QImage DocumentReader::read(const QByteArray &data, MediaResult &result, const M
 		return QImage();
 	}
 	// in portions, or all of it would be in memory once more
-	const qint32 maxSide = settings.documentSize;
+	const qint32 maxSide = settings.previewSize;
 	const qint64 size	 = data.size();
 	helper.write(reinterpret_cast<const char *>(&maxSide), sizeof(maxSide));
 	helper.write(reinterpret_cast<const char *>(&size), sizeof(size));

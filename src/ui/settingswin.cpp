@@ -3,75 +3,216 @@
 
 #include "settingswin.h"
 
+#include "icons.h"
+
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
 #include <algorithm>
 
-// A list to choose from. A value of the catalog that is not in it is added.
-static QComboBox *choices(QList<int> values, int current, const QString &suffix)
+// A list to choose from, the first one takes over what is inherited. A value of the
+// catalog that is not in it is added.
+static void fill(QComboBox *box, QList<int> values, const std::optional<int> &current, const QString &inherited, int inheritedValue, const QString &suffix)
 {
-	QComboBox *box = new QComboBox;
-
-	if(!values.contains(current)) values << current;
+	if(current && !values.contains(*current)) values << *current;
 	std::sort(values.begin(), values.end());
-	for(int value : std::as_const(values)) box->addItem(QString::number(value) + suffix, value);
-	box->setCurrentIndex(box->findData(current));
 
-	return box;
+	box->clear();
+	box->addItem(inherited.arg(QString::number(inheritedValue) + suffix));
+	for(int value : std::as_const(values)) box->addItem(QString::number(value) + suffix, value);
+	box->setCurrentIndex(current ? box->findData(*current) : 0);
 }
 
-SettingsWin::SettingsWin(SettingsRecord *settings, QWidget *parent) : QDialog(parent), mSettings(settings)
+static std::optional<int> chosen(const QComboBox *box)
 {
-	const MediaSettings values = settings->values();
+	return box->currentData().isValid() ? std::optional<int>(box->currentData().toInt()) : std::nullopt;
+}
 
+SettingsWin::SettingsWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db), mBefore(*db->getSettings()), mValues(*db->getSettings())
+{
 	setWindowTitle(tr("Settings of this catalog"));
-
-	mThumbSize	 = choices({128, 160, 192, 256, 320, 384, 512}, values.thumbSize, tr(" pixels"));
-	mPreviewSize = choices({480, 640, 800, 1024, 1280, 1600, 1920, 2560, 3840}, values.previewSize, tr(" pixels"));
-	mDocumentSize = choices({640, 800, 1024, 1280, 1600, 1920, 2560, 3840}, values.documentSize, tr(" pixels"));
-	mFrameSize	 = choices({240, 320, 480, 640, 800, 960, 1280, 1920}, values.frameSize, tr(" pixels"));
-	mFrames		 = choices({1, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100}, values.framesPerVideo, QString());
-	mQuality	 = choices({30, 40, 50, 60, 70, 80, 90, 100}, values.quality, " %");
-
-	QLabel *note = new QLabel(tr("The longest side is given. Larger previews make the catalog file larger. Changes apply to files read from now on."));
-	note->setWordWrap(true);
 
 	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 	connect(buttons, &QDialogButtonBox::accepted, this, &SettingsWin::accept);
 	connect(buttons, &QDialogButtonBox::rejected, this, &SettingsWin::reject);
 
-	QFormLayout *layout = new QFormLayout(this);
-	layout->addRow(tr("Thumbnails:"), mThumbSize);
-	layout->addRow(tr("Photo previews:"), mPreviewSize);
-	layout->addRow(tr("PDF previews (page 1):"), mDocumentSize);
-	layout->addRow(tr("Film pictures:"), mFrameSize);
-	layout->addRow(tr("Pictures per film:"), mFrames);
-	layout->addRow(tr("JPEG quality:"), mQuality);
-	layout->addRow(note);
-	layout->addRow(buttons);
+	QVBoxLayout *layout = new QVBoxLayout(this);
+	layout->addWidget(createValues(), 1);
+	layout->addWidget(buttons);
+	resize(720, 520);
+}
+
+QWidget *SettingsWin::createValues()
+{
+	mTypes = new QTreeWidget;
+	mTypes->setObjectName("types");
+	mTypes->setHeaderHidden(true);
+	for(FileType::Generic group : FileType::groups()) {
+		QTreeWidgetItem *item = new QTreeWidgetItem(mTypes, {FileType::name(group)});
+		item->setIcon(0, Icons::get(Icons::forFile(group)));
+		item->setData(0, Qt::UserRole, CatalogSettings::key(group));
+		item->setData(0, Qt::UserRole + 1, static_cast<int>(group));
+		QStringList suffixes = FileType::suffixes(group);
+		suffixes.sort();
+		for(const QString &suffix : std::as_const(suffixes)) {
+			QTreeWidgetItem *child = new QTreeWidgetItem(item, {suffix});
+			child->setData(0, Qt::UserRole, suffix);
+			child->setData(0, Qt::UserRole + 1, static_cast<int>(group));
+		}
+	}
+
+	const auto box = [](const char *name) {
+		QComboBox *result = new QComboBox;
+		result->setObjectName(name);
+		return result;
+	};
+	mThumbSize	 = box("thumbSize");
+	mPreviewSize = box("previewSize");
+	mFrameSize	 = box("frameSize");
+	mFrames		 = box("frames");
+	mQuality	 = box("quality");
+	mOwnFields	 = new QCheckBox(tr("Own fields for this suffix"));
+	mFields		 = new QPlainTextEdit;
+	mFields->setObjectName("fields");
+	mFields->setToolTip(tr("These fields are offered when you enter details for a file, one in each line."));
+	mFields->setTabChangesFocus(true);
+
+	QLabel *note = new QLabel(tr("The longest side is given. Larger previews make the catalog file larger. A suffix may have other values than its group; these are shown in bold."));
+	note->setWordWrap(true);
+
+	QWidget *right = new QWidget;
+	mForm = new QFormLayout(right);
+	mForm->setContentsMargins(0, 0, 0, 0);
+	mForm->addRow(tr("Thumbnails:"), mThumbSize);
+	mForm->addRow(tr("Previews:"), mPreviewSize);
+	mForm->addRow(tr("Film pictures:"), mFrameSize);
+	mForm->addRow(tr("Pictures per film:"), mFrames);
+	mForm->addRow(tr("JPEG quality:"), mQuality);
+	mForm->addRow(QString(), mOwnFields);
+	mForm->addRow(tr("Fields for details:"), mFields);
+	mForm->addRow(note);
+
+	QWidget		*page	= new QWidget;
+	QHBoxLayout *layout = new QHBoxLayout(page);
+	layout->addWidget(mTypes, 1);
+	layout->addWidget(right, 2);
+
+	connect(mOwnFields, &QCheckBox::toggled, mFields, &QWidget::setEnabled);
+	connect(mTypes, &QTreeWidget::currentItemChanged, this, [this] {
+		takeType();
+		showType();
+	});
+	mTypes->setCurrentItem(mTypes->topLevelItem(0));
+	markTypes();
+
+	return page;
+}
+
+void SettingsWin::showType()
+{
+	const QTreeWidgetItem *item = mTypes->currentItem();
+
+	mKey.clear();
+	if(item == nullptr) return;
+
+	const FileType::Generic		  group		= static_cast<FileType::Generic>(item->data(0, Qt::UserRole + 1).toInt());
+	const QString				  key		= item->data(0, Qt::UserRole).toString();
+	const bool					  suffix	= (item->parent() != nullptr);
+	const int					  uses		= CatalogSettings::uses(group);
+	const CatalogSettings::Values values	= mValues.values(key);
+	const MediaSettings			  above		= suffix ? mValues.media(group) : CatalogSettings::defaults(group);
+	const QString				  inherited = suffix ? tr("Like the group (%1)") : tr("Default (%1)");
+
+	fill(mThumbSize, {128, 160, 192, 256, 320, 384, 512}, values.thumbSize, inherited, above.thumbSize, tr(" pixels"));
+	fill(mPreviewSize, {480, 640, 800, 1024, 1280, 1600, 1920, 2560, 3840}, values.previewSize, inherited, above.previewSize, tr(" pixels"));
+	fill(mFrameSize, {240, 320, 480, 640, 800, 960, 1280, 1920}, values.frameSize, inherited, above.frameSize, tr(" pixels"));
+	fill(mFrames, {1, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100}, values.framesPerVideo, inherited, above.framesPerVideo, QString());
+	fill(mQuality, {30, 40, 50, 60, 70, 80, 90, 100}, values.quality, inherited, above.quality, " %");
+
+	const auto show = [this](QWidget *widget, bool visible) {
+		widget->setVisible(visible);
+		if(mForm->labelForField(widget) != nullptr) mForm->labelForField(widget)->setVisible(visible);
+	};
+	show(mThumbSize, uses & CatalogSettings::Thumb);
+	show(mPreviewSize, uses & CatalogSettings::Preview);
+	show(mFrameSize, uses & CatalogSettings::Frames);
+	show(mFrames, uses & CatalogSettings::Frames);
+	show(mQuality, uses & CatalogSettings::Quality);
+
+	show(mOwnFields, suffix);
+	mOwnFields->setChecked(!suffix || values.fields);
+	mFields->setEnabled(mOwnFields->isChecked());
+	mFields->setPlainText((values.fields ? *values.fields : mValues.values(CatalogSettings::key(group)).fields.value_or(QStringList())).join('\n'));
+	mKey = key;
+}
+
+void SettingsWin::takeType()
+{
+	if(mKey.isEmpty()) return;
+
+	CatalogSettings::Values values;
+	values.thumbSize	  = chosen(mThumbSize);
+	values.previewSize	  = chosen(mPreviewSize);
+	values.frameSize	  = chosen(mFrameSize);
+	values.framesPerVideo = chosen(mFrames);
+	values.quality		  = chosen(mQuality);
+	if(mOwnFields->isChecked()) {
+		QStringList		  fields;
+		const QStringList lines = mFields->toPlainText().split('\n');
+		for(const QString &line : lines) {
+			const QString name = line.simplified();
+			if(!name.isEmpty() && !fields.contains(name, Qt::CaseInsensitive)) fields << name;
+		}
+		values.fields = fields;
+	}
+	mValues.setValues(mKey, values);
+	markTypes();
+}
+
+// Suffixes with something of their own can be found
+void SettingsWin::markTypes()
+{
+	for(int i = 0; i < mTypes->topLevelItemCount(); i++) {
+		QTreeWidgetItem *group = mTypes->topLevelItem(i);
+		for(int k = 0; k < group->childCount(); k++) {
+			QFont font = mTypes->font();
+			font.setBold(!mValues.values(group->child(k)->data(0, Qt::UserRole).toString()).isEmpty());
+			group->child(k)->setFont(0, font);
+		}
+	}
 }
 
 void SettingsWin::accept()
 {
-	MediaSettings values;
+	takeType();
 
-	values.thumbSize	  = mThumbSize->currentData().toInt();
-	values.previewSize	  = mPreviewSize->currentData().toInt();
-	values.documentSize	  = mDocumentSize->currentData().toInt();
-	values.frameSize	  = mFrameSize->currentData().toInt();
-	values.framesPerVideo = mFrames->currentData().toInt();
-	values.quality		  = mQuality->currentData().toInt();
-	const MediaSettings before = mSettings->values();
-	mSettings->setValues(values);
-
-	if(!mSettings->save()) {
-		mSettings->setValues(before);
+	*mDB->getSettings() = mValues;
+	if(!mValues.save(mDB)) {
+		*mDB->getSettings() = mBefore;
 		QMessageBox::critical(this, windowTitle(), tr("The settings could not be saved."));
 		return;
+	}
+
+	bool different = false;
+	for(FileType::Generic group : FileType::groups()) {
+		different = different || !mValues.looksSame(mBefore, QString(), group);
+		for(const QString &suffix : FileType::suffixes(group)) different = different || !mValues.looksSame(mBefore, '.' + suffix, group);
+	}
+	QSqlQuery query = mDB->newQuery();
+	if(different && query.exec("SELECT 1 FROM Entry LIMIT 1") && query.next()) {
+		QMessageBox box(QMessageBox::Question, windowTitle(), tr("Shall the files that are already in the catalog be read again with these settings?"), QMessageBox::Yes | QMessageBox::No, this);
+		box.setInformativeText(tr("They keep their previews until then. \"Continue\" in the status bar reads them as soon as their medium is connected. Otherwise the settings apply to files read from now on."));
+		box.setDefaultButton(QMessageBox::No);
+		mOutdated = (box.exec() == QMessageBox::Yes);
 	}
 	QDialog::accept();
 }

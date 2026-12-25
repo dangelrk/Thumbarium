@@ -851,23 +851,48 @@ void TestUi::settingsChoices()
 	QVERIFY(db.init());
 	db.setFile(mDir.filePath("settings.thumbarium"));
 	QVERIFY(db.create());
-	MediaSettings values;
-	QCOMPARE(values.framesPerVideo, 10);
-	QCOMPARE(values.quality, 50);
+	const QString films = CatalogSettings::key(FileType::GT_VIDEO);
 
 	// a value that is not in the list survives
+	CatalogSettings::Values values;
 	values.quality		  = 77;
 	values.framesPerVideo = 13;
-	db.getSettings()->setValues(values);
-	SettingsWin window(db.getSettings());
-	QCOMPARE(window.findChildren<QComboBox *>().size(), 6);
+	db.getSettings()->setValues(films, values);
+
+	SettingsWin window(&db);
+	QTreeWidget *types	= window.findChild<QTreeWidget *>("types");
+	QComboBox	*frames = window.findChild<QComboBox *>("frames");
+	const auto	 choose = [types](const QString &group, const QString &suffix) {
+		QTreeWidgetItem *item = types->findItems(group, Qt::MatchExactly).value(0);
+		for(int i = 0; !suffix.isEmpty() && (i < item->childCount()); i++) {
+			if(item->child(i)->text(0) != suffix) continue;
+			types->setCurrentItem(item->child(i));
+			return;
+		}
+		types->setCurrentItem(item);
+	};
+	choose(FileType::name(FileType::GT_IMAGE), QString());
+	QVERIFY(frames->isHidden());
+	QVERIFY(!window.findChild<QComboBox *>("previewSize")->isHidden());
+	choose(FileType::name(FileType::GT_VIDEO), QString());
+	QVERIFY(!frames->isHidden());
+	QCOMPARE(frames->currentData().toInt(), 13);
+	choose(FileType::name(FileType::GT_VIDEO), "mkv");
+	QVERIFY(!frames->currentData().isValid());		// inherited
+	QVERIFY(frames->currentText().contains("13"));
+	frames->setCurrentIndex(frames->findData(25));
 	window.accept();
-	QCOMPARE(db.getSettings()->values().quality, 77);
-	QCOMPARE(db.getSettings()->values().framesPerVideo, 13);
-	QCOMPARE(db.getSettings()->values().thumbSize, values.thumbSize);
-	QCOMPARE(db.getSettings()->values().previewSize, values.previewSize);
-	QCOMPARE(db.getSettings()->values().documentSize, 1280);
-	QCOMPARE(db.getSettings()->values().frameSize, values.frameSize);
+	QVERIFY(!window.isOutdated());		// the catalog is empty
+
+	CatalogSettings saved;
+	QVERIFY(saved.load(&db));
+	QCOMPARE(saved.media(FileType::GT_VIDEO).quality, 77);
+	QCOMPARE(saved.media("a.avi", FileType::GT_VIDEO).framesPerVideo, 13);
+	QCOMPARE(saved.media("a.mkv", FileType::GT_VIDEO).framesPerVideo, 25);
+	QCOMPARE(saved.media(FileType::GT_VIDEO).thumbSize, 256);
+	QCOMPARE(saved.media(FileType::GT_DOCUMENT).previewSize, 1280);
+	QCOMPARE(saved.values(films).fields.has_value(), true);
+	QVERIFY(!saved.values("mkv").fields);
 }
 
 void TestUi::aboutBox()
@@ -900,7 +925,7 @@ void TestUi::dialogs()
 	scan.show();
 	shot(&scan, "6-scan");
 
-	SettingsWin settings(db.getSettings());
+	SettingsWin settings(&db);
 	settings.setAttribute(Qt::WA_DontShowOnScreen);
 	settings.show();
 	shot(&settings, "7-settings");

@@ -5,9 +5,13 @@
 
 #include <QDialog>
 
-#include "settingsrecord.h"
+#include "catalogsettings.h"
 
+class QCheckBox;
 class QComboBox;
+class QFormLayout;
+class QPlainTextEdit;
+class QTreeWidget;
 
 // Settings of the open catalog
 class SettingsWin : public QDialog
@@ -15,16 +19,33 @@ class SettingsWin : public QDialog
 	Q_OBJECT
 
 	public:
-		SettingsWin(SettingsRecord *settings, QWidget *parent = nullptr);
+		SettingsWin(DataBase *db, QWidget *parent = nullptr);
+
+		// Files read so far are to be read again, with these settings from before
+		bool				   isOutdated() const { return mOutdated; }
+		const CatalogSettings &before() const { return mBefore; }
 
 		void accept() override;
 
 	private:
-		SettingsRecord *mSettings;
-		QComboBox	   *mThumbSize;
-		QComboBox	   *mPreviewSize;
-		QComboBox	   *mDocumentSize;
-		QComboBox	   *mFrameSize;
-		QComboBox	   *mFrames;
-		QComboBox	   *mQuality;
+		DataBase		*mDB;
+		CatalogSettings	 mBefore;
+		CatalogSettings	 mValues;		// as they are changed here
+		QString			 mKey;			// group or suffix that is shown
+		bool			 mOutdated = false;
+
+		QTreeWidget		*mTypes;
+		QFormLayout		*mForm;
+		QComboBox		*mThumbSize;
+		QComboBox		*mPreviewSize;
+		QComboBox		*mFrameSize;
+		QComboBox		*mFrames;
+		QComboBox		*mQuality;
+		QCheckBox		*mOwnFields;
+		QPlainTextEdit	*mFields;
+
+		QWidget *createValues();
+		void	 showType();
+		void	 takeType();		// what was entered for it
+		void	 markTypes();
 };

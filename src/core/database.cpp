@@ -13,30 +13,30 @@
 #include <QDir>
 #include <QStringList>
 
+#include "catalogsettings.h"
 #include "entrydetail.h"
 #include "entryrecord.h"
 #include "mediumrecord.h"
 #include "folderrecord.h"
 #include "thumbnailrecord.h"
-#include "settingsrecord.h"
 
 #include <filesystem>
 #include <system_error>
 
 // "Thmb" in the header of the SQLite file, tells catalogs from other databases
 static const int ApplicationId = 0x54686d62;
-static const int SchemaVersion = 3;
+static const int SchemaVersion = 4;
 
 // tells the size of all pictures without reading them
-static const char *PreviewIndex = "CREATE INDEX IF NOT EXISTS PreviewBytes ON Preview (entry, length(image))";
+static const char *PreviewIndex = "CREATE INDEX PreviewBytes ON Preview (entry, length(image))";
 
 // the files that show the picture of another one
-static const char *CoverIndex = "CREATE INDEX IF NOT EXISTS DetailCover ON Detail (cover) WHERE cover <> entry";
+static const char *CoverIndex = "CREATE INDEX DetailCover ON Detail (cover) WHERE cover <> entry";
 
 DataBase::DataBase()
 {
 	mActiveTransaction = false;
-	mSettings          = new SettingsRecord(this);
+	mSettings          = new CatalogSettings;
 }
 
 DataBase::~DataBase()
@@ -54,7 +54,7 @@ DataBase::~DataBase()
 void DataBase::resetSettings()
 {
 	delete mSettings;
-	mSettings = new SettingsRecord(this);
+	mSettings = new CatalogSettings;
 }
 
 bool DataBase::init()
@@ -104,17 +104,14 @@ bool DataBase::open(const QString &password)
 		mError = tr("This is not a Thumbarium catalog.");
 	} else if(pragma("user_version") > SchemaVersion) {
 		mError = tr("The catalog was made by a newer version of Thumbarium.");
+	} else if(pragma("user_version") < SchemaVersion) {
+		mError = tr("The catalog was made by an older version of Thumbarium. Please make a new one and read the media again.");
 	} else if(!prepareConnection()) {
 		mError = mHandle.lastError().text();
 	} else {
 		const Cipher::Result result = mCipher.load(this, password);
 		resetSettings();
-		if((result == Cipher::Ready) && mSettings->load(1)) {
-			if(upgrade()) return true;
-			mError = tr("The catalog was made by an older version of Thumbarium and cannot be converted: %1").arg(mError);
-			close();
-			return false;
-		}
+		if((result == Cipher::Ready) && mSettings->load(this)) return true;
 
 		mNeedsPassword = (result == Cipher::PasswordNeeded) || (result == Cipher::PasswordWrong);
 		if(result == Cipher::PasswordNeeded)	 mError = tr("The catalog is protected with a password.");
@@ -142,43 +139,6 @@ static bool isBusyCode(const QString &code)
 {
 	const int kind = code.toInt() & 0xff;
 	return (kind == 5) || (kind == 6);
-}
-
-static bool isReadOnlyCode(const QString &code)
-{
-	return (code.toInt() & 0xff) == 8;		// SQLITE_READONLY
-}
-
-// Brings a catalog of an older version up to date, all or nothing
-bool DataBase::upgrade()
-{
-	if(pragma("user_version") >= SchemaVersion) return true;
-
-	QSqlQuery query(mHandle);
-	// At once for writing: another program may be about to do the same
-	if(!query.exec("BEGIN IMMEDIATE")) {
-		const QString code = query.lastError().nativeErrorCode();
-		mError = isBusyCode(code) ? tr("The catalog is in use by another program.") : isReadOnlyCode(code) ? tr("It is write-protected. Copy it to a place where it can be written.") : query.lastError().text();
-		return false;
-	}
-
-	QStringList statements;
-	if(pragma("user_version") < 2) {
-		const QStringList columns = EntryDetail::additions();
-		for(const QString &column : columns) statements << "ALTER TABLE Detail ADD COLUMN " + column;
-		statements << "DROP INDEX IF EXISTS EntryFingerprint" << PreviewIndex;
-	}
-	if(pragma("user_version") < 3) statements << "ALTER TABLE Folder ADD COLUMN token TEXT" << CoverIndex;
-	statements << QString("PRAGMA user_version = %1").arg(SchemaVersion) << "COMMIT";
-	for(const QString &sql : std::as_const(statements)) {
-		if((pragma("user_version") >= SchemaVersion) && (sql != "COMMIT")) continue;
-		if(query.exec(sql)) continue;
-		mError = isReadOnlyCode(query.lastError().nativeErrorCode()) ? tr("It is write-protected. Copy it to a place where it can be written.") : query.lastError().text();
-		query.exec("ROLLBACK");
-		return false;
-	}
-
-	return true;
 }
 
 bool DataBase::create(const QString &password)
@@ -259,12 +219,11 @@ bool DataBase::createTables(const QString &password)
 		return false;
 	}
 
-	const QStringList statements = {
+	QStringList statements = {
 		QString("PRAGMA page_size = %1").arg(PageSize),
 		"PRAGMA auto_vacuum = INCREMENTAL",		// see CompactJob, only works before the first table
 		QString("PRAGMA application_id = %1").arg(ApplicationId),
 		QString("PRAGMA user_version = %1").arg(SchemaVersion),
-		SettingsRecord::getTableDefinition(),
 		FolderRecord::getTableDefinition(),
 		MediumRecord::tableDefinition(),
 		EntryRecord::getTableDefinition(),
@@ -276,6 +235,7 @@ bool DataBase::createTables(const QString &password)
 		PreviewIndex,
 		CoverIndex
 	};
+	statements << CatalogSettings::tableDefinitions();
 
 	QSqlQuery query(mHandle);
 	bool	  res = prepareConnection();
@@ -290,8 +250,9 @@ bool DataBase::createTables(const QString &password)
 	}
 
 	resetSettings();
+	mSettings->fillIn();
 	const Cipher::Result result = mCipher.create(this, password);
-	if((result == Cipher::Ready) && mSettings->save() && commit()) return true;
+	if((result == Cipher::Ready) && mSettings->save(this) && commit()) return true;
 	mError = (result == Cipher::NoMemory) ? tr("There is not enough memory.") : tr("The catalog cannot be written.");
 	close();
 	return false;

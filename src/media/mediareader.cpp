@@ -145,7 +145,7 @@ MediaPreview MediaReader::makePreview(const QImage &image, MediaPreview::Kind ki
 }
 
 // Stores both sizes of a photo or page
-static void addPreviews(QImage image, MediaResult &result, const MediaSettings &settings, int largeSize)
+static void addPreviews(QImage image, MediaResult &result, const MediaSettings &settings)
 {
 	if(image.isNull()) return;
 
@@ -153,7 +153,7 @@ static void addPreviews(QImage image, MediaResult &result, const MediaSettings &
 		image.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
 	}
 
-	const MediaPreview large = MediaReader::makePreview(image, MediaPreview::Large, largeSize, settings.quality);
+	const MediaPreview large = MediaReader::makePreview(image, MediaPreview::Large, settings.previewSize, settings.quality);
 	result.previews << MediaReader::makePreview(image, MediaPreview::Thumb, settings.thumbSize, settings.quality) << large;
 	result.error.clear();
 	result.ok = !large.jpeg.isEmpty();
@@ -191,7 +191,7 @@ void MediaReader::readImage(QIODevice *device, MediaResult &result, const MediaS
 		result.height = image.height();
 	}
 
-	addPreviews(image, result, settings, settings.previewSize);
+	addPreviews(image, result, settings);
 }
 
 // A damaged picture does not make the music unreadable
@@ -251,7 +251,7 @@ static bool readSmall(const QByteArray &start, MediaResult &result, const MediaS
 	return true;
 }
 
-static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
+static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, const SettingsFunction &settingsFor, const StopFunction &stop, const ReadOptions &options)
 {
 	const QString fileName = file.fileName();
 	MediaResult	  result;
@@ -269,12 +269,14 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, 
 	const bool		 ambiguous = (type == FileType::GT_VIDEO) && fileName.endsWith(".ts", Qt::CaseInsensitive);
 	const QByteArray start	   = ambiguous ? file.peek(2048) : QByteArray();
 	if(!start.isEmpty() && !isTransportStream(start)) {
-		result.notMedia = true;
-		result.ok		= true;
+		result.notMedia	   = true;
+		result.fingerprint = fingerprint(&file, false);
+		result.ok		   = true;
 		return result;
 	}
 
-	const QString ending = QFileInfo(fileName).suffix().toLower();
+	const MediaSettings settings = settingsFor(type);
+	const QString		ending	 = QFileInfo(fileName).suffix().toLower();
 	if(options.quick && (type == FileType::GT_IMAGE)) {
 		const QByteArray head = file.read(256 * 1024);
 		if((file.size() > 512 * 1024) && (head.size() == 256 * 1024) && readSmall(head, result, settings)) {
@@ -294,7 +296,7 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, 
 			// Fujifilm has it in the picture, whose end is missing here
 			if(head.startsWith("FUJIFILMCCD-RAW") && (head.size() > 88)) PhotoMetadata::read(head.mid(qFromBigEndian<quint32>(head.constData() + 84)), result);
 			result.fingerprint = QCryptographicHash::hash(QByteArray::number(file.size()) + head.left(64 * 1024), QCryptographicHash::Sha1);
-			addPreviews(image, result, settings, settings.previewSize);
+			addPreviews(image, result, settings);
 			return result;
 		}
 		result = MediaResult();
@@ -339,13 +341,13 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, 
 			if(data.isEmpty()) {
 				result.error = QCoreApplication::translate("MediaReader", "The file is too large");
 			} else {
-				addPreviews(RawReader::read(data, result, settings, stop), result, settings, settings.previewSize);
+				addPreviews(RawReader::read(data, result, settings, stop), result, settings);
 				PhotoMetadata::read(data, result);
 			}
 			break;
 		case FileType::GT_DOCUMENT:
 			if(data.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The file is too large");
-			else			   addPreviews(DocumentReader::read(data, result, settings, stop), result, settings, settings.documentSize);
+			else			   addPreviews(DocumentReader::read(data, result, settings, stop), result, settings);
 			break;
 		case FileType::GT_AUDIO:
 			data = VideoReader::readAudio(device, result, stop, options);
@@ -371,7 +373,7 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, 
 	return result;
 }
 
-MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options)
+MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, const SettingsFunction &settingsFor, const StopFunction &stop, const ReadOptions &options)
 {
 	Original	file(fileName);
 	Turn		turn(options);
@@ -384,8 +386,9 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 		result.unread = true;
 		return result;
 	}
-	result		  = readFile(file, turn, type, settings, stop, options);
+	result		  = readFile(file, turn, type, settingsFor, stop, options);
 	result.unread = file.hasFailed();
+	result.type	  = result.notMedia ? FileType::GT_UNKNOWN : type;
 
 	return result;
 }

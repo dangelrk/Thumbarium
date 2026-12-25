@@ -34,7 +34,6 @@ struct EntryDetail {
 	static QStringList names(const DataBase *db, DataBase::Id entry, const QByteArray &sealed);
 
 	static const char *tableDefinition();
-	static QStringList additions();		// since the first version of the catalog
 
 	static bool save(DataBase *db, DataBase::Id entry, const MediaResult &result, DataBase::Id cover = 0);
 	bool		load(DataBase *db, DataBase::Id entry);

@@ -7,7 +7,6 @@
 #include "drive.h"
 #include "entrydetail.h"
 #include "entryrecord.h"
-#include "settingsrecord.h"
 #include "thumbnailrecord.h"
 
 #include <QDateTime>
@@ -118,7 +117,7 @@ Job::Result ScanJob::work()
 	db.setFile(mCatalog);
 	db.setPatience(BusyStep);
 	if(!db.init() || !openCatalog(db)) return isCancelled() ? Cancelled : fail(db.errorText());
-	mSettings = db.getSettings()->values();
+	mSettings = *db.getSettings();
 
 	const QString root = QDir(mPath).canonicalPath();
 	if(root.isEmpty()) return fail(tr("The folder %1 cannot be reached.").arg(QDir::toNativeSeparators(mPath)));
@@ -927,6 +926,24 @@ bool ScanJob::setStatus(DataBase &db, const QList<Task> &tasks, int status)
 	return true;
 }
 
+// What the catalog knows of them so far
+bool ScanJob::loadBefore(DataBase &db, QList<Task> &tasks)
+{
+	return attempt(db, false, [&] {
+		QSqlQuery query = db.newQuery();
+		query.prepare("SELECT fingerprint FROM Entry WHERE id = ? AND folder = ? AND filename = ?");
+		for(Task &task : tasks) {
+			query.bindValue(0, task.id);
+			query.bindValue(1, task.folder);
+			query.bindValue(2, task.name);
+			if(!query.exec()) return false;
+			if(query.next()) task.fingerprint = query.value(0).toByteArray();
+			query.finish();
+		}
+		return true;
+	});
+}
+
 bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 {
 	QSqlQuery query = db.newQuery();
@@ -938,7 +955,7 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	query.addBindValue((!result.ok || partly) ? EntryRecord::ES_FAILED : result.partial ? EntryRecord::ES_PARTIAL : EntryRecord::ES_OK);
 	query.addBindValue(partly ? QVariant(tr("Only a part of the file could be read")) : result.ok ? QVariant() : QVariant(result.error));
 	query.addBindValue((result.fingerprint.isEmpty() || partly || (result.unread && !result.ok)) ? QVariant() : QVariant(db.cipher().hash(result.fingerprint)));
-	query.addBindValue(static_cast<int>(result.notMedia ? FileType::GT_UNKNOWN : task.type));
+	query.addBindValue(static_cast<int>(result.fingerprint.isEmpty() && !result.ok ? task.type : result.type));
 	query.addBindValue(task.id);
 	query.addBindValue(task.folder);
 	query.addBindValue(task.name);
@@ -956,6 +973,9 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 		query.finish();
 	}
 
+	// The same file as before, only with other settings: what was there is better than nothing
+	if(!result.ok && !task.fingerprint.isEmpty() && (task.fingerprint == db.cipher().hash(result.fingerprint))) return true;
+
 	QList<MediaPreview> previews = result.previews;
 	QList<qint64>		times;
 	for(const MediaPreview &preview : result.previews) {
@@ -970,7 +990,7 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 		const qint64 best = times.at(ThumbnailRecord::nearest(times, chosen));
 		for(const MediaPreview &frame : result.previews) {
 			if((frame.kind != MediaPreview::Frame) || (frame.timeMs != best)) continue;
-			const MediaPreview thumb = ThumbnailRecord::thumbFrom(frame, chosen, mSettings);
+			const MediaPreview thumb = ThumbnailRecord::thumbFrom(frame, chosen, mSettings.media(task.name, result.type));
 			for(MediaPreview &preview : previews) {
 				if((preview.kind == MediaPreview::Thumb) && !thumb.jpeg.isEmpty()) preview = thumb;
 			}
@@ -1084,16 +1104,17 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		for(const Task &task : std::as_const(suspects)) total += effort(task.type);
 		for(const Task &task : std::as_const(failed)) total += effort(task.type);
 		query.prepare("WITH RECURSIVE Tree (id) AS (SELECT ? UNION ALL SELECT f.id FROM Folder f JOIN Tree t ON f.parent = t.id) "
-					  "SELECT generictype, count(*), sum(filesize), status = 6 FROM Entry WHERE status <> 0 AND status IN (1, 5, 6) AND folder IN (SELECT id FROM Tree) GROUP BY generictype, status = 6");
+					  "SELECT generictype, count(*), sum(filesize), status FROM Entry WHERE status <> 0 AND status IN (1, 5, 6) AND folder IN (SELECT id FROM Tree) GROUP BY generictype, status");
 		query.addBindValue(mMedium);
 		if(!query.exec()) return false;
 		while(query.next()) {
 			const FileType::Generic type  = static_cast<FileType::Generic>(query.value(0).toInt());
 			const qint64			files = query.value(1).toLongLong();
-			const bool				half  = query.value(3).toBool();		// the small picture is there
+			const int				status = query.value(3).toInt();
+			const bool				half   = (status == EntryRecord::ES_PARTIAL);		// the small picture is there
 			if(half && (mPhotos == SmallOnly)) continue;
 			mState.total += files;
-			if((type == FileType::GT_IMAGE) && !half) {
+			if((type == FileType::GT_IMAGE) && (status == EntryRecord::ES_PENDING)) {
 				if((mPhotos == Automatic) && slow && (query.value(2).toLongLong() > ManyPhotos)) smallFirst = true;
 				if(smallFirst) total += files * SmallEffort;
 				if(mPhotos == SmallOnly) continue;
@@ -1230,13 +1251,13 @@ static int waiting(int before)
 	return ((before == EntryRecord::ES_OUTDATED) || (before == EntryRecord::ES_PARTIAL)) ? before : static_cast<int>(EntryRecord::ES_PENDING);
 }
 
-Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int threads, bool alone, bool quick, double &done, double total)
+Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, bool quick, double &done, double total)
 {
 	mLost = false;
 
 	// the mark must be on the disk before a file can do any harm
 	const int working = alone ? EntryRecord::ES_SUSPECT : EntryRecord::ES_WORKING;
-	if(!attempt(db, true, [&] { return setStatus(db, tasks, working); }) || !loadCovers(db, tasks)) return catalogError();
+	if(!attempt(db, true, [&] { return setStatus(db, tasks, working); }) || !loadCovers(db, tasks) || !loadBefore(db, tasks)) return catalogError();
 
 	QList<MediaResult>	results(tasks.size());
 	QList<bool>			finished(tasks.size(), false);
@@ -1277,7 +1298,7 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 
 			// waiting for the others does not count
 			ReadOptions options;
-			options.quick	  = quick;
+			options.quick	  = quick && (waiting(tasks.at(i).status) == EntryRecord::ES_PENDING);		// others have a large one already
 			options.wantCover = [&, i](const QByteArray &key) {
 				const CoverKey wanted(tasks.at(i).folder, cipher.hash(key));
 				QMutexLocker   lock(&mutex);
@@ -1296,7 +1317,7 @@ Job::Result ScanJob::readPortion(DataBase &db, const QList<Task> &tasks, int thr
 				options.end = [this] { mDrive.unlock(); };
 			}
 
-			MediaResult result = MediaReader::read(root.filePath(tasks.at(i).path), tasks.at(i).type, mSettings, stop, options);
+			MediaResult result = MediaReader::read(root.filePath(tasks.at(i).path), type, [&](FileType::Generic real) { return mSettings.media(tasks.at(i).name, real); }, stop, options);
 			// Stays pending: an error is not its fault, and a film may have got
 			// only some of its pictures
 			if(isCancelled()) return;

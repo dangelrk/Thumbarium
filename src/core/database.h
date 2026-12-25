@@ -9,7 +9,7 @@
 
 #include "cipher.h"
 
-class SettingsRecord;
+class CatalogSettings;
 
 class DataBase
 {
@@ -62,7 +62,7 @@ class DataBase
 		bool commit();
 		bool rollback();
 
-		inline SettingsRecord *getSettings() const { return mSettings; }
+		inline CatalogSettings *getSettings() const { return mSettings; }
 
 		Id		resolveFolderPath(const QString &rootname, const QString &path, int roottype = 0, bool addMissing = false);
 		bool	folderExists(const QString &name, Id parent);
@@ -75,7 +75,7 @@ class DataBase
 		bool			 mActiveTransaction;
 		bool			 mBusy = false;
 		int				 mPatience = 30000;
-		SettingsRecord	*mSettings;
+		CatalogSettings	*mSettings;
 
 		Cipher	mCipher;
 		bool	mNeedsPassword = false;
@@ -85,7 +85,6 @@ class DataBase
 		bool	createTables(const QString &password);
 		bool	replaceBy(const QString &fileName);
 		bool	prepareConnection();
-		bool	upgrade();
 		int		pragma(const QString &name);
 		bool	execute(const char *sql);
 		Id		getFolderID(const QString &name, Id parent);

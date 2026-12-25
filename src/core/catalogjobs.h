@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "catalogsettings.h"
 #include "database.h"
 #include "job.h"
 
@@ -33,8 +34,29 @@ class RemoveJob final : public Job
 		int			 mPortion = 100000;		// files in one transaction
 };
 
-// Shrinks the catalog file. May be cancelled at any time, except while it converts
-// a catalog of an older version to larger pages, see setConvert().
+// After other settings: marks the files that would look different now, so that
+// they are read again. They keep their previews until then.
+class OutdateJob final : public Job
+{
+	Q_OBJECT
+
+	public:
+		OutdateJob(const QString &catalog, const CatalogSettings &before, const CatalogSettings &after, QObject *parent = nullptr) : Job(parent), mCatalog(catalog), mBefore(before), mAfter(after) {}
+		~OutdateJob() override { stop(); }
+
+		QString title() const override { return tr("Applying settings"); }
+		qint64	files() const { return mFiles; }		// valid once finished
+
+	protected:
+		Result work() override;
+
+	private:
+		QString			mCatalog;
+		CatalogSettings mBefore, mAfter;
+		qint64			mFiles = 0;
+};
+
+// Shrinks the catalog file. May be cancelled at any time.
 class CompactJob final : public Job
 {
 	Q_OBJECT
@@ -43,11 +65,6 @@ class CompactJob final : public Job
 		CompactJob(const QString &catalog, QObject *parent = nullptr) : Job(parent), mCatalog(catalog) {}
 		~CompactJob() override { stop(); }
 
-		// Larger pages make a catalog on a network drive several times faster. Writes
-		// the whole file anew.
-		void		setConvert(bool convert) { mConvert = convert; }
-		static bool canConvert(DataBase &db);
-
 		QString title() const override { return tr("Compacting catalog"); }
 
 	protected:
@@ -55,5 +72,4 @@ class CompactJob final : public Job
 
 	private:
 		QString mCatalog;
-		bool	mConvert = false;
 };

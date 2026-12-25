@@ -22,11 +22,6 @@ const char *EntryDetail::tableDefinition()
 		   "album TEXT, bitrate INTEGER, info TEXT, cover INTEGER, coverkey BLOB)";
 }
 
-QStringList EntryDetail::additions()
-{
-	return {"album TEXT", "bitrate INTEGER", "info TEXT", "cover INTEGER", "coverkey BLOB"};
-}
-
 bool EntryDetail::save(DataBase *db, DataBase::Id entry, const MediaResult &result, DataBase::Id cover)
 {
 	QSqlQuery query = db->newQuery();

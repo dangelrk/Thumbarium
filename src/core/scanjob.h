@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "catalogsettings.h"
 #include "folderlisting.h"
 #include "folderrecord.h"
 #include "job.h"
@@ -133,6 +134,7 @@ class ScanJob final : public Job
 			QString			  path;			// relative to the medium, which may move
 			FileType::Generic type	 = FileType::GT_UNKNOWN;
 			int				  status = 0;	// before, to be restored if it is not read
+			QByteArray		  fingerprint = QByteArray();	// before, as in the catalog
 		};
 		typedef std::function<bool()> Step;
 
@@ -162,7 +164,7 @@ class ScanJob final : public Job
 		MediumRecord	   mRecord;			// what the catalog knows of it
 		bool			   mHasRecord = false;
 		MediumRecord	   mVolume;			// where the files are being read from
-		MediaSettings	   mSettings;
+		CatalogSettings	   mSettings;
 		bool			   mOptical	 = false;
 		bool			   mRotating = false;
 		bool			   mNetwork	 = false;
@@ -213,8 +215,9 @@ class ScanJob final : public Job
 		bool   loadPaths(DataBase &db);
 		bool   nextTasks(DataBase &db, const QString &where, DataBase::Id &last, double portion, QList<Task> &tasks);
 		bool   setStatus(DataBase &db, const QList<Task> &tasks, int status);
+		bool   loadBefore(DataBase &db, QList<Task> &tasks);
 		bool   store(DataBase &db, const Task &task, const MediaResult &result);
 		bool   loadCovers(DataBase &db, const QList<Task> &tasks);
 		static bool releaseCover(DataBase &db, DataBase::Id entry, const QByteArray &newKey = QByteArray());
-		Result readPortion(DataBase &db, const QList<Task> &tasks, int threads, bool alone, bool quick, double &done, double total);
+		Result readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, bool quick, double &done, double total);
 };

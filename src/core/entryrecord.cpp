@@ -7,7 +7,7 @@
 #include <QVariant>
 #include <QSqlQuery>
 
-const QString EntryRecord::mTableDefinition = "CREATE TABLE Entry (id INTEGER PRIMARY KEY, filename TEXT NOT NULL, folder INTEGER NOT NULL REFERENCES Folder (id) ON DELETE CASCADE ON UPDATE CASCADE, generictype INTEGER NOT NULL DEFAULT 0, filesize INTEGER NOT NULL DEFAULT 0, mtime INTEGER, fingerprint BLOB, status INTEGER NOT NULL DEFAULT 0, error TEXT, UNIQUE (folder, filename))";
+const QString EntryRecord::mTableDefinition = "CREATE TABLE Entry (id INTEGER PRIMARY KEY, filename TEXT NOT NULL, folder INTEGER NOT NULL REFERENCES Folder (id) ON DELETE CASCADE ON UPDATE CASCADE, generictype INTEGER NOT NULL DEFAULT 0, filesize INTEGER NOT NULL DEFAULT 0, mtime INTEGER, fingerprint BLOB, status INTEGER NOT NULL DEFAULT 0, error TEXT, curated INTEGER NOT NULL DEFAULT 0, UNIQUE (folder, filename))";
 
 void EntryRecord::prepareFields(QSqlQuery &query) const
 {

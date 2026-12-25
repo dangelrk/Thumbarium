@@ -2,6 +2,57 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US">
     <context>
+        <name>CatalogSettings</name>
+        <message>
+            <source>People</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Place</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Event</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Actors</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Director</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Year of production</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Genre</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Artist</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Composer</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Year</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Author</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Subject</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>CdCatImporter</name>
         <message>
             <source>Importing CdCat catalog</source>
@@ -35,14 +86,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>There is not enough space in %1.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Writing the catalog anew, this cannot be interrupted</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>The catalog cannot be written.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -66,7 +109,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>The catalog was made by an older version of Thumbarium and cannot be converted: %1</source>
+            <source>The catalog was made by an older version of Thumbarium. Please make a new one and read the media again.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -83,10 +126,6 @@
         </message>
         <message>
             <source>The catalog is damaged.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>It is write-protected. Copy it to a place where it can be written.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -222,6 +261,41 @@
         </message>
         <message>
             <source>not read yet</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>FileType</name>
+        <message>
+            <source>Photos</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>RAW photos</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Films</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Music</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>PDF</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Texts</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Office documents and e-books</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Archives</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -590,26 +664,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Compact catalog</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>This catalog comes from an older version. Shall it be written anew? On a network drive searching is several times faster then.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>The whole file (%1) is copied once. This cannot be interrupted, and nobody else may use the catalog meanwhile.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Write anew</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Only compact</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>Alpha version: for trying out, not for the only copy of anything.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -908,6 +962,21 @@
                 <numerusform>%n file</numerusform>
                 <numerusform>%n files</numerusform>
             </translation>
+        </message>
+    </context>
+    <context>
+        <name>OutdateJob</name>
+        <message>
+            <source>Looking for files that would look different</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Applying settings</source>
+            <translation type="unfinished"></translation>
         </message>
     </context>
     <context>
@@ -1238,23 +1307,47 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Own fields for this suffix</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>These fields are offered when you enter details for a file, one in each line.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The longest side is given. Larger previews make the catalog file larger. A suffix may have other values than its group; these are shown in bold.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Previews:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Fields for details:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Like the group (%1)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Default (%1)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source> pixels</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>The longest side is given. Larger previews make the catalog file larger. Changes apply to files read from now on.</source>
+            <source>Shall the files that are already in the catalog be read again with these settings?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>They keep their previews until then. &quot;Continue&quot; in the status bar reads them as soon as their medium is connected. Otherwise the settings apply to files read from now on.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>Thumbnails:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Photo previews:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>PDF previews (page 1):</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

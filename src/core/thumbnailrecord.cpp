@@ -3,7 +3,7 @@
 
 #include "thumbnailrecord.h"
 
-#include "settingsrecord.h"
+#include "catalogsettings.h"
 
 #include <QString>
 #include <QVariant>
@@ -150,7 +150,14 @@ MediaPreview ThumbnailRecord::thumbFrom(const MediaPreview &frame, qint64 ms, co
 
 bool ThumbnailRecord::chooseFrame(DataBase *db, DataBase::Id entry, qint64 ms)
 {
-	QSqlQuery query = db->newQuery();
+	QSqlQuery		query = db->newQuery();
+	CatalogSettings settings;		// somebody may have changed them since this connection was made
+
+	query.prepare("SELECT filename, generictype FROM Entry WHERE id = ?");
+	query.addBindValue(entry);
+	if(!settings.load(db) || !query.exec() || !query.next()) return false;
+	const MediaSettings values = settings.media(query.value(0).toString(), static_cast<FileType::Generic>(query.value(1).toInt()));
+	query.finish();
 
 	query.prepare("SELECT image, position FROM Preview WHERE entry = ? AND kind = 2 AND timems = ? LIMIT 1");
 	query.addBindValue(entry);
@@ -160,7 +167,7 @@ bool ThumbnailRecord::chooseFrame(DataBase *db, DataBase::Id entry, qint64 ms)
 	MediaPreview frame;
 	frame.jpeg = jpeg(db, entry, MediaPreview::Frame, query.value(1).toInt(), query.value(0).toByteArray());
 	query.finish();
-	const MediaPreview thumb = thumbFrom(frame, ms, db->getSettings()->values());
+	const MediaPreview thumb = thumbFrom(frame, ms, values);
 	if(thumb.jpeg.isEmpty()) return false;
 
 	query.prepare("INSERT OR REPLACE INTO Preview (entry, kind, position, timems, width, height, image) VALUES (?, 0, 0, ?, ?, ?, ?)");

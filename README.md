@@ -7,8 +7,8 @@ shows them even when the disk is not connected. Qt 6, for Windows, macOS
 
 > **Alpha version / Alpha-Version:** zum Ausprobieren, noch nicht für den Alltag.
 > Das Format der Kataloge kann sich bis 1.0 ohne Umwandlung ändern, dann müssen
-> die Medien neu eingelesen werden. Bisherige Kataloge stellt diese Version beim
-> Öffnen selbst um, ältere Programmversionen können sie danach nicht mehr lesen.
+> die Medien neu eingelesen werden. Das gilt auch für diese Version: Kataloge
+> älterer Versionen öffnet sie nicht mehr, lässt sie aber unverändert.
 > Developed with the help of Claude (an AI
 > assistant by Anthropic). Use at your own risk.
 
@@ -24,6 +24,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   kopieren und mitnehmen kann
 - auf Wunsch mit Passwort: Bilder und persönliche Angaben (Kamera, Ort, Titel,
   Autor, Album und Inhaltsangabe) werden dann verschlüsselt, Datei- und Ordnernamen bleiben lesbar
+- Größe, Qualität und Zahl der Vorschaubilder lassen sich für jede Art von Datei
+  und sogar für einzelne Endungen einstellen
 - Suche nach Namen, Titeln, Interpreten und Alben, auch mit regulären Ausdrücken,
   Filter nach Dateityp und Datum; Treffer erscheinen schon während der Suche
 - komplett offline, kein Netzwerkzugriff

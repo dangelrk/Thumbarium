@@ -2,6 +2,57 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de_DE">
     <context>
+        <name>CatalogSettings</name>
+        <message>
+            <source>People</source>
+            <translation>Personen</translation>
+        </message>
+        <message>
+            <source>Place</source>
+            <translation>Ort</translation>
+        </message>
+        <message>
+            <source>Event</source>
+            <translation>Anlass</translation>
+        </message>
+        <message>
+            <source>Actors</source>
+            <translation>Darsteller</translation>
+        </message>
+        <message>
+            <source>Director</source>
+            <translation>Regie</translation>
+        </message>
+        <message>
+            <source>Year of production</source>
+            <translation>Produktionsjahr</translation>
+        </message>
+        <message>
+            <source>Genre</source>
+            <translation>Genre</translation>
+        </message>
+        <message>
+            <source>Artist</source>
+            <translation>Interpret</translation>
+        </message>
+        <message>
+            <source>Composer</source>
+            <translation>Komponist</translation>
+        </message>
+        <message>
+            <source>Year</source>
+            <translation>Jahr</translation>
+        </message>
+        <message>
+            <source>Author</source>
+            <translation>Autor</translation>
+        </message>
+        <message>
+            <source>Subject</source>
+            <translation>Thema</translation>
+        </message>
+    </context>
+    <context>
         <name>CdCatImporter</name>
         <message>
             <source>Importing CdCat catalog</source>
@@ -35,14 +86,6 @@
             <translation>Datei wird verkleinert</translation>
         </message>
         <message>
-            <source>There is not enough space in %1.</source>
-            <translation>In %1 ist nicht genug Platz.</translation>
-        </message>
-        <message>
-            <source>Writing the catalog anew, this cannot be interrupted</source>
-            <translation>Schreibt den Katalog neu, das lässt sich nicht unterbrechen</translation>
-        </message>
-        <message>
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
@@ -66,8 +109,8 @@
             <translation>Der Katalog stammt von einer neueren Thumbarium-Version.</translation>
         </message>
         <message>
-            <source>The catalog was made by an older version of Thumbarium and cannot be converted: %1</source>
-            <translation>Der Katalog stammt von einer älteren Version von Thumbarium und lässt sich nicht umstellen: %1</translation>
+            <source>The catalog was made by an older version of Thumbarium. Please make a new one and read the media again.</source>
+            <translation>Der Katalog stammt von einer älteren Version von Thumbarium. Bitte einen neuen anlegen und die Medien noch einmal einlesen.</translation>
         </message>
         <message>
             <source>The catalog is protected with a password.</source>
@@ -84,10 +127,6 @@
         <message>
             <source>The catalog is damaged.</source>
             <translation>Der Katalog ist beschädigt.</translation>
-        </message>
-        <message>
-            <source>It is write-protected. Copy it to a place where it can be written.</source>
-            <translation>Er ist schreibgeschützt. Bitte dorthin kopieren, wo geschrieben werden kann.</translation>
         </message>
         <message>
             <source>The existing file cannot be replaced.</source>
@@ -223,6 +262,41 @@
         <message>
             <source>not read yet</source>
             <translation>noch nicht gelesen</translation>
+        </message>
+    </context>
+    <context>
+        <name>FileType</name>
+        <message>
+            <source>Photos</source>
+            <translation>Fotos</translation>
+        </message>
+        <message>
+            <source>RAW photos</source>
+            <translation>RAW-Fotos</translation>
+        </message>
+        <message>
+            <source>Films</source>
+            <translation>Filme</translation>
+        </message>
+        <message>
+            <source>Music</source>
+            <translation>Musik</translation>
+        </message>
+        <message>
+            <source>PDF</source>
+            <translation>PDF</translation>
+        </message>
+        <message>
+            <source>Texts</source>
+            <translation>Texte</translation>
+        </message>
+        <message>
+            <source>Office documents and e-books</source>
+            <translation>Office-Dokumente und E-Books</translation>
+        </message>
+        <message>
+            <source>Archives</source>
+            <translation>Archive</translation>
         </message>
     </context>
     <context>
@@ -590,26 +664,6 @@
             <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen oder erkennt dieser Rechner das Medium nicht, wähle seinen Ordner.</translation>
         </message>
         <message>
-            <source>Compact catalog</source>
-            <translation>Katalog komprimieren</translation>
-        </message>
-        <message>
-            <source>This catalog comes from an older version. Shall it be written anew? On a network drive searching is several times faster then.</source>
-            <translation>Dieser Katalog stammt aus einer älteren Version. Soll er neu geschrieben werden? Auf einem Netzlaufwerk ist die Suche danach mehrfach schneller.</translation>
-        </message>
-        <message>
-            <source>The whole file (%1) is copied once. This cannot be interrupted, and nobody else may use the catalog meanwhile.</source>
-            <translation>Die ganze Datei (%1) wird einmal kopiert. Das lässt sich nicht unterbrechen, und niemand sonst darf den Katalog währenddessen benutzen.</translation>
-        </message>
-        <message>
-            <source>Write anew</source>
-            <translation>Neu schreiben</translation>
-        </message>
-        <message>
-            <source>Only compact</source>
-            <translation>Nur komprimieren</translation>
-        </message>
-        <message>
             <source>Alpha version: for trying out, not for the only copy of anything.</source>
             <translation>Alpha-Version: zum Ausprobieren, noch nicht für den Alltag.</translation>
         </message>
@@ -908,6 +962,21 @@
                 <numerusform>%n Datei</numerusform>
                 <numerusform>%n Dateien</numerusform>
             </translation>
+        </message>
+    </context>
+    <context>
+        <name>OutdateJob</name>
+        <message>
+            <source>Looking for files that would look different</source>
+            <translation>Sucht Dateien, die jetzt anders aussehen würden</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation>In den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+        <message>
+            <source>Applying settings</source>
+            <translation>Einstellungen übernehmen</translation>
         </message>
     </context>
     <context>
@@ -1238,24 +1307,48 @@
             <translation>Einstellungen dieses Katalogs</translation>
         </message>
         <message>
+            <source>Own fields for this suffix</source>
+            <translation>Eigene Felder für diese Endung</translation>
+        </message>
+        <message>
+            <source>These fields are offered when you enter details for a file, one in each line.</source>
+            <translation>Diese Felder werden beim Eintragen von Angaben zu einer Datei angeboten, eines je Zeile.</translation>
+        </message>
+        <message>
+            <source>The longest side is given. Larger previews make the catalog file larger. A suffix may have other values than its group; these are shown in bold.</source>
+            <translation>Angegeben ist die längste Seite. Größere Vorschauen machen die Katalogdatei größer. Eine Endung darf andere Werte haben als ihre Gruppe, solche stehen in Fettschrift.</translation>
+        </message>
+        <message>
+            <source>Previews:</source>
+            <translation>Vorschauen:</translation>
+        </message>
+        <message>
+            <source>Fields for details:</source>
+            <translation>Felder für Angaben:</translation>
+        </message>
+        <message>
+            <source>Like the group (%1)</source>
+            <translation>Wie die Gruppe (%1)</translation>
+        </message>
+        <message>
+            <source>Default (%1)</source>
+            <translation>Vorgabe (%1)</translation>
+        </message>
+        <message>
             <source> pixels</source>
             <translation> Pixel</translation>
         </message>
         <message>
-            <source>The longest side is given. Larger previews make the catalog file larger. Changes apply to files read from now on.</source>
-            <translation>Angegeben ist die längste Seite. Größere Vorschauen machen die Katalogdatei größer. Änderungen gelten für Dateien, die ab jetzt gelesen werden.</translation>
+            <source>Shall the files that are already in the catalog be read again with these settings?</source>
+            <translation>Sollen die Dateien, die schon im Katalog sind, mit diesen Einstellungen neu gelesen werden?</translation>
+        </message>
+        <message>
+            <source>They keep their previews until then. &quot;Continue&quot; in the status bar reads them as soon as their medium is connected. Otherwise the settings apply to files read from now on.</source>
+            <translation>Bis dahin behalten sie ihre Vorschauen. „Fortsetzen“ in der Statuszeile liest sie, sobald ihr Medium angeschlossen ist. Sonst gelten die Einstellungen für Dateien, die ab jetzt gelesen werden.</translation>
         </message>
         <message>
             <source>Thumbnails:</source>
             <translation>Vorschaubilder:</translation>
-        </message>
-        <message>
-            <source>Photo previews:</source>
-            <translation>Foto-Vorschauen:</translation>
-        </message>
-        <message>
-            <source>PDF previews (page 1):</source>
-            <translation>PDF-Vorschauen (Seite 1):</translation>
         </message>
         <message>
             <source>Film pictures:</source>

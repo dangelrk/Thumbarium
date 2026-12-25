@@ -21,12 +21,14 @@ class QIODevice;
 
 struct MediaSettings {
 	int thumbSize	   = 256;	// longest side of the overview thumbnail
-	int previewSize	   = 800;	// longest side of the photo preview
-	int documentSize   = 1280;	// longest side of the first page of a PDF
+	int previewSize	   = 800;	// longest side of a photo, page or cover
 	int frameSize	   = 480;	// longest side of a film frame
 	int framesPerVideo = 10;
 	int quality		   = 50;	// JPEG
 };
+
+// The settings for a type of file, which is known only after a look at its content
+typedef std::function<MediaSettings(FileType::Generic)> SettingsFunction;
 
 struct MediaPreview {
 	// stored in the catalog, never renumber
@@ -45,6 +47,7 @@ struct MediaPreview {
 
 struct MediaResult {
 	bool				 ok = false;
+	FileType::Generic	 type = FileType::GT_UNKNOWN;	// by its content
 	bool				 notMedia = false;	// the extension was misleading
 	QString				 error;
 	QByteArray			 fingerprint;		// see mediareader.cpp
@@ -103,7 +106,8 @@ struct ReadOptions {
 
 namespace MediaReader
 {
-	MediaResult read(const QString &fileName, FileType::Generic type, const MediaSettings &settings, const StopFunction &stop, const ReadOptions &options = ReadOptions());
+	// "type" is what the name says
+	MediaResult read(const QString &fileName, FileType::Generic type, const SettingsFunction &settingsFor, const StopFunction &stop, const ReadOptions &options = ReadOptions());
 
 	// shared by the readers
 	void		 readImage(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);

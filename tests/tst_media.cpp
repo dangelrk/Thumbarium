@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Ronny Krueger
 
+#include "catalogsettings.h"
 #include "mediareader.h"
 #include "testfiles.h"
 
@@ -51,11 +52,19 @@ class TestMedia : public QObject
 		QTemporaryDir mDir;
 		MediaSettings mSettings;
 
+		SettingsFunction fixed() const
+		{
+			return [settings = mSettings](FileType::Generic type) {
+				const MediaSettings usual;
+				return ((settings.previewSize == usual.previewSize) && (settings.quality == usual.quality)) ? CatalogSettings::defaults(type) : settings;
+			};
+		}
+
 		MediaResult read(const QString &name, const QByteArray &data)
 		{
 			const QString path = mDir.filePath(name);
 			if(!TestFiles::write(path, data)) return MediaResult();
-			return MediaReader::read(path, FileType::fromFileName(name), mSettings, [] { return false; });
+			return MediaReader::read(path, FileType::fromFileName(name), fixed(), [] { return false; });
 		}
 };
 
@@ -154,13 +163,13 @@ void TestMedia::filmCancelled()
 	QVERIFY(TestFiles::write(path, TestFiles::avi(320, 240, 100, 5)));
 
 	int calls = 0;
-	const MediaResult result = MediaReader::read(path, FileType::GT_VIDEO, mSettings, [&calls] { return ++calls > 20; });
+	const MediaResult result = MediaReader::read(path, FileType::GT_VIDEO, fixed(), [&calls] { return ++calls > 20; });
 	QVERIFY(result.previews.size() < mSettings.framesPerVideo);
 }
 
 void TestMedia::document()
 {
-	mSettings.documentSize = 1000;		// independent of the size for photos
+	mSettings.previewSize = 1000;
 	const MediaResult result = read("a.pdf", TestFiles::pdf(3, 595, 842));
 	mSettings = MediaSettings();
 
@@ -260,7 +269,7 @@ void TestMedia::documentStopped()
 
 	QElapsedTimer timer;
 	timer.start();
-	const MediaResult result = MediaReader::read(path, FileType::GT_DOCUMENT, mSettings, [&timer] { return timer.elapsed() > 1500; });
+	const MediaResult result = MediaReader::read(path, FileType::GT_DOCUMENT, fixed(), [&timer] { return timer.elapsed() > 1500; });
 	QVERIFY(!result.ok);
 	QVERIFY(timer.elapsed() >= 1500);		// really busy until then
 	QVERIFY2(timer.elapsed() < 6000, qPrintable(QString::number(timer.elapsed())));
@@ -327,7 +336,7 @@ void TestMedia::music()
 	// nobody needs the picture: the key says which one it is
 	ReadOptions options;
 	options.wantCover = [&](const QByteArray &key) { return key != result.coverKey; };
-	const MediaResult second = MediaReader::read(mDir.filePath("a.flac"), FileType::GT_AUDIO, mSettings, [] { return false; }, options);
+	const MediaResult second = MediaReader::read(mDir.filePath("a.flac"), FileType::GT_AUDIO, fixed(), [] { return false; }, options);
 	QVERIFY(second.ok);
 	QVERIFY(second.previews.isEmpty());
 	QCOMPARE(second.coverKey, result.coverKey);
@@ -343,7 +352,7 @@ void TestMedia::smallPhotoFirst()
 	options.quick = true;
 	const auto quick = [&](const QString &name, const QByteArray &data) {
 		TestFiles::write(mDir.filePath(name), data);
-		return MediaReader::read(mDir.filePath(name), FileType::GT_IMAGE, mSettings, [] { return false; }, options);
+		return MediaReader::read(mDir.filePath(name), FileType::GT_IMAGE, fixed(), [] { return false; }, options);
 	};
 	const QByteArray filler(600 * 1024, '\0');
 
@@ -469,7 +478,7 @@ void TestMedia::stopped()
 	const QString path = mDir.filePath("large.jpg");
 	QVERIFY(TestFiles::write(path, QByteArray(200 * 1024 * 1024, 'x')));
 	int asked = 0;
-	QVERIFY(!MediaReader::read(path, FileType::GT_IMAGE, mSettings, [&asked] { asked++; return true; }).ok);
+	QVERIFY(!MediaReader::read(path, FileType::GT_IMAGE, fixed(), [&asked] { asked++; return true; }).ok);
 	QVERIFY(asked > 0);
 	QVERIFY(asked < 10);
 }
@@ -481,7 +490,7 @@ void TestMedia::unusual()
 	const auto read = [this](const QString &name, const QByteArray &data, FileType::Generic type) {
 		const QString file = mDir.filePath(name);
 		TestFiles::write(file, data);
-		return MediaReader::read(file, type, MediaSettings(), [] { return false; });
+		return MediaReader::read(file, type, [](FileType::Generic) { return MediaSettings(); }, [] { return false; });
 	};
 	const auto header = [](const QByteArray &name, const QByteArray &size, char type) {
 		QByteArray block = name.leftJustified(124, '\0') + size.leftJustified(32, '\0') + type;

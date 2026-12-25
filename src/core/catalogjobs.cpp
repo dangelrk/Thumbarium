@@ -3,10 +3,10 @@
 
 #include "catalogjobs.h"
 
+#include "entryrecord.h"
+
 #include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
-#include <QStorageInfo>
+#include <QSqlError>
 #include <QVariant>
 
 #include <algorithm>
@@ -127,9 +127,56 @@ Job::Result RemoveJob::work()
 	return Succeeded;
 }
 
-bool CompactJob::canConvert(DataBase &db)
+Job::Result OutdateJob::work()
 {
-	return db.isOpen() && (pragmaValue(db, "page_size") < DataBase::PageSize);
+	const int	page = 5000;
+	DataBase	db;
+	JobProgress state;
+	QStringList types;
+
+	for(FileType::Generic group : FileType::groups()) if(CatalogSettings::uses(group) != 0) types << QString::number(static_cast<int>(group));
+	state.step = tr("Looking for files that would look different");
+	report(state, true);
+
+	db.setFile(mCatalog);
+	if(!db.init() || !db.open()) return fail(db.errorText());
+	const QString error = tr("The catalog cannot be written.");
+	QSqlQuery	  query = db.newQuery(), mark = db.newQuery();
+	query.setForwardOnly(true);
+	if(!query.exec("SELECT max(id) FROM Entry") || !query.next()) return fail(error);
+	const DataBase::Id highest = query.value(0).toLongLong();
+	query.finish();
+
+	query.prepare("SELECT id, filename, generictype FROM Entry WHERE id > ? AND id <= ? AND status = 0 AND generictype IN (" + types.join(", ") + ")");
+	mark.prepare(QString("UPDATE Entry SET status = %1 WHERE id = ? AND status = 0").arg(static_cast<int>(EntryRecord::ES_OUTDATED)));
+	for(DataBase::Id last = 0; last < highest; last += page) {
+		if(isCancelled()) return Cancelled;
+		// reads and writes in one go: numbers of removed files are given again
+		if(!db.beginTransaction()) return fail(error);
+		QList<DataBase::Id> files;
+		query.bindValue(0, last);
+		query.bindValue(1, last + page);
+		bool ok = query.exec();
+		while(ok && query.next()) {
+			if(!mAfter.looksSame(mBefore, query.value(1).toString(), static_cast<FileType::Generic>(query.value(2).toInt()))) files << query.value(0).toLongLong();
+		}
+		ok = ok && !query.lastError().isValid();
+		query.finish();
+		for(qsizetype i = 0; ok && (i < files.size()); i++) {
+			mark.bindValue(0, files.at(i));
+			ok = mark.exec();
+		}
+		if(!ok || !db.commit()) {
+			db.rollback();
+			return fail(error);
+		}
+		mFiles		  += files.size();
+		state.count	   = mFiles;
+		state.fraction = qMin(1.0, static_cast<double>(last + page) / highest);
+		report(state);
+	}
+
+	return Succeeded;
 }
 
 Job::Result CompactJob::work()
@@ -138,29 +185,6 @@ Job::Result CompactJob::work()
 
 	db.setFile(mCatalog);
 	if(!db.init() || !db.open()) return fail(db.errorText());
-	if(mConvert && canConvert(db)) {
-		// a copy is made among the temporary files, then the old content is saved
-		// next to the catalog in case something happens
-		const qint64 size = QFileInfo(mCatalog).size();
-#ifdef Q_OS_WIN
-		const QString temporary = QDir::tempPath();
-#else
-		const QString temporary = qEnvironmentVariable("SQLITE_TMPDIR", "/var/tmp");		// where SQLite looks first
-#endif
-		const QString folder = QFileInfo(mCatalog).absolutePath();
-		const bool	  both	 = (QStorageInfo(temporary) == QStorageInfo(folder));
-		for(const QString &place : {temporary, folder}) {
-			const QStorageInfo volume(place);
-			if(volume.isValid() && (volume.bytesAvailable() < (size + size / 10) * (both ? 2 : 1))) return fail(tr("There is not enough space in %1.").arg(QDir::toNativeSeparators(place)));
-		}
-		JobProgress state;
-		state.step = tr("Writing the catalog anew, this cannot be interrupted");
-		report(state, true);
-		QSqlQuery query = db.newQuery();
-		// the changed pages go to the disk before the end, all of them would not fit into memory
-		if(!query.exec("PRAGMA cache_spill = ON") || !query.exec(QString("PRAGMA page_size = %1").arg(DataBase::PageSize)) || !query.exec("VACUUM")) return fail(tr("The catalog cannot be written."));
-		return Succeeded;
-	}
 	if(!releasePages(db, *this, [this](const JobProgress &progress) { report(progress); })) return fail(tr("The catalog cannot be written."));
 
 	return isCancelled() ? Cancelled : Succeeded;

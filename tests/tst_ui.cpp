@@ -3,9 +3,11 @@
 
 #include "appsettings.h"
 #include "catalogjobs.h"
+#include "entrymeta.h"
 #include "jobbar.h"
 #include "mainwin.h"
 #include "mediumwin.h"
+#include "metawin.h"
 #include "passwordwin.h"
 #include "resample.h"
 #include "previewwin.h"
@@ -31,6 +33,7 @@
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTreeWidget>
 #include <QWheelEvent>
 #include <QTimeZone>
@@ -68,6 +71,8 @@ class TestUi : public QObject
 		void regexSearch();
 		void settingsChoices();
 		void typeChoices();
+		void detailsDialog();
+		void detailsInWindow();
 		void unwantedQuestion();
 		void dialogs();
 		void aboutBox();
@@ -902,6 +907,124 @@ void TestUi::settingsChoices()
 	QCOMPARE(saved.media(FileType::GT_DOCUMENT).previewSize, 1280);
 	QCOMPARE(saved.values(films).fields.has_value(), true);
 	QVERIFY(!saved.values("mkv").fields);
+}
+
+void TestUi::detailsDialog()
+{
+	QList<EntryMeta::Edit> written;
+	QString				   error;
+	int					   calls = 0;
+	const auto save = [&](const QList<EntryMeta::Edit> &edits, const MetaWin::DoneFunction &done) {
+		written = edits;
+		calls++;
+		done(error);
+	};
+	const auto value = [](MetaWin &win, int row) { return qobject_cast<QLineEdit *>(win.findChild<QTableWidget *>("details")->cellWidget(row, 1)); };
+	const auto name	 = [](MetaWin &win, int row) { return qobject_cast<QComboBox *>(win.findChild<QTableWidget *>("details")->cellWidget(row, 0)); };
+
+	MetaWin win({"Cast", "Year"}, "a.mkv", 1, save);
+	win.accept();
+	QCOMPARE(calls, 0);		// it does not know yet what is in the catalog
+	win.setFields({{"Mood", {"good"}, false}});
+	QCOMPARE(win.findChild<QTableWidget *>("details")->rowCount(), 3);
+	QVERIFY(win.edits().isEmpty());
+	value(win, 1)->setText(" One ");
+	win.findChild<QPushButton *>("addField")->click();
+	name(win, 3)->setEditText("Cast");
+	value(win, 3)->setText("Two");
+	value(win, 0)->clear();
+
+	// it stays open with everything in it when the catalog cannot be written
+	win.show();
+	error = "no";
+	answer(200, QMessageBox::Ok);
+	win.accept();
+	QVERIFY(win.isVisible());
+	QCOMPARE(value(win, 3)->text(), QString("Two"));
+	error.clear();
+	win.accept();
+	QVERIFY(!win.isVisible());
+	QCOMPARE(calls, 2);
+	QCOMPARE(written.size(), 2);
+	QCOMPARE(written.at(0).name, QString("Mood"));
+	QVERIFY(written.at(0).values.isEmpty());
+	QCOMPARE(written.at(1).values, QStringList({"One", "Two"}));
+
+	// several files: only what was changed
+	MetaWin many({"Cast"}, "a.mkv", 5, save);
+	many.setFields({{"Cast", {}, true}, {"Year", {"1984"}, false}, {"Mood", {}, true}});
+	QVERIFY(many.edits().isEmpty());
+	value(many, 1)->setText("1985");
+	value(many, 2)->setText("bad");
+	QCOMPARE(many.edits().size(), 2);
+	QVERIFY(!many.edits().at(1).add);
+	shot(&many, "9-details");
+	MetaWin added({}, "a.mkv", 5, save);
+	added.setFields({{"Cast", {}, true}});
+	added.findChild<QPushButton *>("addField")->click();
+	name(added, 1)->setEditText("Cast");
+	value(added, 1)->setText("Three");
+	QCOMPARE(added.edits().size(), 1);
+	QVERIFY(added.edits().at(0).add);		// besides the different ones
+}
+
+void TestUi::detailsInWindow()
+{
+	QVERIFY(fill("own.thumbarium", 300));
+	const QString file = mDir.filePath("own.thumbarium");
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+	QVERIFY(findAll(win));
+	QListView *list = win.findChild<QListView *>("files");
+	list->setCurrentIndex(win.entries()->index(10));
+	list->selectionModel()->select(QItemSelection(win.entries()->index(10), win.entries()->index(19)), QItemSelectionModel::ClearAndSelect);
+
+	QTimer fill;
+	connect(&fill, &QTimer::timeout, &win, [] {
+		MetaWin *dialog = qobject_cast<MetaWin *>(QApplication::activeModalWidget());
+		if(dialog == nullptr) return;
+		QTableWidget *table = dialog->findChild<QTableWidget *>("details");
+		if(!table->isEnabled() || (table->rowCount() == 0)) return;
+		qobject_cast<QComboBox *>(table->cellWidget(0, 0))->setEditText("Place");
+		qobject_cast<QLineEdit *>(table->cellWidget(0, 1))->setText("Musterstadt");
+		dialog->accept();
+	});
+	fill.start(30);
+	QVERIFY(QMetaObject::invokeMethod(&win, "editDetails"));
+	fill.stop();
+	DataBase db;
+	QVERIFY(db.init());
+	db.setFile(file);
+	QVERIFY(db.open());
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("SELECT count(*) FROM Meta WHERE name = 'Place'") && query.next());
+	QCOMPARE(query.value(0).toInt(), 10);
+	query.finish();
+
+	// all of them are still chosen after the list was read again
+	win.entries()->setSorting(EntryModel::SortSize, Qt::DescendingOrder);
+	QVERIFY(ready(win));
+	QCOMPARE(list->selectionModel()->selectedIndexes().size(), 10);
+
+	// found by what was entered
+	win.findChild<QLineEdit *>("search")->setText("musterst");
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->fileCount(), 10, 20000);
+	list->setCurrentIndex(win.entries()->index(0));
+	const QList<QLabel *> labels = win.findChild<DetailPanel *>()->findChildren<QLabel *>();
+	QTRY_VERIFY(std::any_of(labels.cbegin(), labels.cend(), [](const QLabel *label) { return label->text().contains("Musterstadt"); }));
+
+	// closing waits for what is not written yet
+	QVERIFY(db.beginTransaction());
+	bool written = false;
+	win.write([](DataBase &other) {
+		QSqlQuery change = other.newQuery();
+		return change.exec("UPDATE Meta SET value = 'Neustadt'");
+	}, [&written](bool ok) { written = ok; });
+	QTimer::singleShot(700, &win, [&db] { db.rollback(); });
+	win.close();
+	QVERIFY(written);
+	QVERIFY(!win.isVisible());
 }
 
 void TestUi::typeChoices()

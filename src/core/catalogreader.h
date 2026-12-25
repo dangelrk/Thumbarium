@@ -9,7 +9,8 @@
 #include <memory>
 
 // Reads the catalog in a thread of its own with its own connection, so that the
-// window never waits for a disk or a network. Tasks run one after the other.
+// window never waits for a disk or a network. Tasks run one after the other. They
+// may write as well, see MainWin::write().
 // Lives in the main thread.
 class CatalogReader
 {

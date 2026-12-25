@@ -6,6 +6,7 @@
 #include <QWidget>
 
 #include "entrydetail.h"
+#include "entrymeta.h"
 #include "entrymodel.h"
 #include "previewview.h"
 
@@ -31,12 +32,14 @@ class DetailPanel : public QWidget
 	signals:
 		void previewRequested();
 		void openRequested();
+		void editRequested();
 		void failed();		// the catalog cannot be read
 
 	private:
 		struct Data {
 			bool				  known = false;
 			EntryDetail			  detail;
+			EntryMeta::Values	  own;		// what people entered
 			PreviewView::Pictures pictures;
 			qint64				  modified = 0;
 			QString				  error;
@@ -48,6 +51,7 @@ class DetailPanel : public QWidget
 		QString		 mRows;
 		QString		 mPlace;		// the first ones
 		QPushButton *mOpen;
+		QPushButton *mEdit;
 		QTimer		*mClear;		// what was there before stays for a moment
 		DataBase::Id mEntry = 0;
 		int			 mFailures = 0;		// of this file

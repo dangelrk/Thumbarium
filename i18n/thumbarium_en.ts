@@ -156,6 +156,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Edit details ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Place:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -445,6 +449,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>&amp;Edit details ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>&amp;Descending</source>
             <translation type="unfinished"></translation>
         </message>
@@ -599,6 +607,13 @@
                 <numerusform>%n files</numerusform>
             </translation>
         </message>
+        <message numerus="yes">
+            <source>%n selected</source>
+            <translation>
+                <numerusform>%n selected</numerusform>
+                <numerusform>%n selected</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Create a new catalog or open an existing one.</source>
             <translation type="unfinished"></translation>
@@ -628,6 +643,33 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Writing to the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>What you changed last is not in the catalog yet, it cannot be written just now.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Keep waiting</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Discard changes</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) are no longer in the catalog as they were, nothing was written for them.</source>
+            <translation>
+                <numerusform>%n file is no longer in the catalog as it was, nothing was written for it.</numerusform>
+                <numerusform>%n files are no longer in the catalog as they were, nothing was written for them.</numerusform>
+            </translation>
+        </message>
+        <message>
             <source>The catalog does not know yet where &quot;%1&quot; is. Please use &quot;Refresh medium&quot; once and choose its folder.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -655,16 +697,16 @@
             <source>Refresh all the same</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>Remove the missing files from the catalog? Their previews and the details you entered are lost then.</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message numerus="yes">
             <source>%n file(s) in the catalog are of types that are no longer chosen.</source>
             <translation>
                 <numerusform>%n file in the catalog is of a type that is no longer chosen.</numerusform>
                 <numerusform>%n files in the catalog are of types that are no longer chosen.</numerusform>
             </translation>
-        </message>
-        <message>
-            <source>Remove them from the catalog? Their previews are lost then. The files on the medium itself are not touched. If they stay, they are not read any more.</source>
-            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>Keep</source>
@@ -680,6 +722,10 @@
         </message>
         <message>
             <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Remove &quot;%1&quot; with all its previews and the details you entered from the catalog?</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -743,10 +789,6 @@
         </message>
         <message>
             <source>Refresh medium</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Remove the missing files from the catalog? Their previews are lost then.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -841,6 +883,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Remove them from the catalog? Their previews and the details you entered are lost then. The files on the medium itself are not touched. If they stay, they are not read any more.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>New place of &quot;%1&quot;</source>
             <translation type="unfinished"></translation>
         </message>
@@ -850,10 +896,6 @@
         </message>
         <message>
             <source>Remove medium</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Remove &quot;%1&quot; and all its previews from the catalog?</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -968,6 +1010,60 @@
         </message>
         <message>
             <source>The catalog cannot be written.</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>MetaWin</name>
+        <message>
+            <source>Details</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s)</source>
+            <translation>
+                <numerusform>%n file</numerusform>
+                <numerusform>%n files</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Field</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Value</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Add field</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Remove field</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The same field may be there several times, e.g. for several actors. The details are kept in the catalog, the file itself is not changed.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Only what you change here is changed, everything else stays as it is in each file. The details are kept in the catalog, the files themselves are not changed.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Reading the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>(different values)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Please enter a field for &quot;%1&quot;.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Writing to the catalog ...</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

@@ -43,6 +43,10 @@ class MainWin : public QMainWindow
 		bool useCatalog(const QString &fileName, bool create, const QString &password = QString());
 		bool startJob(Job *job, const std::function<void()> &finished = nullptr);
 
+		// Writes in the background: a scan may be writing just now. "done" tells
+		// whether it worked. "task" may run again after an error.
+		void write(const std::function<bool(DataBase &)> &task, const std::function<void(bool)> &done);
+
 		EntryModel *entries() const { return mEntries; }
 		bool		isLoading() const { return mFoldersLoading || mEntries->isBusy(); }
 
@@ -77,6 +81,7 @@ class MainWin : public QMainWindow
 		void goUp();
 		void openOriginal();
 		void openFolder();
+		void editDetails();
 		void jobFinished();
 
 	private:
@@ -88,13 +93,17 @@ class MainWin : public QMainWindow
 		// One for each purpose, so that nothing waits for something slow. The window
 		// itself uses mDB only when the user changes something.
 		struct Readers {
-			explicit Readers(const QString &file) : list(file), thumbs(file), detail(file), folders(file), slow(file) {}
-			~Readers() { for(CatalogReader *reader : {&list, &thumbs, &detail, &folders, &slow}) reader->quit(); }
+			explicit Readers(const QString &file) : list(file), thumbs(file), detail(file), folders(file), slow(file), writer(file) {}
+			~Readers() { for(CatalogReader *reader : {&list, &thumbs, &detail, &folders, &slow, &writer}) reader->quit(); }
 
 			CatalogReader list, thumbs, detail, folders;
 			CatalogReader slow;		// file types and the like
+			CatalogReader writer;	// what the user changed
 		};
 		std::unique_ptr<Readers> mReaders;
+
+		bool finishWrites();		// before the catalog is closed; false: the user wants to stay
+		int	 mWriting = 0;			// not done yet
 
 		// a medium that is not read to the end
 		struct Unfinished {
@@ -133,7 +142,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
-		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder;
+		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails;
 
 		void		 createActions();
 		QTimer		*mLive;				// shows what a job has done so far
@@ -149,6 +158,7 @@ class MainWin : public QMainWindow
 		bool				mAnother	 = false;	// another list comes: forget the place in this one
 		DataBase::Id		mKeepEntry	 = 0;		// to be selected again
 		bool				mKeepFolder	 = false;	// ... which is one
+		QSet<DataBase::Id>	mKeepFiles;				// all that were selected, if there were several
 		bool				mKeepVisible = false;
 		int					mKeepScroll	 = 0;
 		DataBase::Id		mKeepTop	 = 0;		// the first one on the screen
@@ -183,6 +193,7 @@ class MainWin : public QMainWindow
 		void		 setThumbSize(int size);
 		void		 chooseThumb(DataBase::Id entry, qint64 ms, bool reload);
 		void		 refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder = false, bool contentOnly = false);
+		QList<EntryModel::Item> selectedFiles() const;
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(EntryModel::Item item, bool folderOnly);

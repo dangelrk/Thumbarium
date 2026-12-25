@@ -23,13 +23,15 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - alles in einer einzigen Katalogdatei (`*.thumbarium`, SQLite), die man
   kopieren und mitnehmen kann
 - auf Wunsch mit Passwort: Bilder und persönliche Angaben (Kamera, Ort, Titel,
-  Autor, Album und Inhaltsangabe) werden dann verschlüsselt, Datei- und Ordnernamen bleiben lesbar
+  Autor, Album, Inhaltsangabe und alle eigenen Angaben) werden dann verschlüsselt, Datei- und Ordnernamen bleiben lesbar
 - ein neuer Katalog nimmt nichts auf, bevor Dateitypen gewählt sind: ganze Gruppen
   oder einzelne Endungen, für den Katalog und auf Wunsch anders für ein Medium.
   So entstehen aus einem Ordner ein Katalog für Bilder und einer für Filme
 - Größe, Qualität und Zahl der Vorschaubilder lassen sich für jede Art von Datei
   und sogar für einzelne Endungen einstellen
-- Suche nach Namen, Titeln, Interpreten und Alben, auch mit regulären Ausdrücken,
+- eigene Angaben zu jeder Datei (Darsteller, Produktionsjahr, Ort, was immer gebraucht
+  wird), auch für mehrere Dateien auf einmal; sie stehen nur im Katalog
+- Suche nach Namen, Titeln, Interpreten, Alben und eigenen Angaben, auch mit regulären Ausdrücken,
   Filter nach Dateityp und Datum; Treffer erscheinen schon während der Suche
 - komplett offline, kein Netzwerkzugriff
 - die Originale werden nur gelesen, nie verändert

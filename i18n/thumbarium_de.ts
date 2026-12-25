@@ -156,6 +156,10 @@
             <translation>Original öffnen</translation>
         </message>
         <message>
+            <source>Edit details ...</source>
+            <translation>Angaben bearbeiten ...</translation>
+        </message>
+        <message>
             <source>Place:</source>
             <translation>Ort:</translation>
         </message>
@@ -445,6 +449,10 @@
             <translation>Or&amp;dner öffnen</translation>
         </message>
         <message>
+            <source>&amp;Edit details ...</source>
+            <translation>&amp;Angaben bearbeiten ...</translation>
+        </message>
+        <message>
             <source>&amp;Descending</source>
             <translation>&amp;Absteigend</translation>
         </message>
@@ -599,6 +607,13 @@
                 <numerusform>%n Dateien</numerusform>
             </translation>
         </message>
+        <message numerus="yes">
+            <source>%n selected</source>
+            <translation>
+                <numerusform>%n ausgewählt</numerusform>
+                <numerusform>%n ausgewählt</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Create a new catalog or open an existing one.</source>
             <translation>Lege einen neuen Katalog an oder öffne einen vorhandenen.</translation>
@@ -628,6 +643,33 @@
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
         <message>
+            <source>Writing to the catalog ...</source>
+            <translation>Schreibt in den Katalog ...</translation>
+        </message>
+        <message>
+            <source>What you changed last is not in the catalog yet, it cannot be written just now.</source>
+            <translation>Die letzten Änderungen stehen noch nicht im Katalog, er lässt sich gerade nicht schreiben.</translation>
+        </message>
+        <message>
+            <source>Keep waiting</source>
+            <translation>Weiter warten</translation>
+        </message>
+        <message>
+            <source>Discard changes</source>
+            <translation>Änderungen verwerfen</translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation>Angaben</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) are no longer in the catalog as they were, nothing was written for them.</source>
+            <translation>
+                <numerusform>%n Datei steht nicht mehr wie vorher im Katalog, für sie wurde nichts geschrieben.</numerusform>
+                <numerusform>%n Dateien stehen nicht mehr wie vorher im Katalog, für sie wurde nichts geschrieben.</numerusform>
+            </translation>
+        </message>
+        <message>
             <source>The catalog does not know yet where &quot;%1&quot; is. Please use &quot;Refresh medium&quot; once and choose its folder.</source>
             <translation>Der Katalog weiß noch nicht, wo „%1“ liegt. Bitte einmal „Medium auffrischen“ wählen und den Ordner angeben.</translation>
         </message>
@@ -655,16 +697,16 @@
             <source>Refresh all the same</source>
             <translation>Trotzdem auffrischen</translation>
         </message>
+        <message>
+            <source>Remove the missing files from the catalog? Their previews and the details you entered are lost then.</source>
+            <translation>Die fehlenden Dateien aus dem Katalog entfernen? Dann gehen ihre Vorschauen und deine Angaben dazu verloren.</translation>
+        </message>
         <message numerus="yes">
             <source>%n file(s) in the catalog are of types that are no longer chosen.</source>
             <translation>
                 <numerusform>%n Datei im Katalog hat einen Typ, der nicht mehr gewählt ist.</numerusform>
                 <numerusform>%n Dateien im Katalog haben Typen, die nicht mehr gewählt sind.</numerusform>
             </translation>
-        </message>
-        <message>
-            <source>Remove them from the catalog? Their previews are lost then. The files on the medium itself are not touched. If they stay, they are not read any more.</source>
-            <translation>Aus dem Katalog entfernen? Dann gehen ihre Vorschauen verloren. Die Dateien auf dem Medium selbst bleiben unberührt. Bleiben sie im Katalog, werden sie nicht mehr gelesen.</translation>
         </message>
         <message>
             <source>Keep</source>
@@ -681,6 +723,10 @@
         <message>
             <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder.</source>
             <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen oder erkennt dieser Rechner das Medium nicht, wähle seinen Ordner.</translation>
+        </message>
+        <message>
+            <source>Remove &quot;%1&quot; with all its previews and the details you entered from the catalog?</source>
+            <translation>„%1“ mit allen Vorschauen und deinen Angaben aus dem Katalog entfernen?</translation>
         </message>
         <message>
             <source>Alpha version: for trying out, not for the only copy of anything.</source>
@@ -744,10 +790,6 @@
         <message>
             <source>Refresh medium</source>
             <translation>Medium auffrischen</translation>
-        </message>
-        <message>
-            <source>Remove the missing files from the catalog? Their previews are lost then.</source>
-            <translation>Sollen die fehlenden Dateien aus dem Katalog entfernt werden? Ihre Vorschauen gehen dabei verloren.</translation>
         </message>
         <message>
             <source>Remove missing</source>
@@ -841,6 +883,10 @@
             <translation>Von seinen %1 Dateien im Katalog sind hier %2 unverändert vorhanden. %3 sind anders, %4 fehlen, %5 sind neu. Es wurde noch nichts geändert.</translation>
         </message>
         <message>
+            <source>Remove them from the catalog? Their previews and the details you entered are lost then. The files on the medium itself are not touched. If they stay, they are not read any more.</source>
+            <translation>Aus dem Katalog entfernen? Dann gehen ihre Vorschauen und deine Angaben dazu verloren. Die Dateien auf dem Medium selbst bleiben unberührt. Bleiben sie im Katalog, werden sie nicht mehr gelesen.</translation>
+        </message>
+        <message>
             <source>New place of &quot;%1&quot;</source>
             <translation>Neuer Ort von „%1“</translation>
         </message>
@@ -851,10 +897,6 @@
         <message>
             <source>Remove medium</source>
             <translation>Medium entfernen</translation>
-        </message>
-        <message>
-            <source>Remove &quot;%1&quot; and all its previews from the catalog?</source>
-            <translation>„%1“ mit allen Vorschauen aus dem Katalog entfernen?</translation>
         </message>
         <message>
             <source>The files on the medium itself are not touched.</source>
@@ -969,6 +1011,60 @@
         <message>
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+    </context>
+    <context>
+        <name>MetaWin</name>
+        <message>
+            <source>Details</source>
+            <translation>Angaben</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s)</source>
+            <translation>
+                <numerusform>%n Datei</numerusform>
+                <numerusform>%n Dateien</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Field</source>
+            <translation>Feld</translation>
+        </message>
+        <message>
+            <source>Value</source>
+            <translation>Wert</translation>
+        </message>
+        <message>
+            <source>Add field</source>
+            <translation>Feld hinzufügen</translation>
+        </message>
+        <message>
+            <source>Remove field</source>
+            <translation>Feld entfernen</translation>
+        </message>
+        <message>
+            <source>The same field may be there several times, e.g. for several actors. The details are kept in the catalog, the file itself is not changed.</source>
+            <translation>Ein Feld darf mehrfach vorkommen, z.B. für mehrere Darsteller. Die Angaben stehen nur im Katalog, die Datei selbst wird nicht geändert.</translation>
+        </message>
+        <message>
+            <source>Only what you change here is changed, everything else stays as it is in each file. The details are kept in the catalog, the files themselves are not changed.</source>
+            <translation>Geändert wird nur, was du hier änderst, alles andere bleibt bei jeder Datei, wie es ist. Die Angaben stehen nur im Katalog, die Dateien selbst werden nicht geändert.</translation>
+        </message>
+        <message>
+            <source>Reading the catalog ...</source>
+            <translation>Liest den Katalog ...</translation>
+        </message>
+        <message>
+            <source>(different values)</source>
+            <translation>(verschiedene Werte)</translation>
+        </message>
+        <message>
+            <source>Please enter a field for &quot;%1&quot;.</source>
+            <translation>Bitte ein Feld für „%1“ eintragen.</translation>
+        </message>
+        <message>
+            <source>Writing to the catalog ...</source>
+            <translation>Schreibt in den Katalog ...</translation>
         </message>
     </context>
     <context>

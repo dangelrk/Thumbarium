@@ -13,6 +13,7 @@
 
 #include "catalogreader.h"
 #include "entryrecord.h"
+#include "entryref.h"
 #include "foldermodel.h"
 
 #include <optional>
@@ -37,6 +38,7 @@ class EntryModel : public QAbstractListModel
 			FileType::Generic	type	 = FileType::GT_UNKNOWN;
 			qint64				size	 = 0;
 			qint64				time	 = 0;		// taken, or else last modified
+			qint64				modified = 0;		// of the file, as the catalog has it
 			qint64				duration = 0;		// ms
 			int					width	 = 0;
 			int					height	 = 0;
@@ -47,6 +49,7 @@ class EntryModel : public QAbstractListModel
 			FolderRecord::Type	folderType = FolderRecord::FR_FOLDER;
 			std::optional<QCollatorSortKey> key;	// of the name, made in the background
 
+			EntryRef ref() const { return {id, folder, name}; }
 			DataBase::Id source() const { return (cover != 0) ? cover : id; }
 			// not read so far, or not to the end
 			bool isWaiting() const { return !isFolder && (status != EntryRecord::ES_OK) && (status != EntryRecord::ES_FAILED); }

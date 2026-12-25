@@ -9,6 +9,7 @@
 #include "cdcatimporter.h"
 #include "icons.h"
 #include "mediumwin.h"
+#include "metawin.h"
 #include "passwordwin.h"
 #include "previewwin.h"
 #include "scanwin.h"
@@ -28,6 +29,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -38,6 +40,8 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPointer>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSemaphore>
@@ -129,6 +133,8 @@ void MainWin::createActions()
 	mOpenOriginal = action(tr("&Open original"), QKeySequence("Ctrl+Return"), &MainWin::openOriginal);
 	mOpenFolder	  = action(tr("Open &folder"), QKeySequence(), &MainWin::openFolder);
 
+	mDetails	  = action(tr("&Edit details ..."), QKeySequence("Ctrl+E"), &MainWin::editDetails);
+
 	mUp = action(tr("One folder &up"), QKeySequence("Alt+Up"), &MainWin::goUp);
 	mDescending = new QAction(tr("&Descending"), this);
 	mDescending->setCheckable(true);
@@ -159,7 +165,7 @@ void MainWin::createActions()
 	view->addSeparator();
 	view->addActions({mShowTags, mTagColors, mEnlarge});
 	view->addSeparator();
-	view->addActions({mPreview, mOpenOriginal, mOpenFolder});
+	view->addActions({mPreview, mDetails, mOpenOriginal, mOpenFolder});
 	menuBar()->addMenu(tr("&Help"))->addAction(mAbout);
 
 	QToolBar *bar = addToolBar(tr("Toolbar"));
@@ -211,7 +217,9 @@ void MainWin::createWidgets()
 	mList->setMouseTracking(true);
 	mList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 	mList->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mList->addActions({mPreview, mOpenOriginal, mOpenFolder});
+	mList->addActions({mPreview, mDetails, mOpenOriginal, mOpenFolder});
+	mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateCount);
 	connect(mList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::entryChanged);
 	// after the view did its part
 	connect(mEntries, &QAbstractItemModel::modelAboutToBeReset, this, &MainWin::keepPlace);
@@ -326,6 +334,7 @@ void MainWin::createWidgets()
 	mDetail->preview()->setChooser([this](DataBase::Id entry, qint64 ms) { chooseThumb(entry, ms, false); });
 	connect(mDetail, &DetailPanel::previewRequested, this, &MainWin::showPreview);
 	connect(mDetail, &DetailPanel::openRequested, this, &MainWin::openOriginal);
+	connect(mDetail, &DetailPanel::editRequested, this, &MainWin::editDetails);
 	connect(mDetail, &DetailPanel::failed, this, &MainWin::unreachable);
 
 	mSplitter = new QSplitter;
@@ -386,6 +395,7 @@ void MainWin::updateIcons()
 	mPreview->setIcon(Icons::get("image"));
 	mOpenOriginal->setIcon(Icons::get("external-link"));
 	mOpenFolder->setIcon(Icons::get("folder"));
+	mDetails->setIcon(Icons::get("pencil"));
 	updateOrder();
 
 	mFolders->updateIcons();
@@ -433,6 +443,7 @@ void MainWin::updateActions()
 	mPreview->setEnabled(entry);
 	mOpenOriginal->setEnabled(media);
 	mOpenFolder->setEnabled(chosen);
+	mDetails->setEnabled(entry);
 	mUp->setEnabled(open && mTree->currentIndex().parent().isValid());
 }
 
@@ -507,10 +518,15 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 		return false;
 	}
 
+	if(!finishWrites()) {
+		delete db;
+		return false;
+	}
 	DataBase *old = mDB;
 	mEntries->setReaders(nullptr, nullptr);
 	mDetail->clear();
 	mReaders.reset();
+	mWriting = 0;
 	mDB = db;
 	const QByteArray before = (old != nullptr) ? old->cipher().catalog() : QByteArray();
 	delete old;
@@ -787,6 +803,7 @@ void MainWin::loadEntries(Loading loading)
 	if(loading == Another) {
 		mAnother   = true;
 		mKeepEntry = 0;
+		mKeepFiles.clear();
 	} else {
 		mFollow = (loading == Filtered);
 		keepPlace();
@@ -810,6 +827,10 @@ void MainWin::keepPlace()
 		mKeepFolder	 = mEntries->item(current.row()).isFolder;
 		mKeepVisible = mList->visualRect(current).intersects(mList->viewport()->rect());
 	}
+	// when it comes back from an empty list there is nothing new to know
+	const QModelIndexList selected = mList->selectionModel()->selectedIndexes();
+	if(!selected.isEmpty()) mKeepFiles.clear();
+	if(selected.size() > 1) for(const QModelIndex &index : selected) if(!mEntries->item(index.row()).isFolder) mKeepFiles << mEntries->item(index.row()).id;
 	mKeepScroll = mList->verticalScrollBar()->value();
 	mKeepTop	= 0;
 	if((mKeepScroll > 0) && (mEntries->rowCount() > 0)) {
@@ -864,6 +885,19 @@ void MainWin::restorePlace()
 		const QSignalBlocker block(mList->selectionModel());
 		mList->setCurrentIndex(mEntries->index(row));
 		mList->selectionModel()->select(mEntries->index(row), QItemSelectionModel::ClearAndSelect);
+		if(!mKeepFiles.isEmpty()) {
+			// in ranges, one by one would take forever
+			QItemSelection files;
+			int			   first = -1;
+			for(int i = mEntries->folderCount(); i <= mEntries->rowCount(); i++) {
+				const bool wanted = (i < mEntries->rowCount()) && mKeepFiles.contains(mEntries->item(i).id);
+				if(wanted && (first < 0)) first = i;
+				if(wanted || (first < 0)) continue;
+				files.select(mEntries->index(first), mEntries->index(i - 1));
+				first = -1;
+			}
+			mList->selectionModel()->select(files, QItemSelectionModel::Select);
+		}
 		if(follow) mList->scrollTo(mEntries->index(row));
 	}
 	// Nothing to show again for the same file: that would take away the picture
@@ -882,6 +916,7 @@ void MainWin::listLoaded(bool quietly)
 	const int row = ((mKeepEntry == 0) || mList->currentIndex().isValid()) ? -1 : mKeepFolder ? mEntries->rowOfFolder(mKeepEntry) : mEntries->rowOf(mKeepEntry);
 	if(row >= 0) mList->setCurrentIndex(mEntries->index(row));
 	mKeepEntry = 0;
+	mKeepFiles.clear();
 	mFollow	   = false;
 	updateInfo();
 
@@ -914,6 +949,8 @@ void MainWin::updateCount()
 
 	if(mEntries->folderCount() > 0) parts << tr("%n folder(s)", nullptr, mEntries->folderCount());
 	if((mEntries->fileCount() > 0) || parts.isEmpty()) parts << tr("%n file(s)", nullptr, mEntries->fileCount()) + (mEntries->hasMore() ? QString("+") : QString());
+	const qsizetype selected = mList->selectionModel()->selectedIndexes().size();
+	if(selected > 1) parts << tr("%n selected", nullptr, static_cast<int>(selected));
 	mCount->setText(parts.join(", "));
 
 	QString hint;
@@ -1013,17 +1050,119 @@ void MainWin::showPreview()
 // writing just now.
 void MainWin::chooseThumb(DataBase::Id entry, qint64 ms, bool reload)
 {
-	mReaders->folders.add([this, entry, ms, reload](const CatalogReader::Reading &reading) {
-		if(!ThumbnailRecord::chooseFrame(&reading.db, entry, ms)) return false;
-		reading.deliver([this, entry, reload] {
-			mEntries->thumbChanged(entry);
-			if(reload && (entry == mDetail->entry())) entryChanged();
+	write([entry, ms](DataBase &db) { return ThumbnailRecord::chooseFrame(&db, entry, ms); }, [this, entry, reload](bool ok) {
+		if(!ok) {
+			QMessageBox::critical(this, tr("Use as thumbnail"), tr("The catalog cannot be written."));
+			entryChanged();
+			return;
+		}
+		mEntries->thumbChanged(entry);
+		if(reload && (entry == mDetail->entry())) entryChanged();
+	});
+}
+
+void MainWin::write(const std::function<bool(DataBase &)> &task, const std::function<void(bool)> &done)
+{
+	if(mReaders == nullptr) return;
+
+	mWriting++;
+	mReaders->writer.add([this, task, done](const CatalogReader::Reading &reading) {
+		if(!task(reading.db)) return false;
+		reading.deliver([this, done] {
+			mWriting--;
+			done(true);
 		});
 		return true;
-	}, [this] {
-		QMessageBox::critical(this, tr("Use as thumbnail"), tr("The catalog cannot be written."));
-		entryChanged();
+	}, [this, done] {
+		mWriting--;
+		done(false);
 	});
+}
+
+bool MainWin::finishWrites()
+{
+	while(mWriting > 0) {
+		QProgressDialog wait(tr("Writing to the catalog ..."), QProgressDialog::tr("Cancel"), 0, 0, this);
+		wait.setWindowModality(Qt::WindowModal);
+		wait.setMinimumDuration(500);
+		QEventLoop loop;
+		QTimer	   look;
+		connect(&look, &QTimer::timeout, &loop, [this, &loop, &wait] { if((mWriting == 0) || wait.wasCanceled()) loop.quit(); });
+		look.start(50);
+		loop.exec();
+		if(mWriting == 0) break;
+
+		wait.reset();
+		QMessageBox box(QMessageBox::Warning, "Thumbarium", tr("What you changed last is not in the catalog yet, it cannot be written just now."), QMessageBox::NoButton, this);
+		QPushButton *again	 = box.addButton(tr("Keep waiting"), QMessageBox::AcceptRole);
+		QPushButton *discard = box.addButton(tr("Discard changes"), QMessageBox::DestructiveRole);
+		QPushButton *back	 = box.addButton(QMessageBox::Cancel);
+		box.setDefaultButton(again);
+		box.setEscapeButton(back);
+		box.exec();
+		if(box.clickedButton() == discard) break;
+		if(box.clickedButton() != again) return mWriting == 0;
+	}
+	return true;
+}
+
+QList<EntryModel::Item> MainWin::selectedFiles() const
+{
+	QList<EntryModel::Item> result;
+	QList<int>				rows;
+
+	const QModelIndexList selected = mList->selectionModel()->selectedIndexes();
+	for(const QModelIndex &index : selected) rows << index.row();
+	std::sort(rows.begin(), rows.end());
+	for(int row : std::as_const(rows)) if(!mEntries->item(row).isFolder) result << mEntries->item(row);
+	return result;
+}
+
+// What people know about a file
+void MainWin::editDetails()
+{
+	const QList<EntryModel::Item> files = selectedFiles();
+	if(files.isEmpty() || (mReaders == nullptr) || (mDB == nullptr)) return;
+
+	QStringList		fields;
+	QList<EntryRef> refs;
+	for(const EntryModel::Item &file : files) {
+		refs << file.ref();
+		if((refs.size() > 1) && (file.type == files.constFirst().type) && (FileType::suffix(file.name) == FileType::suffix(files.constFirst().name))) continue;
+		const QStringList own = mDB->getSettings()->fields(file.name, file.type);
+		for(const QString &field : own) if(!fields.contains(field)) fields << field;
+	}
+
+	const auto save = [this, refs](const QList<EntryMeta::Edit> &edits, const MetaWin::DoneFunction &done) {
+		const auto skipped = std::make_shared<int>(0);
+		write([refs, edits, skipped](DataBase &db) { return EntryMeta::write(&db, refs, edits, *skipped); }, [this, refs, skipped, done](bool ok) {
+			done(ok ? QString() : tr("The catalog cannot be written."));
+			if(ok && (*skipped > 0)) QMessageBox::warning(this, tr("Details"), tr("%n file(s) are no longer in the catalog as they were, nothing was written for them.", nullptr, *skipped));
+			for(const EntryRef &file : refs) if(file.id == mDetail->entry()) entryChanged();
+		});
+	};
+	MetaWin						  dialog(fields, files.constFirst().name, static_cast<int>(files.size()), save, this);
+	const QPointer<MetaWin>		  window(&dialog);
+	const auto					  known = std::make_shared<QList<EntryMeta::Values>>();
+	// after everything that is still to be written
+	write([refs, known](DataBase &db) {
+		known->clear();
+		for(const EntryRef &file : refs) {
+			EntryMeta::Values values;
+			if(!EntryMeta::load(&db, file.id, values)) return false;
+			known->append(values);
+		}
+		return true;
+	}, [this, window, known](bool ok) {
+		if(window == nullptr) return;
+		if(ok) {
+			window->setFields(EntryMeta::common(*known));
+		} else {
+			QMessageBox::critical(window, window->windowTitle(), tr("The catalog cannot be reached. Is its drive connected?"));
+			window->reject();
+		}
+	});
+	dialog.exec();
 }
 
 void MainWin::showStatistics()
@@ -1213,6 +1352,11 @@ void MainWin::closeEvent(QCloseEvent *event)
 		return;
 	}
 
+	if(!finishWrites()) {
+		event->ignore();
+		return;
+	}
+
 	AppSettings settings;
 	settings.setValue("geometry", saveGeometry());
 	settings.setValue("splitter", mSplitter->saveState());
@@ -1269,7 +1413,7 @@ ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Su
 	if((summary.missing == 0) && summary.unreadable.isEmpty()) return confirmUnwanted(summary.unwanted, ScanJob::KeepMissing);		// nothing to decide here
 
 	QMessageBox box(QMessageBox::Question, tr("Refresh medium"), lines.join('\n'), QMessageBox::NoButton, this);
-	if(summary.missing > 0) box.setInformativeText(tr("Remove the missing files from the catalog? Their previews are lost then."));
+	if(summary.missing > 0) box.setInformativeText(tr("Remove the missing files from the catalog? Their previews and the details you entered are lost then."));
 	QPushButton *remove = (summary.missing > 0) ? box.addButton(tr("Remove missing"), QMessageBox::DestructiveRole) : nullptr;
 	QPushButton *keep	= box.addButton((summary.missing > 0) ? tr("Keep missing") : tr("Continue"), QMessageBox::AcceptRole);
 	box.addButton(QMessageBox::Cancel);
@@ -1288,7 +1432,7 @@ ScanJob::Decision MainWin::confirmUnwanted(int files, ScanJob::Decision decision
 	if(mCloseAfterJob) return ScanJob::Cancel;
 
 	QMessageBox box(QMessageBox::Question, tr("Refresh medium"), tr("%n file(s) in the catalog are of types that are no longer chosen.", nullptr, files), QMessageBox::NoButton, this);
-	box.setInformativeText(tr("Remove them from the catalog? Their previews are lost then. The files on the medium itself are not touched. If they stay, they are not read any more."));
+	box.setInformativeText(tr("Remove them from the catalog? Their previews and the details you entered are lost then. The files on the medium itself are not touched. If they stay, they are not read any more."));
 	QPushButton *remove = box.addButton(tr("Remove from catalog"), QMessageBox::DestructiveRole);
 	QPushButton *keep	= box.addButton(tr("Keep"), QMessageBox::AcceptRole);
 	box.addButton(QMessageBox::Cancel);
@@ -1431,7 +1575,7 @@ void MainWin::removeMedium()
 	const DataBase::Id medium = currentMedium(&name);
 	if(medium == FolderRecord::TopLevel) return;
 
-	QMessageBox box(QMessageBox::Warning, tr("Remove medium"), tr("Remove \"%1\" and all its previews from the catalog?").arg(plain(name)), QMessageBox::Cancel, this);
+	QMessageBox box(QMessageBox::Warning, tr("Remove medium"), tr("Remove \"%1\" with all its previews and the details you entered from the catalog?").arg(plain(name)), QMessageBox::Cancel, this);
 	box.setInformativeText(tr("The files on the medium itself are not touched."));
 	QPushButton *remove = box.addButton(tr("Remove"), QMessageBox::DestructiveRole);
 	box.setDefaultButton(QMessageBox::Cancel);

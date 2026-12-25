@@ -65,6 +65,9 @@ DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 	mData = new QLabel;
 	mOpen = new QPushButton(Icons::get("external-link"), tr("Open original"));	// with the icon at once, or the window grows later
 
+	mEdit = new QPushButton(Icons::get("pencil"), tr("Edit details ..."));
+	mEdit->setObjectName("editDetails");
+
 	QFont bold = mName->font();
 	bold.setBold(true);
 	mName->setFont(bold);
@@ -90,10 +93,12 @@ DetailPanel::DetailPanel(QWidget *parent) : QWidget(parent)
 	layout->addWidget(mView, 1);
 	layout->addWidget(mName);
 	layout->addWidget(mData);
+	layout->addWidget(mEdit);
 	layout->addWidget(mOpen);
 
 	connect(mView, &PreviewView::doubleClicked, this, &DetailPanel::previewRequested);
 	connect(mOpen, &QPushButton::clicked, this, &DetailPanel::openRequested);
+	connect(mEdit, &QPushButton::clicked, this, &DetailPanel::editRequested);
 	clear();
 }
 
@@ -104,6 +109,7 @@ void DetailPanel::clear()
 	mView->clear();
 	mName->clear();
 	mOpen->setEnabled(false);
+	mEdit->setEnabled(false);
 	mRows.clear();
 	mData->clear();
 }
@@ -121,6 +127,8 @@ void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item,
 	mEntry = item.isFolder ? 0 : item.id;
 	mName->setText(breakable(item.name));
 	mOpen->setIcon(Icons::get("external-link"));
+	mEdit->setIcon(Icons::get("pencil"));
+	mEdit->setEnabled(!item.isFolder);
 	mOpen->setEnabled(!item.isFolder && (item.type != FileType::GT_UNKNOWN));
 	mRows.clear();
 	addRow(tr("Place:"), tree.path(item.folder));
@@ -151,6 +159,7 @@ void DetailPanel::showEntry(CatalogReader *reader, const EntryModel::Item &item,
 		}
 		query.finish();
 		data.known = data.detail.load(&reading.db, item.id);
+		if(!EntryMeta::load(&reading.db, item.id, data.own)) return false;
 		if(!data.pictures.load(&reading.db, item.source())) return false;
 		reading.deliver([self, item, data] { if((self != nullptr) && (self->mEntry == item.id)) self->showData(item, data); });
 		return true;
@@ -188,6 +197,12 @@ void DetailPanel::showData(const EntryModel::Item &item, const Data &data)
 		if(detail.damaged) addRow(tr("Encrypted details:"), tr("damaged"));
 		if(detail.latitude && detail.longitude) addRow(tr("Position:"), QString("%1, %2").arg(*detail.latitude, 0, 'f', 5).arg(*detail.longitude, 0, 'f', 5));
 		addRow((item.type == FileType::GT_AUDIO) ? tr("More:") : tr("Content:"), detail.info);
+	}
+
+	for(qsizetype i = 0; i < data.own.size(); i++) {
+		// a name that is there several times is written once
+		const bool again = (i > 0) && (data.own.at(i).name == data.own.at(i - 1).name);
+		addRow(again ? QString() : data.own.at(i).name + ':', data.own.at(i).value);
 	}
 
 	if(data.modified > 0) addRow(tr("Changed:"), locale.toString(QDateTime::fromSecsSinceEpoch(data.modified), QLocale::ShortFormat));

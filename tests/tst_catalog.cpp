@@ -7,6 +7,7 @@
 #include "cdcatimporter.h"
 #include "database.h"
 #include "entrydetail.h"
+#include "entrymeta.h"
 #include "entryrecord.h"
 #include "scanjob.h"
 #include "cipher.h"
@@ -45,6 +46,9 @@ class TestCatalog : public QObject
 		void settingsByType();
 		void otherSettings();
 		void nothingByDefault();
+		void ownDetails();
+		void ownDetailsOfMany();
+		void ownDetailsStay();
 		void twoCatalogsFromOneFolder();
 		void typesOfMedium();
 		void unwantedFiles();
@@ -444,6 +448,81 @@ void TestCatalog::otherSettings()
 	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE generictype = 1)"), 3);
 	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'damaged.jpg'"), 3);
 	QCOMPARE(count("SELECT count(*) FROM Detail d JOIN Entry e ON e.id = d.entry WHERE e.filename = 'damaged.jpg'"), 1);
+}
+
+void TestCatalog::ownDetails()
+{
+	addPhoto("a.jpg");
+	addPhoto("b.jpg", 1);
+	QVERIFY(scanSource() != 0);
+	const DataBase::Id a = count("SELECT id FROM Entry WHERE filename = 'a.jpg'"), folder = count("SELECT folder FROM Entry WHERE filename = 'a.jpg'");
+	const EntryRef	   file{a, folder, "a.jpg"};
+	int				   skipped = -1;
+
+	QVERIFY(EntryMeta::write(mDB, {file}, {{"Cast", {"One", "Two"}, false}, {"Year", {"1984"}, false}}, skipped));
+	QCOMPARE(skipped, 0);
+	EntryMeta::Values values;
+	QVERIFY(EntryMeta::load(mDB, a, values));
+	QCOMPARE(values, EntryMeta::Values({{"Cast", "One"}, {"Cast", "Two"}, {"Year", "1984"}}));
+
+	// replaced where it was, removed, and nothing twice when it runs again
+	for(int i = 0; i < 2; i++) QVERIFY(EntryMeta::write(mDB, {file}, {{"Cast", {"Three"}, false}, {"Year", {"1985"}, true}}, skipped));
+	QVERIFY(EntryMeta::load(mDB, a, values));
+	QCOMPARE(values, EntryMeta::Values({{"Cast", "Three"}, {"Year", "1984"}, {"Year", "1985"}}));
+	QVERIFY(EntryMeta::write(mDB, {file}, {{"Year", {}, false}}, skipped));
+	QVERIFY(EntryMeta::load(mDB, a, values));
+	QCOMPARE(values, EntryMeta::Values({{"Cast", "Three"}}));
+
+	// the number belongs to another file by now
+	QVERIFY(EntryMeta::write(mDB, {{a, folder, "was.jpg"}, {a, folder + 1000, "a.jpg"}, {a + 1000, folder, "a.jpg"}}, {{"Cast", {"Wrong"}, false}}, skipped));
+	QCOMPARE(skipped, 3);
+	QCOMPARE(count("SELECT count(*) FROM Meta WHERE value = 'Wrong'"), 0);
+
+	count("DELETE FROM Entry WHERE filename = 'a.jpg'");
+	QCOMPARE(count("SELECT count(*) FROM Meta"), 0);
+}
+
+void TestCatalog::ownDetailsOfMany()
+{
+	const EntryMeta::Values first = {{"Cast", "One"}, {"Year", "1984"}, {"Mood", "good"}}, second = {{"Year", "1984"}, {"Cast", "Two"}};
+	const QList<EntryMeta::Field> common = EntryMeta::common({first, second});
+	QCOMPARE(common.size(), 3);
+	QCOMPARE(common.at(0).name, QString("Cast"));
+	QVERIFY(common.at(0).varied && common.at(0).values.isEmpty());
+	QCOMPARE(common.at(1).values, QStringList("1984"));
+	QVERIFY(!common.at(1).varied);
+	QVERIFY(common.at(2).varied);		// one of them has none
+
+	// more than one portion
+	QVERIFY(mDB->beginTransaction());
+	const DataBase::Id folder = mDB->resolveFolderPath("CD", QString(), FolderRecord::FR_CD, true);
+	count(QString("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1200) INSERT INTO Entry (filename, folder) SELECT i || '.jpg', %1 FROM n").arg(folder));
+	QVERIFY(mDB->commit());
+	QList<EntryRef> files;
+	QSqlQuery		query = mDB->newQuery();
+	QVERIFY(query.exec("SELECT id, folder, filename FROM Entry"));
+	while(query.next()) files << EntryRef{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()};
+	query.finish();
+	int skipped = 0;
+	QVERIFY(EntryMeta::write(mDB, files, {{"Year", {"1990"}, false}}, skipped));
+	QCOMPARE(count("SELECT count(*) FROM Meta WHERE name = 'Year' AND value = '1990'"), 1200);
+}
+
+void TestCatalog::ownDetailsStay()
+{
+	addPhoto("a.jpg");
+	const DataBase::Id medium = scanSource();
+	const EntryRef file{count("SELECT id FROM Entry"), count("SELECT folder FROM Entry"), "a.jpg"};
+	int skipped = 0;
+	QVERIFY(EntryMeta::write(mDB, {file}, {{"Place", {"Berlin"}, false}}, skipped));
+	addPhoto("a.jpg", 7);		// changed
+	QFile changed(mSource.filePath("a.jpg"));
+	QVERIFY(changed.open(QIODevice::ReadWrite) && changed.setFileTime(QDateTime::currentDateTime().addDays(-3), QFileDevice::FileModificationTime));
+	changed.close();
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	count("UPDATE Entry SET status = 5");
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(text("SELECT value FROM Meta"), QString("Berlin"));
 }
 
 void TestCatalog::nothingByDefault()
@@ -1111,6 +1190,12 @@ void TestCatalog::encrypted()
 		QVERIFY(detail.latitude.has_value());
 		QVERIFY(detail.load(&db, second));
 		QCOMPARE(detail.title, QString("Ein Titel"));
+		QVERIFY(db.beginTransaction());
+		QVERIFY(EntryMeta::save(&db, first, {{"Geheimfeld", "Geheimwert"}}));
+		QVERIFY(db.commit());
+		EntryMeta::Values own;
+		QVERIFY(EntryMeta::load(&db, first, own));
+		QCOMPARE(own, EntryMeta::Values({{"Geheimfeld", "Geheimwert"}}));
 
 		// pictures in exchanged places do not open
 		QVERIFY(query.exec(QString("UPDATE Preview SET image = (SELECT image FROM Preview WHERE entry = %1 AND kind = 0) WHERE entry = %2 AND kind = 0").arg(second).arg(first)));
@@ -1127,6 +1212,8 @@ void TestCatalog::encrypted()
 	QVERIFY(!content.contains(QByteArray::fromHex("ffd8ff")));
 	QVERIFY(!content.contains("JFIF"));
 	QVERIFY(!content.contains("Ein Titel"));
+	QVERIFY(!content.contains("Geheim"));
+	QVERIFY(!content.contains(QByteArray::fromHex("00470065006800650069006d")));
 	QVERIFY(!content.contains(QByteArray::fromHex("00450069006e00200054")));		// the same in UTF-16
 	QVERIFY(!content.contains(password.toUtf8()));
 

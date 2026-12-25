@@ -15,6 +15,7 @@
 
 #include "catalogsettings.h"
 #include "entrydetail.h"
+#include "entrymeta.h"
 #include "entryrecord.h"
 #include "mediumrecord.h"
 #include "folderrecord.h"
@@ -235,7 +236,7 @@ bool DataBase::createTables(const QString &password)
 		PreviewIndex,
 		CoverIndex
 	};
-	statements << CatalogSettings::tableDefinitions();
+	statements << CatalogSettings::tableDefinitions() << EntryMeta::tableDefinition();
 
 	QSqlQuery query(mHandle);
 	bool	  res = prepareConnection();

@@ -4,6 +4,7 @@
 #include "entrymodel.h"
 
 #include "entrydetail.h"
+#include "entrymeta.h"
 #include "naturalorder.h"
 #include "tags.h"
 #include "thumbnailrecord.h"
@@ -44,7 +45,7 @@ struct EntrySearch {
 	QList<EntryModel::Item> found;		// not delivered yet
 	QHash<QString, QString> codecs;		// a few names for thousands of files
 
-	bool matches(const DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const;
+	bool matches(DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const;
 	EntryModel::Item item(const QSqlQuery &query);
 
 	// Lets SQLite sort out most of the files, that is much faster. May let through
@@ -91,7 +92,9 @@ QString EntrySearch::condition(const DataBase &db) const
 	}
 	if(likePattern().isValid()) {
 		result += " AND (e.filename LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\' OR d.author LIKE ? ESCAPE '\\' OR d.album LIKE ? ESCAPE '\\'";
-		result += db.cipher().isActive() ? " OR d.sealed IS NOT NULL)" : ")";
+		// details of these files alone, or all of them would be read again and again
+		const QString details = " OR e.id IN (SELECT entry FROM Meta WHERE entry > ? AND entry <= ?";
+		result += db.cipher().isActive() ? " OR d.sealed IS NOT NULL" + details + "))" : details + " AND value LIKE ? ESCAPE '\\'))";
 	}
 	return result;
 }
@@ -106,6 +109,7 @@ EntryModel::Item EntrySearch::item(const QSqlQuery &query)
 	item.type	  = static_cast<FileType::Generic>(query.value(3).toInt());
 	item.size	  = query.value(4).toLongLong();
 	item.time	  = query.value(5).toLongLong();
+	item.modified = item.time;
 	item.status	  = static_cast<EntryRecord::Status>(query.value(6).toInt());
 	item.duration = query.value(7).toLongLong();
 	item.width	  = query.value(9).toInt();
@@ -124,7 +128,7 @@ EntryModel::Item EntrySearch::item(const QSqlQuery &query)
 	return item;
 }
 
-bool EntrySearch::matches(const DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const
+bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const
 {
 	switch(filter.type) {
 		case EntryModel::AllFiles:
@@ -168,6 +172,10 @@ bool EntrySearch::matches(const DataBase &db, const EntryModel::Item &item, cons
 
 	// title, author or artist, album
 	for(int column : {13, 14, 15}) if(!query.isNull(column) && fits(query.value(column).toString())) return true;
+	if(query.value(17).toBool()) {
+		EntryMeta::Values details;
+		if(EntryMeta::load(&db, item.id, details) && std::any_of(details.cbegin(), details.cend(), [&fits](const EntryMeta::Value &detail) { return fits(detail.value); })) return true;
+	}
 	if(query.isNull(16) || !db.cipher().isActive()) return false;
 	const QStringList names = EntryDetail::names(&db, item.id, query.value(16).toByteArray());
 	return std::any_of(names.cbegin(), names.cend(), [&fits](const QString &name) { return !name.isEmpty() && fits(name); });
@@ -431,7 +439,7 @@ void EntryModel::start(bool quietly)
 		};
 
 		// few columns if there is no text to look for: the others may be long
-		const QString columns = QString(Columns) + (search->filter.text.isEmpty() ? "" : ", d.title, d.author, d.album, d.sealed") + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
+		const QString columns = QString(Columns) + (search->filter.text.isEmpty() ? "" : ", d.title, d.author, d.album, d.sealed, EXISTS (SELECT 1 FROM Meta m WHERE m.entry = e.id)") + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
 		const QString ordered = " ORDER BY e.id";
 		const QVariant part	 = search->likePattern();
 		if(!query.prepare(columns + (search->byFolder ? "WHERE e.folder = ? AND e.id > ? AND e.id <= ?" : "WHERE e.id > ? AND e.id <= ?") + search->condition(reading.db) + ordered + (search->byFolder ? " LIMIT 20000" : ""))) return false;
@@ -444,7 +452,13 @@ void EntryModel::start(bool quietly)
 			if(search->byFolder) query.bindValue(bound++, search->folders.at(search->next));
 			query.bindValue(bound++, search->last);
 			query.bindValue(bound++, until);
+			// see EntrySearch::condition()
 			for(int i = 0; part.isValid() && (i < 4); i++) query.bindValue(bound++, part);
+			if(part.isValid()) {
+				query.bindValue(bound++, search->last);
+				query.bindValue(bound++, until);
+				if(!reading.db.cipher().isActive()) query.bindValue(bound++, part);
+			}
 			if(!query.exec()) return false;
 
 			int count = 0;

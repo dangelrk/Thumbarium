@@ -3,6 +3,8 @@
 
 #include "documentreader.h"
 
+#include "fontsheet.h"
+
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QElapsedTimer>
@@ -35,6 +37,11 @@ static const int	  HelperTimeout	   = 5 * 60 * 1000;		// if the program that wai
 
 namespace
 {
+	enum Kind {
+		Document,
+		Font
+	};
+
 	// Plain data only: MuPDF reports errors with longjmp(), which would skip
 	// destructors
 	struct Page {
@@ -46,6 +53,7 @@ namespace
 		char	   author[1024] = "";
 		char	   error[256]	= "";
 		fz_pixmap *pixmap	= nullptr;
+		fz_pixmap *small	= nullptr;		// of a font
 	};
 }
 
@@ -151,26 +159,45 @@ static void render(fz_context *ctx, const QByteArray &data, int maxSide, Page &p
 	}
 }
 
-static QImage work(const QByteArray &data, int maxSide, Page &page)
+static void renderFont(fz_context *ctx, const QByteArray &data, int maxSide, int smallSide, Page &page)
 {
-	QImage		image;
+	fz_try(ctx) {
+		page.pixmap = FontSheet::draw(ctx, data, maxSide, false);
+		page.small	= FontSheet::draw(ctx, data, smallSide, true);
+	}
+	fz_catch(ctx) {
+		fz_strlcpy(page.error, fz_caught_message(ctx), sizeof(page.error));
+	}
+}
+
+static QImage taken(fz_context *ctx, fz_pixmap *&pixmap)
+{
+	if(pixmap == nullptr) return QImage();
+
+	const QImage image = QImage(fz_pixmap_samples(ctx, pixmap), fz_pixmap_width(ctx, pixmap), fz_pixmap_height(ctx, pixmap), fz_pixmap_stride(ctx, pixmap), QImage::Format_RGB888).copy();
+	fz_drop_pixmap(ctx, pixmap);
+	pixmap = nullptr;
+	return image;
+}
+
+static QList<QImage> work(Kind kind, const QByteArray &data, int maxSide, int smallSide, Page &page)
+{
+	QList<QImage> images;
 	size_t			 used	= 0;
 	fz_alloc_context memory = {&used, allocate, reallocate, release};
 	fz_context		*ctx	= fz_new_context(&memory, nullptr, FZ_STORE_DEFAULT);
 
-	if(ctx == nullptr) return image;
+	if(ctx == nullptr) return images;
 	fz_set_warning_callback(ctx, quiet, nullptr);
 	fz_set_error_callback(ctx, quiet, nullptr);
 
-	render(ctx, data, maxSide, page);
-	if(page.pixmap != nullptr) {
-		image = QImage(fz_pixmap_samples(ctx, page.pixmap), fz_pixmap_width(ctx, page.pixmap), fz_pixmap_height(ctx, page.pixmap), fz_pixmap_stride(ctx, page.pixmap), QImage::Format_RGB888).copy();
-		fz_drop_pixmap(ctx, page.pixmap);
-		page.pixmap = nullptr;
-	}
+	if(kind == Font) renderFont(ctx, data, maxSide, smallSide, page);
+	else			 render(ctx, data, maxSide, page);
+	images << taken(ctx, page.pixmap);
+	if(kind == Font) images << taken(ctx, page.small);
 	fz_drop_context(ctx);
 
-	return image;
+	return images;
 }
 
 namespace
@@ -230,17 +257,26 @@ int DocumentReader::help()
 #endif
 
 	// the file may be large: directly to its place, without a second copy
-	qint32 maxSide = 0;
-	qint64 size	   = 0;
-	if((std::fread(&maxSide, sizeof(maxSide), 1, stdin) != 1) || (std::fread(&size, sizeof(size), 1, stdin) != 1)) return 1;
-	if((maxSide < 1) || (size < 1)) return 1;
+	qint32 kind = 0, maxSide = 0, smallSide = 0;
+	qint64 size = 0;
+	if((std::fread(&kind, sizeof(kind), 1, stdin) != 1) || (std::fread(&maxSide, sizeof(maxSide), 1, stdin) != 1) || (std::fread(&smallSide, sizeof(smallSide), 1, stdin) != 1) || (std::fread(&size, sizeof(size), 1, stdin) != 1)) return 1;
+	if((maxSide < 1) || (smallSide < 1) || (size < 1)) return 1;
 	QByteArray data(static_cast<qsizetype>(size), Qt::Uninitialized);
 	if(std::fread(data.data(), 1, static_cast<size_t>(size), stdin) != static_cast<size_t>(size)) return 1;
 
 	// nested PDF files need more stack than the main thread has on Windows
-	Page   page;
-	QImage image;
-	const std::unique_ptr<QThread> thread(QThread::create([&] { image = work(data, maxSide, page); }));
+	Page				   page;
+	QList<QImage>		   images;
+	QMap<QString, QString> details;
+	const std::unique_ptr<QThread> thread(QThread::create([&] {
+		if(kind == Font) {
+			const bool web = data.startsWith("wOFF");
+			data	= FontSheet::unpacked(data);
+			details = FontSheet::describe(data);
+			if(web) details["format"] = "woff";
+		}
+		images = work(static_cast<Kind>(kind), data, maxSide, smallSide, page);
+	}));
 	thread->setStackSize(8 * 1024 * 1024);
 	thread->start();
 	const ParentWatch parent;
@@ -253,30 +289,32 @@ int DocumentReader::help()
 	QByteArray	output;
 	QDataStream stream(&output, QIODevice::WriteOnly);
 	stream.setVersion(QDataStream::Qt_6_0);
-	stream << Magic << qint32(page.count) << page.width << page.height << page.locked << QByteArray(page.title) << QByteArray(page.author) << QByteArray(page.error)
-		   << qint32(image.width()) << qint32(image.height());
-	for(int y = 0; y < image.height(); y++) stream.writeRawData(reinterpret_cast<const char *>(image.constScanLine(y)), image.width() * 3);
+	stream << Magic << qint32(page.count) << page.width << page.height << page.locked << QByteArray(page.title) << QByteArray(page.author) << QByteArray(page.error) << details << qint32(images.size());
+	for(const QImage &image : std::as_const(images)) {
+		stream << qint32(image.width()) << qint32(image.height());
+		for(int y = 0; y < image.height(); y++) stream.writeRawData(reinterpret_cast<const char *>(image.constScanLine(y)), image.width() * 3);
+	}
 
 	return ((std::fwrite(output.constData(), 1, static_cast<size_t>(output.size()), stdout) == static_cast<size_t>(output.size())) && (std::fflush(stdout) == 0)) ? 0 : 1;
 }
 
-// What the helper has written; null image and an error if there is none
-static QImage parse(const QByteArray &answer, MediaResult &result)
+// What the helper has written; no images and an error if there are none
+static QList<QImage> parse(const QByteArray &answer, Kind kind, MediaResult &result, QMap<QString, QString> &details)
 {
 	QDataStream stream(answer);
 	quint32		magic = 0;
-	qint32		count = 0, width = 0, height = 0;
+	qint32		count = 0, pictures = 0;
 	float		pageWidth = 0.0f, pageHeight = 0.0f;
 	bool		locked = false;
 	QByteArray	title, author, error;
-	const auto	damaged = [&result](const QString &reason) {
-		 result.error = QCoreApplication::translate("MediaReader", "The PDF is damaged or too complex");
+	const auto	damaged = [&result, kind](const QString &reason) {
+		 result.error = (kind == Font) ? QCoreApplication::translate("MediaReader", "The font is damaged or of an unknown kind") : QCoreApplication::translate("MediaReader", "The PDF is damaged or too complex");
 		 if(!reason.isEmpty()) result.error += " (" + reason + ")";
-		 return QImage();
+		 return QList<QImage>();
 	};
 
 	stream.setVersion(QDataStream::Qt_6_0);
-	stream >> magic >> count >> pageWidth >> pageHeight >> locked >> title >> author >> error >> width >> height;
+	stream >> magic >> count >> pageWidth >> pageHeight >> locked >> title >> author >> error >> details >> pictures;
 	if((stream.status() != QDataStream::Ok) || (magic != Magic)) return damaged(QString());
 
 	result.pages	  = count;
@@ -286,34 +324,40 @@ static QImage parse(const QByteArray &answer, MediaResult &result)
 	result.author	  = QString::fromUtf8(author).simplified();
 	if(locked) {
 		result.error = QCoreApplication::translate("MediaReader", "The PDF is protected with a password");
-		return QImage();
+		return {};
 	}
-	if(!error.isEmpty() || (width < 1) || (height < 1)) return damaged(QString::fromUtf8(error));
+	if(!error.isEmpty() || (pictures != ((kind == Font) ? 2 : 1))) return damaged(QString::fromUtf8(error));
 
-	QImage image(width, height, QImage::Format_RGB888);
-	if(image.isNull()) return damaged(QString());
-	for(int y = 0; y < height; y++) {
-		if(stream.readRawData(reinterpret_cast<char *>(image.scanLine(y)), width * 3) != width * 3) return damaged(QString());
+	QList<QImage> images;
+	for(int i = 0; i < pictures; i++) {
+		qint32 width = 0, height = 0;
+		stream >> width >> height;
+		if((stream.status() != QDataStream::Ok) || (width < 1) || (height < 1)) return damaged(QString());
+		QImage image(width, height, QImage::Format_RGB888);
+		if(image.isNull()) return damaged(QString());
+		for(int y = 0; y < height; y++) {
+			if(stream.readRawData(reinterpret_cast<char *>(image.scanLine(y)), width * 3) != width * 3) return damaged(QString());
+		}
+		images << image;
 	}
-	return image;
+	return images;
 }
 
-QImage DocumentReader::read(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+static QList<QImage> ask(Kind kind, const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, QMap<QString, QString> &details)
 {
-	if(stop()) return QImage();
-	result.codec = "pdf";
+	if(stop()) return {};
 
 	QProcess helper;
 	helper.setStandardErrorFile(QProcess::nullDevice());
 	helper.start(QCoreApplication::applicationFilePath(), {HelperArgument});
 	if(!helper.waitForStarted()) {
 		result.error = helper.errorString();
-		return QImage();
+		return {};
 	}
 	// in portions, or all of it would be in memory once more
-	const qint32 maxSide = settings.previewSize;
+	const qint32 head[]	 = {kind, settings.previewSize, settings.thumbSize};
 	const qint64 size	 = data.size();
-	helper.write(reinterpret_cast<const char *>(&maxSide), sizeof(maxSide));
+	helper.write(reinterpret_cast<const char *>(head), sizeof(head));
 	helper.write(reinterpret_cast<const char *>(&size), sizeof(size));
 	for(qint64 done = 0; (done < size) && (helper.state() == QProcess::Running) && !stop();) {
 		if(helper.bytesToWrite() > PieceSize) {
@@ -330,8 +374,29 @@ QImage DocumentReader::read(const QByteArray &data, MediaResult &result, const M
 		if(!stop()) continue;
 		helper.kill();
 		helper.waitForFinished();
-		return QImage();
+		return {};
 	}
 
-	return parse(((helper.exitStatus() == QProcess::NormalExit) && (helper.exitCode() == 0)) ? helper.readAllStandardOutput() : QByteArray(), result);
+	return parse(((helper.exitStatus() == QProcess::NormalExit) && (helper.exitCode() == 0)) ? helper.readAllStandardOutput() : QByteArray(), kind, result, details);
+}
+
+QImage DocumentReader::read(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+{
+	QMap<QString, QString> none;
+
+	result.codec = "pdf";
+	return ask(Document, data, result, settings, stop, none).value(0);
+}
+
+void DocumentReader::readFont(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+{
+	QMap<QString, QString> details;
+	const QList<QImage>	   images = ask(Font, data, result, settings, stop, details);
+
+	result.codec = details.take("format");
+	result.title = details.take("title");
+	for(auto it = details.cbegin(); it != details.cend(); ++it) result.set(it.key(), it.value());
+	if(images.size() != 2) return;
+	result.previews << MediaReader::makePreview(images.at(1), MediaPreview::Thumb, settings.thumbSize, settings.quality) << MediaReader::makePreview(images.at(0), MediaPreview::Large, settings.previewSize, settings.quality);
+	result.ok = true;
 }

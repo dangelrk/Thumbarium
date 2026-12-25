@@ -196,6 +196,64 @@ namespace TestFiles
 		return data;
 	}
 
+	// Font whose signs are all triangles, "first" is the first of "count" of them
+	inline QByteArray font(quint32 first = 'A', int count = 58, const QByteArray &family = "Testschrift")
+	{
+		const auto n16 = [](int value) { return bigEndian(static_cast<quint32>(value) & 0xffff, 2); };
+		const auto n32 = [](qint64 value) { return bigEndian(static_cast<quint32>(value), 4); };
+		const QByteArray glyph = n16(1) + n16(50) + n16(0) + n16(550) + n16(700) + n16(2) + n16(0) + QByteArray(3, '\1') + n16(50) + n16(250) + n16(250) + n16(0) + n16(700) + n16(-700) + QByteArray(1, '\0');		// 30 bytes
+		const int glyphs = count + 1;
+
+		QByteArray glyf, loca, hmtx;
+		for(int i = 0; i < glyphs; i++) {
+			loca += n32(glyf.size());
+			if(i > 0) glyf += glyph;
+			hmtx += n16(600) + n16(50);
+		}
+		loca += n32(glyf.size());
+
+		QByteArray records, texts;
+		const QList<QPair<int, QByteArray>> names = {{1, family}, {2, "Regular"}, {4, family + " Regular"}, {5, "Version 1.5"}, {9, "Erika Muster"}};
+		for(const auto &name : names) {
+			QByteArray wide;
+			for(char c : name.second) wide += QByteArray(1, '\0') + c;
+			records += n16(3) + n16(1) + n16(0x0409) + n16(name.first) + n16(static_cast<int>(wide.size())) + n16(static_cast<int>(texts.size()));
+			texts += wide;
+		}
+
+		const QList<QPair<QByteArray, QByteArray>> tables = {
+			{"cmap", n16(0) + n16(1) + n16(3) + n16(10) + n32(12) + n16(12) + n16(0) + n32(28) + n32(0) + n32(1) + n32(first) + n32(first + static_cast<quint32>(count) - 1) + n32(1)},
+			{"glyf", glyf},
+			{"head", n32(0x10000) + n32(0x10000) + n32(0) + n32(0x5f0f3cf5) + n16(0) + n16(1000) + QByteArray(16, '\0') + n16(0) + n16(0) + n16(600) + n16(700) + n16(0) + n16(8) + n16(2) + n16(1) + n16(0)},
+			{"hhea", n32(0x10000) + n16(800) + n16(-200) + n16(0) + n16(600) + n16(0) + n16(0) + n16(600) + n16(1) + QByteArray(14, '\0') + n16(glyphs)},
+			{"hmtx", hmtx}, {"loca", loca},
+			{"maxp", n32(0x10000) + n16(glyphs) + n16(3) + n16(1) + QByteArray(22, '\0')},
+			{"name", n16(0) + n16(static_cast<int>(names.size())) + n16(static_cast<int>(6 + records.size())) + records + texts}};
+		QByteArray result = n32(0x10000) + n16(static_cast<int>(tables.size())) + n16(128) + n16(3) + n16(0), data;
+		const qsizetype start = result.size() + 16 * tables.size();
+		for(const auto &table : tables) {
+			result += table.first + n32(0) + n32(start + data.size()) + n32(table.second.size());
+			data += table.second + QByteArray((4 - table.second.size() % 4) % 4, '\0');
+		}
+		return result + data;
+	}
+
+	// The same for web pages
+	inline QByteArray woff(const QByteArray &font)
+	{
+		const int  count = qFromBigEndian<quint16>(font.constData() + 4);
+		QByteArray directory, data;
+		for(int i = 0; i < count; i++) {
+			const char		*entry = font.constData() + 12 + i * 16;
+			const QByteArray table = font.mid(qFromBigEndian<quint32>(entry + 8), qFromBigEndian<quint32>(entry + 12));
+			QByteArray		 packed = qCompress(table).mid(4);
+			if(packed.size() >= table.size()) packed = table;
+			directory += QByteArray(entry, 4) + bigEndian(static_cast<quint32>(44 + count * 20 + data.size()), 4) + bigEndian(static_cast<quint32>(packed.size()), 4) + bigEndian(static_cast<quint32>(table.size()), 4) + bigEndian(0, 4);
+			data += packed + QByteArray((4 - packed.size() % 4) % 4, '\0');
+		}
+		return "wOFF" + font.left(4) + bigEndian(static_cast<quint32>(44 + directory.size() + data.size()), 4) + bigEndian(static_cast<quint32>(count), 2) + bigEndian(0, 2) + bigEndian(static_cast<quint32>(font.size()), 4) + QByteArray(24, '\0') + directory + data;
+	}
+
 	// FLAC of 10 seconds, without the sound itself
 	inline QByteArray flac(const QByteArrayList &tags, const QByteArray &cover = QByteArray())
 	{

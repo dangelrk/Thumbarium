@@ -21,6 +21,9 @@ class TestMedia : public QObject
 		void smallPhotoIsNotEnlarged();
 		void misnamedPhoto();
 		void exif();
+		void fonts();
+		void damagedFonts();
+		void installedFonts();
 		void exifSettings();
 		void rawPhoto();
 		void film();
@@ -100,6 +103,84 @@ void TestMedia::exifSettings()
 	QVERIFY(PhotoMetadata::exposure(0.0).isEmpty());
 	QVERIFY(PhotoMetadata::aperture(0.0).isEmpty());
 	QCOMPARE(PhotoMetadata::aperture(11.0), QString("11"));
+}
+
+// How much of a picture is not white, in percent
+static double inked(const QByteArray &jpeg)
+{
+	const QImage image = QImage::fromData(jpeg).convertToFormat(QImage::Format_Grayscale8);
+	qint64		 dark  = 0;
+
+	for(int y = 0; y < image.height(); y++) for(int x = 0; x < image.width(); x++) if(image.constScanLine(y)[x] < 128) dark++;
+	return image.isNull() ? 0.0 : 100.0 * static_cast<double>(dark) / (static_cast<double>(image.width()) * image.height());
+}
+
+void TestMedia::fonts()
+{
+	const QByteArray font = TestFiles::font();
+	MediaResult		 result = read("a.ttf", font);
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.codec, QString("truetype"));
+	QCOMPARE(result.title, QString("Testschrift Regular"));
+	QCOMPARE(result.extra, (QMap<QString, QString>{{"family", "Testschrift"}, {"style", "Regular"}, {"version", "Version 1.5"}, {"designer", "Erika Muster"}, {"glyphs", "59"}}));
+	QCOMPARE(result.previews.size(), 2);
+	QCOMPARE(result.previews.at(0).kind, MediaPreview::Thumb);
+	QCOMPARE(result.previews.at(1).kind, MediaPreview::Large);
+	const double small = inked(result.previews.at(0).jpeg), large = inked(result.previews.at(1).jpeg);
+	QVERIFY2((small > 10.0) && (small < 60.0), qPrintable(QString::number(small)));
+	QVERIFY2((large > 2.0) && (large < 50.0), qPrintable(QString::number(large)));
+
+	result = read("a.woff", TestFiles::woff(font));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.codec, QString("woff"));
+	QCOMPARE(result.title, QString("Testschrift Regular"));
+
+	// signs only, in the private part of Unicode
+	result = read("signs.ttf", TestFiles::font(0xf021, 20, "Zeichen"));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QVERIFY(inked(result.previews.at(0).jpeg) > 5.0);
+	QVERIFY(inked(result.previews.at(1).jpeg) > 1.0);
+
+	// two in one file, their tables count from its start
+	QByteArray collection = "ttcf" + TestFiles::bigEndian(0x10000, 4) + TestFiles::bigEndian(2, 4) + TestFiles::bigEndian(20, 4) + TestFiles::bigEndian(20, 4), moved = font;
+	for(int i = 0; i < 8; i++) moved.replace(12 + i * 16 + 8, 4, TestFiles::bigEndian(qFromBigEndian<quint32>(font.constData() + 12 + i * 16 + 8) + 20, 4));
+	result = read("a.ttc", collection + moved);
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.extra.value("fonts"), QString("2"));
+	QCOMPARE(result.extra.value("family"), QString("Testschrift"));
+}
+
+void TestMedia::damagedFonts()
+{
+	QVERIFY(!read("a.ttf", "not a font at all").ok);
+	QVERIFY(read("a.ttf", "not a font at all").error.contains("font"));
+	const QByteArray font = TestFiles::font(), web = TestFiles::woff(font);
+	QVERIFY(!read("a.woff", web.left(200)).ok);
+	// whatever happens, the program goes on
+	for(int i = 5; i < 260; i += 11) {
+		QByteArray damaged = font;
+		damaged.replace(i, 4, "\xff\xff\xff\xff");
+		read("damaged.ttf", damaged);
+		damaged = web;
+		damaged.replace(i, 4, "\xff\xff\xff\xff");
+		read("damaged.woff", damaged);
+	}
+}
+
+// THUMBARIUM_FONTS=<folder> with real ones, their pictures go to THUMBARIUM_SHOTS
+void TestMedia::installedFonts()
+{
+	const QDir folder(qEnvironmentVariable("THUMBARIUM_FONTS"));
+	if(folder.path() == ".") QSKIP("no folder with fonts was given");
+	const QStringList files = folder.entryList({"*.ttf", "*.otf", "*.ttc"}, QDir::Files);
+	int				  failed = 0;
+	for(const QString &name : files) {
+		const MediaResult result = MediaReader::read(folder.filePath(name), FileType::GT_FONT, [](FileType::Generic type) { return CatalogSettings::defaults(type); }, [] { return false; });
+		if(!result.ok) failed++;
+		if(!result.ok) qInfo("%s: %s", qPrintable(name), qPrintable(result.error));
+		for(const MediaPreview &preview : result.previews) TestFiles::write(qEnvironmentVariable("THUMBARIUM_SHOTS") + "/" + name + QString::number(preview.kind) + ".jpg", preview.jpeg);
+	}
+	QCOMPARE(failed, 0);
 }
 
 void TestMedia::exif()

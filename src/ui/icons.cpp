@@ -69,6 +69,7 @@ QString Icons::forFile(FileType::Generic type)
 		case FileType::GT_TEXT:
 		case FileType::GT_OFFICE:	return "file-text";
 		case FileType::GT_ARCHIVE:	return "package";
+		case FileType::GT_FONT:		return "type";
 		default:					return "file";
 	}
 }

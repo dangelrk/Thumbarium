@@ -37,7 +37,7 @@ Bau kein Internet mehr.
 | dav1d | 1.5.5 | AV1, AVIF | [videolan.org](https://www.videolan.org/projects/dav1d.html) | `build-ffmpeg.sh` |
 | LibRaw | 0.22.3 | RAW-Fotos | [libraw.org](https://www.libraw.org/download) | `build-photolibs.sh` |
 | Exiv2 | 0.28.9 | Aufnahmedaten (EXIF) | [exiv2.org](https://exiv2.org/download.html) | `build-photolibs.sh` |
-| MuPDF | 1.28.7 | erste Seite von PDFs | [mupdf.com](https://mupdf.com/releases) | `build-mupdf.sh` |
+| MuPDF | 1.28.7 | erste Seite von PDFs, Muster von Schriften | [mupdf.com](https://mupdf.com/releases) | `build-mupdf.sh` |
 
 Zum Bauen holt `build-ffmpeg.sh` außerdem [Meson](https://mesonbuild.com) 1.13.1
 und unter Windows [NASM](https://www.nasm.us) 2.16.03. Die direkten Adressen der

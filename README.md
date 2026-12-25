@@ -27,6 +27,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - ein neuer Katalog nimmt nichts auf, bevor Dateitypen gewählt sind: ganze Gruppen
   oder einzelne Endungen, für den Katalog und auf Wunsch anders für ein Medium.
   So entstehen aus einem Ordner ein Katalog für Bilder und einer für Filme
+- Schriften (TTF, OTF, TTC, WOFF) mit Schriftmuster, Familie, Schnitt und Gestalter,
+  ohne sie zu installieren
 - Größe, Qualität und Zahl der Vorschaubilder lassen sich für jede Art von Datei
   und sogar für einzelne Endungen einstellen
 - eigene Angaben zu jeder Datei (Darsteller, Produktionsjahr, Ort, was immer gebraucht

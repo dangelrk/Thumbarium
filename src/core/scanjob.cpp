@@ -45,7 +45,8 @@ static double effort(FileType::Generic type)
 	switch(type) {
 		case FileType::GT_VIDEO:	return 12.0;
 		case FileType::GT_RAWIMAGE:
-		case FileType::GT_DOCUMENT: return 2.0;
+		case FileType::GT_DOCUMENT:
+		case FileType::GT_FONT:		return 2.0;
 		case FileType::GT_IMAGE:	return 1.0;
 		default:					return SmallEffort;
 	}
@@ -1348,7 +1349,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			static QMutex			 largeFile;
 			std::unique_lock<QMutex> turn(largeFile, std::defer_lock);
 			const FileType::Generic	 type = tasks.at(i).type;
-			if(((type == FileType::GT_DOCUMENT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE)) && (QFileInfo(root.filePath(tasks.at(i).path)).size() > LargeFile)) {
+			if(((type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE)) && (QFileInfo(root.filePath(tasks.at(i).path)).size() > LargeFile)) {
 				while(!turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return;
 			}
 

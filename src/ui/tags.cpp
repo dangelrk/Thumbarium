@@ -50,7 +50,7 @@ QString Tags::codecName(const QString &codec)
 		{"wmv1", "WMV 7"}, {"wmv2", "WMV 8"}, {"wmv3", "WMV 9"}, {"vc1", "VC-1"},
 		{"mjpeg", "MJPEG"}, {"theora", "Theora"}, {"prores", "ProRes"}, {"dvvideo", "DV"}, {"flv1", "Sorenson"}, {"svq1", "Sorenson"}, {"svq3", "Sorenson"},
 		{"rv10", "RealVideo"}, {"rv20", "RealVideo"}, {"rv30", "RealVideo"}, {"rv40", "RealVideo"},
-		{"jpeg", "JPG"}
+		{"jpeg", "JPG"}, {"truetype", "TrueType"}, {"opentype", "OpenType"}
 	};
 
 	return names.value(codec, codec.toUpper());

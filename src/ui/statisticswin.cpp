@@ -113,6 +113,7 @@ StatisticsWin::Data StatisticsWin::collect(DataBase *db, DataBase::Id medium, co
 				case FileType::GT_OFFICE:
 				case FileType::GT_TEXT:		data.documents.add(item.size, 0);		  break;
 				case FileType::GT_ARCHIVE:	data.archives.add(item.size, 0);		  break;
+				case FileType::GT_FONT:		data.fonts.add(item.size, 0);			  break;
 				default:					data.other.add(item.size, 0);			  break;
 			}
 
@@ -213,7 +214,7 @@ StatisticsWin::StatisticsWin(const QString &catalog, DataBase::Id medium, const 
 
 	QWidget		*overview = new QWidget;
 	QFormLayout *form	  = new QFormLayout(overview);
-	QStringList	 labels	  = {tr("Folders:"), tr("All files:"), tr("Photos:"), tr("Films:"), tr("Music:"), tr("Documents:"), tr("Archives:"), tr("Other files:"), tr("Unreadable:"), tr("Not read yet:"), whole ? tr("Pictures in it:") : tr("Pictures in the catalog:")};
+	QStringList	 labels	  = {tr("Folders:"), tr("All files:"), tr("Photos:"), tr("Films:"), tr("Music:"), tr("Documents:"), tr("Archives:"), tr("Fonts:"), tr("Other files:"), tr("Unreadable:"), tr("Not read yet:"), whole ? tr("Pictures in it:") : tr("Pictures in the catalog:")};
 	if(whole) {
 		labels.prepend(tr("Media:"));
 		labels.insert(labels.size() - 1, tr("Size of the catalog:"));
@@ -273,7 +274,7 @@ void StatisticsWin::showData(const Data &data)
 		if(value.duration > 0) parts << playingTime(value.duration);
 		return parts.join(", ");
 	};
-	QStringList values = {locale.toString(data.folders), sum(data.all), sum(data.photos), sum(data.films), sum(data.music), sum(data.documents), sum(data.archives), sum(data.other),
+	QStringList values = {locale.toString(data.folders), sum(data.all), sum(data.photos), sum(data.films), sum(data.music), sum(data.documents), sum(data.archives), sum(data.fonts), sum(data.other),
 						  locale.toString(data.unreadable), locale.toString(data.pending), QString("%1, %2").arg(locale.toString(data.previews), locale.formattedDataSize(data.previewBytes))};
 
 	if(whole) {

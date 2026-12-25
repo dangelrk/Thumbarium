@@ -88,6 +88,7 @@ QString EntrySearch::condition(const DataBase &db) const
 		case EntryModel::Music:			 result = " AND e.generictype = 4"; break;
 		case EntryModel::Documents:		 result = " AND e.generictype IN (5, 6, 7)"; break;
 		case EntryModel::Archives:		 result = " AND e.generictype = 8"; break;
+		case EntryModel::Fonts:			 result = " AND e.generictype = 9"; break;
 		case EntryModel::Unreadable:	 result = " AND e.status = 3"; break;
 	}
 	if(likePattern().isValid()) {
@@ -150,6 +151,9 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 			break;
 		case EntryModel::Archives:
 			if(item.type != FileType::GT_ARCHIVE) return false;
+			break;
+		case EntryModel::Fonts:
+			if(item.type != FileType::GT_FONT) return false;
 			break;
 		case EntryModel::Unreadable:
 			if(item.status != EntryRecord::ES_FAILED) return false;

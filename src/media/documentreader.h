@@ -5,7 +5,7 @@
 
 #include "mediareader.h"
 
-// PDF files through MuPDF. There are files that keep it busy for hours, take all
+// PDF files and fonts through MuPDF. There are files that keep it busy for hours, take all
 // memory or crash it, so it works in a process of its own: the program starts
 // itself with a special argument, and can end that process at any time. The file
 // goes there and the picture comes back through pipes, never through the disk.
@@ -18,4 +18,7 @@ namespace DocumentReader
 	int	 help();
 
 	QImage read(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);
+
+	// Both pictures of a font, and what it says about itself
+	void readFont(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop);
 }

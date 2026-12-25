@@ -69,6 +69,7 @@ class EntryModel : public QAbstractListModel
 			Music,
 			Documents,		// also texts and office files
 			Archives,
+			Fonts,
 			Unreadable
 		};
 		struct Filter {

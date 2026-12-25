@@ -21,6 +21,7 @@ static const QHash<int, QStringList> &lists()
 		add(FileType::GT_TEXT, "txt md nfo log srt cue m3u m3u8 pls");
 		add(FileType::GT_OFFICE, "docx xlsx pptx odt ods odp epub");
 		add(FileType::GT_ARCHIVE, "zip cbz tar");
+		add(FileType::GT_FONT, "ttf otf ttc otc woff");
 
 		return res;
 	}();
@@ -30,7 +31,7 @@ static const QHash<int, QStringList> &lists()
 
 const QList<FileType::Generic> &FileType::groups()
 {
-	static const QList<Generic> list = {GT_IMAGE, GT_RAWIMAGE, GT_VIDEO, GT_AUDIO, GT_DOCUMENT, GT_OFFICE, GT_TEXT, GT_ARCHIVE};
+	static const QList<Generic> list = {GT_IMAGE, GT_RAWIMAGE, GT_VIDEO, GT_AUDIO, GT_DOCUMENT, GT_OFFICE, GT_TEXT, GT_ARCHIVE, GT_FONT};
 
 	return list;
 }
@@ -54,6 +55,7 @@ QString FileType::name(Generic group)
 		case GT_TEXT:	  return QCoreApplication::translate("FileType", "Texts");
 		case GT_OFFICE:	  return QCoreApplication::translate("FileType", "Office documents and e-books");
 		case GT_ARCHIVE:  return QCoreApplication::translate("FileType", "Archives");
+		case GT_FONT:	  return QCoreApplication::translate("FileType", "Fonts");
 		case GT_UNKNOWN:  break;
 	}
 	return QString();

@@ -37,6 +37,7 @@
         <file alias="shrink.svg">lucide/shrink.svg</file>
         <file alias="trash-2.svg">lucide/trash-2.svg</file>
         <file alias="triangle-alert.svg">lucide/triangle-alert.svg</file>
+        <file alias="type.svg">lucide/type.svg</file>
         <file alias="usb.svg">lucide/usb.svg</file>
     </qresource>
 </RCC>

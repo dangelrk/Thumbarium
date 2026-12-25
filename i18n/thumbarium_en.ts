@@ -327,6 +327,38 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Font family</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Style</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Version</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Designer</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Manufacturer</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>License</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Characters</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Fonts in it</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>fired</source>
             <translation type="unfinished"></translation>
         </message>
@@ -367,6 +399,10 @@
         </message>
         <message>
             <source>Archives</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Fonts</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -589,6 +625,10 @@
         </message>
         <message>
             <source>Archives</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Fonts</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1034,6 +1074,10 @@
         </message>
         <message>
             <source>The PDF is damaged or too complex</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The font is damaged or of an unknown kind</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1681,6 +1725,10 @@
         </message>
         <message>
             <source>Archives:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Fonts:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

@@ -327,6 +327,38 @@
             <translation>Software</translation>
         </message>
         <message>
+            <source>Font family</source>
+            <translation>Schriftfamilie</translation>
+        </message>
+        <message>
+            <source>Style</source>
+            <translation>Schnitt</translation>
+        </message>
+        <message>
+            <source>Version</source>
+            <translation>Version</translation>
+        </message>
+        <message>
+            <source>Designer</source>
+            <translation>Gestalter</translation>
+        </message>
+        <message>
+            <source>Manufacturer</source>
+            <translation>Hersteller</translation>
+        </message>
+        <message>
+            <source>License</source>
+            <translation>Lizenz</translation>
+        </message>
+        <message>
+            <source>Characters</source>
+            <translation>Zeichen</translation>
+        </message>
+        <message>
+            <source>Fonts in it</source>
+            <translation>Enthaltene Schriften</translation>
+        </message>
+        <message>
             <source>fired</source>
             <translation>ausgelöst</translation>
         </message>
@@ -368,6 +400,10 @@
         <message>
             <source>Archives</source>
             <translation>Archive</translation>
+        </message>
+        <message>
+            <source>Fonts</source>
+            <translation>Schriften</translation>
         </message>
     </context>
     <context>
@@ -590,6 +626,10 @@
         <message>
             <source>Archives</source>
             <translation>Archive</translation>
+        </message>
+        <message>
+            <source>Fonts</source>
+            <translation>Schriften</translation>
         </message>
         <message>
             <source>Date:</source>
@@ -1035,6 +1075,10 @@
         <message>
             <source>The PDF is damaged or too complex</source>
             <translation>Die PDF-Datei ist beschädigt oder zu aufwendig</translation>
+        </message>
+        <message>
+            <source>The font is damaged or of an unknown kind</source>
+            <translation>Die Schrift ist beschädigt oder von unbekannter Art</translation>
         </message>
         <message>
             <source>The PDF is protected with a password</source>
@@ -1682,6 +1726,10 @@
         <message>
             <source>Archives:</source>
             <translation>Archive:</translation>
+        </message>
+        <message>
+            <source>Fonts:</source>
+            <translation>Schriften:</translation>
         </message>
         <message>
             <source>Overview</source>

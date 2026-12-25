@@ -308,7 +308,7 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, 
 	QByteArray data;
 	QBuffer	   buffer(&data);
 	QIODevice *device = &file;
-	const bool whole = (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_DOCUMENT);
+	const bool whole = (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT);
 	if(whole && (file.size() <= MaxPhotoInMemory)) {
 		// in portions, a CD needs long enough for a large photo to be cancelled
 		data.reserve(file.size());
@@ -348,6 +348,10 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, 
 		case FileType::GT_DOCUMENT:
 			if(data.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The file is too large");
 			else			   addPreviews(DocumentReader::read(data, result, settings, stop), result, settings);
+			break;
+		case FileType::GT_FONT:
+			if(data.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The file is too large");
+			else			   DocumentReader::readFont(data, result, settings, stop);
 			break;
 		case FileType::GT_AUDIO:
 			data = VideoReader::readAudio(device, result, stop, options);

@@ -20,6 +20,7 @@ int CatalogSettings::uses(FileType::Generic group)
 		case FileType::GT_IMAGE:
 		case FileType::GT_RAWIMAGE:
 		case FileType::GT_DOCUMENT:
+		case FileType::GT_FONT:
 		case FileType::GT_AUDIO:	return Thumb | Preview | Quality;		// music has covers
 		case FileType::GT_VIDEO:	return Thumb | Frames | Quality;
 		default:					return 0;

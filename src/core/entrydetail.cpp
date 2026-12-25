@@ -27,7 +27,7 @@ const char *EntryDetail::tableDefinition()
 
 const QStringList &EntryDetail::fields()
 {
-	static const QStringList names = {"title", "author", "artist", "album", "camera", "lens", "aperture", "exposure", "iso", "focal", "focal35", "bias", "flash", "photographer", "description", "comment", "copyright", "software"};
+	static const QStringList names = {"title", "author", "artist", "album", "camera", "lens", "aperture", "exposure", "iso", "focal", "focal35", "bias", "flash", "photographer", "description", "comment", "copyright", "software", "family", "style", "version", "designer", "manufacturer", "license", "glyphs", "fonts"};
 	return names;
 }
 
@@ -38,6 +38,8 @@ QString EntryDetail::fieldTitle(const QString &field)
 		{"lens", QT_TR_NOOP("Lens")}, {"aperture", QT_TR_NOOP("Aperture")}, {"exposure", QT_TR_NOOP("Exposure time")}, {"iso", QT_TR_NOOP("ISO")},
 		{"focal", QT_TR_NOOP("Focal length")}, {"focal35", QT_TR_NOOP("Focal length (35 mm film)")}, {"bias", QT_TR_NOOP("Exposure correction")}, {"flash", QT_TR_NOOP("Flash")},
 		{"photographer", QT_TR_NOOP("Photographer")}, {"description", QT_TR_NOOP("Description")}, {"comment", QT_TR_NOOP("Comment")}, {"copyright", QT_TR_NOOP("Copyright")}, {"software", QT_TR_NOOP("Software")},
+		{"family", QT_TR_NOOP("Font family")}, {"style", QT_TR_NOOP("Style")}, {"version", QT_TR_NOOP("Version")}, {"designer", QT_TR_NOOP("Designer")}, {"manufacturer", QT_TR_NOOP("Manufacturer")},
+		{"license", QT_TR_NOOP("License")}, {"glyphs", QT_TR_NOOP("Characters")}, {"fonts", QT_TR_NOOP("Fonts in it")},
 	};
 	const char *text = titles.value(field);
 	return (text == nullptr) ? field : tr(text);
@@ -60,7 +62,7 @@ QString EntryDetail::text(const QString &field, const QString &value)
 
 bool EntryDetail::isSearched(const QString &field)
 {
-	static const QSet<QString> numbers = {"aperture", "exposure", "iso", "focal", "focal35", "bias", "flash"};
+	static const QSet<QString> numbers = {"aperture", "exposure", "iso", "focal", "focal35", "bias", "flash", "glyphs", "fonts"};
 	return !numbers.contains(field);
 }
 

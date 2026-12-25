@@ -90,20 +90,20 @@ bool Drive::isShared(const QStringList &one, const QStringList &two)
 	return std::any_of(one.cbegin(), one.cend(), [&two](const QString &disk) { return two.contains(disk); });
 }
 
-#ifdef Q_OS_LINUX
-// a partition is part of its disk; LVM, LUKS and RAID are made of others
-static void addDisks(const QString &name, int depth, QStringList &result)
+// A partition is part of its disk, or of a RAID; LVM, LUKS and RAID are made of others
+void Drive::addLinuxDisks(const QString &block, const QString &name, QStringList &result, int depth)
 {
-	const QString block = QFileInfo("/sys/class/block/" + name).canonicalFilePath();
-	if(block.isEmpty() || (depth > 8)) return;
+	const QString device = QFileInfo(block + '/' + name).canonicalFilePath();
+	if(device.isEmpty() || (depth > 8)) return;
 
-	const QStringList below = QDir(block + "/slaves").entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
-	for(const QString &part : below) addDisks(part, depth + 1, result);
-	if(!below.isEmpty()) return;
-	const QString disk = QFileInfo(QFile::exists(block + "/partition") ? QFileInfo(block).path() : block).fileName();
-	if(!result.contains(disk)) result << disk;
+	if(QFile::exists(device + "/partition")) {
+		addLinuxDisks(block, QFileInfo(QFileInfo(device).path()).fileName(), result, depth + 1);
+		return;
+	}
+	const QStringList below = QDir(device + "/slaves").entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
+	for(const QString &part : below) addLinuxDisks(block, part, result, depth + 1);
+	if(below.isEmpty() && !result.contains(name)) result << name;
 }
-#endif
 
 QStringList Drive::disks(const QString &path)
 {
@@ -146,7 +146,7 @@ QStringList Drive::disks(const QString &path)
 	CloseHandle(handle);
 #elif defined(Q_OS_LINUX)
 	const QString device = QFileInfo(QString::fromLocal8Bit(QStorageInfo(path).device())).canonicalFilePath();
-	if(!device.isEmpty()) addDisks(QFileInfo(device).fileName(), 0, result);
+	if(!device.isEmpty()) addLinuxDisks("/sys/class/block", QFileInfo(device).fileName(), result);
 #endif
 	return result.isEmpty() ? QStringList{UnknownDisk} : result;
 }

@@ -109,6 +109,12 @@ class TestUi : public QObject
 		void parallelMedia();
 		void missingMedium();
 		void waitsForDialogs();
+		void otherDiscSameDrive();
+		void copyGoesOn();
+		void nothingStartsWhileClosing();
+		void exclusiveComesFirst();
+		void oneMediumWithoutList();
+		void failedIsRemembered();
 		void closeAndStart();
 		void discardQuestions();
 		void removePictures();
@@ -1811,6 +1817,7 @@ void TestUi::jobQueue()
 	QVERIFY(win.findChild<JobsWin *>() == nullptr);		// one alone is seen in the status bar
 	win.enqueue(orderFor(paths.at(1), "Zwei"));
 	win.enqueue(orderFor(paths.at(2), "Drei"));
+	answer(200, QMessageBox::Ok);
 	win.enqueue(orderFor(paths.at(2), "Vier"));		// the same folder
 	QCOMPARE(win.queue()->orders().size(), 3);
 	JobsWin *jobs = win.findChild<JobsWin *>();
@@ -1964,6 +1971,8 @@ void TestUi::missingMedium()
 	win.enqueue(order);
 	QTRY_VERIFY(win.queue()->orders().at(0).missing);
 	QVERIFY(win.findChild<JobsWin *>()->isVisible());
+	QTRY_VERIFY(win.findChild<JobBar *>()->isVisible());		// also when nothing runs
+	QVERIFY(!win.findChild<QToolButton *>("job")->isVisible());
 	win.enqueue(orderFor(mDir.filePath("q2"), "Zwei"));
 	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(1).state, ScanOrder::Done, 30000);
 	QCOMPARE(win.queue()->orders().at(0).state, ScanOrder::Waiting);
@@ -1989,6 +1998,167 @@ void TestUi::waitsForDialogs()
 	QVERIFY(QMetaObject::invokeMethod(&win, "editSettings"));
 	QVERIFY(waited);
 	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
+}
+
+static bool pictures(const QString &path, int count)
+{
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(2000, 1500), "JPG");
+	bool			 ok	  = QDir().mkpath(path);
+
+	for(int i = 0; i < count; i++) ok = ok && TestFiles::write(QDir(path).filePath(QString("%1.jpg").arg(i)), jpeg);
+	return ok;
+}
+
+// The first CD is paused, the second one is in the same drive now
+void TestUi::otherDiscSameDrive()
+{
+	const QString drive = mDir.filePath("drive"), id = ".thumbarium-id";
+	QVERIFY(pictures(drive, 300) && MediumRecord::writeMark(drive, id, MediumRecord::newMark()));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, mDir.filePath("discs.thumbarium")));
+	ScanOrder one = orderFor(drive, "CD 1");
+	one.volume	  = MediumRecord::fromPath(drive, id);
+	win.enqueue(one);
+	QTRY_VERIFY_WITH_TIMEOUT(win.queue()->orders().at(0).medium != 0, 20000);
+	win.findChild<QToolButton *>("job")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Paused, 20000);
+
+	QVERIFY(QDir(drive).removeRecursively());
+	QVERIFY(pictures(drive, 3) && MediumRecord::writeMark(drive, id, MediumRecord::newMark()));
+	ScanOrder two = orderFor(drive, "CD 2");
+	two.volume	  = MediumRecord::fromPath(drive, id);
+	win.enqueue(two);
+	QCOMPARE(win.queue()->orders().size(), 2);
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(1).state, ScanOrder::Done, 20000);
+	QCOMPARE(win.queue()->orders().at(0).state, ScanOrder::Paused);
+}
+
+// A copied disk gets a number of its own while it is read, and is known by that afterwards
+void TestUi::copyGoesOn()
+{
+	const QString first = mDir.filePath("original"), copy = mDir.filePath("copy"), id = ".thumbarium-id", file = mDir.filePath("copy.thumbarium");
+	QVERIFY(pictures(first, 3) && pictures(copy, 400));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	{
+		DataBase db;
+		db.setFile(file);
+		QVERIFY(db.init() && db.open());
+		db.getSettings()->setMarks(CatalogSettings::AllMarks);
+		QVERIFY(db.getSettings()->save(&db));
+	}
+	ScanOrder one = orderFor(first, "Original");
+	one.volume	  = MediumRecord::fromPath(first, id);
+	win.enqueue(one);
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 20000);
+	QVERIFY(QFile::copy(QDir(first).filePath(id), QDir(copy).filePath(id)));
+	const QString before = MediumRecord::readMark(copy, id);
+	ScanOrder two = orderFor(copy, "Kopie");
+	two.volume	  = MediumRecord::fromPath(copy, id);
+	win.enqueue(two);
+	QTRY_VERIFY_WITH_TIMEOUT(win.queue()->orders().at(1).volume.mark != before, 30000);
+	win.findChild<QToolButton *>("job")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(1).state, ScanOrder::Paused, 20000);
+	QCOMPARE(win.queue()->orders().at(1).volume.mark, MediumRecord::readMark(copy, id));
+	win.findChild<QToolButton *>("job")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(1).state, ScanOrder::Done, 30000);
+}
+
+// Something is still being written, and the drive of an order is found just then
+void TestUi::nothingStartsWhileClosing()
+{
+	const QString file = mDir.filePath("closing.thumbarium"), source = mDir.filePath("closing");
+	QVERIFY(pictures(source, 50));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	ScanOrder order = orderFor(source, "Eins");
+	order.disks.clear();
+	const auto writeSlowly = [&win] { win.write([](DataBase &) { QThread::msleep(400); return true; }, [](bool) {}); };
+
+	writeSlowly();
+	win.enqueue(order);
+	QVERIFY(QMetaObject::invokeMethod(&win, "closeCatalog"));
+	QVERIFY(!win.findChild<JobBar *>()->isRunning());
+	QVERIFY(open(win, file));
+	QCOMPARE(win.queue()->count(ScanOrder::Paused), 1);		// it is remembered
+
+	writeSlowly();
+	win.findChild<QToolButton *>("job")->click();
+	win.close();
+	QVERIFY(!win.isVisible());
+	QTest::qWait(500);
+	QVERIFY(!win.findChild<JobBar *>()->isRunning());
+	QCOMPARE(win.queue()->count(ScanOrder::Paused), 1);
+}
+
+// What a job that runs alone asks afterwards belongs to it, the queue has to wait
+void TestUi::exclusiveComesFirst()
+{
+	const QString file = mDir.filePath("alone.thumbarium"), source = mDir.filePath("alone");
+	QVERIFY(pictures(source, 3));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool	   second = false;
+	const auto job	  = [&file] { return new OutdateJob(file, CatalogSettings(), CatalogSettings()); };
+	QVERIFY(win.startJob(job(), [&] {
+		QTest::qWait(300);		// as a question would
+		second = win.startJob(job());
+	}));
+	win.enqueue(orderFor(source, "Eins"));
+	QTRY_VERIFY(second);
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 20000);
+}
+
+void TestUi::oneMediumWithoutList()
+{
+	const QString source = mDir.filePath("single");
+	QVERIFY(pictures(source, 300));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, mDir.filePath("single.thumbarium")));
+	win.enqueue(orderFor(source, "Eins"));
+	QTRY_VERIFY_WITH_TIMEOUT(win.queue()->orders().at(0).medium != 0, 20000);
+	win.findChild<QToolButton *>("job")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Paused, 20000);
+	win.findChild<QToolButton *>("job")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
+	QVERIFY(win.findChild<JobsWin *>() == nullptr);
+}
+
+void TestUi::failedIsRemembered()
+{
+	const QString file = mDir.filePath("failed.thumbarium"), source = mDir.filePath("failed");
+	QVERIFY(pictures(source, 1));
+	{
+		MainWin win;
+		show(win);
+		QVERIFY(create(win, file));
+		win.showJobs();
+		win.enqueue(orderFor(source, "Eins"));
+		QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 20000);
+		win.enqueue(orderFor(source, "Eins"));		// the name is taken
+		QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(1).state, ScanOrder::Failed, 20000);
+		win.close();
+	}
+	{
+		MainWin win;
+		show(win);
+		QVERIFY(open(win, file));
+		QCOMPARE(win.queue()->orders().size(), 1);
+		win.showJobs();
+		QTRY_VERIFY(win.findChild<JobBar *>()->isVisible());
+		win.findChild<JobsWin *>()->findChild<QPushButton *>("continueAll")->click();
+		QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Failed, 20000);
+		win.findChild<JobsWin *>()->findChild<QPushButton *>("clear")->click();
+	}
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+	QVERIFY(win.queue()->orders().isEmpty());
 }
 
 void TestUi::closeAndStart()

@@ -106,7 +106,12 @@ class ScanJob final : public Job
 		// waits, or fails if it is not patient. Another CD in the same drive is not taken for it.
 		void setExpected(const MediumRecord &volume) { mExpected = volume; }
 		// ... and which one of the catalog, as numbers are given again
-		void setToken(const QString &token) { mExpectedToken = token; }
+		// "name": what it was called then, for messages
+		void setToken(const QString &token, const QString &name)
+		{
+			mExpectedToken = token;
+			mName		   = name;
+		}
 
 		// How many files are worked on at once, 0: as it suits the drive. From any thread,
 		// also while it runs. A CD always has one reader.
@@ -117,6 +122,8 @@ class ScanJob final : public Job
 
 		// Where the medium is now, empty if it is not connected. "seen" remembers which
 		// drives there were: they are searched again only after a change.
+		// another disk may be in the same drive
+		static bool	   isSameVolume(const MediumRecord &one, const MediumRecord &now);
 		static QString findMedium(const QString &path, const MediumRecord &volume, QString &seen);
 
 		QString title() const override;
@@ -136,6 +143,8 @@ class ScanJob final : public Job
 		void stored();		// more content is in the catalog now
 		// While it waits for the medium it needs no drive; the one where it is again
 		void mediumAway(bool away, const QStringList &disks);
+		// How to find it from now on: its place, or its number, is another one
+		void mediumPlaced(const QString &path, const MediumRecord &volume);
 
 	protected:
 		Result work() override;

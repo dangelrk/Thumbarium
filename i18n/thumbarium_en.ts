@@ -849,6 +849,14 @@
     <context>
         <name>MainWin</name>
         <message>
+            <source>Waiting for the medium "%1", please connect it</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This folder is already in the list of jobs, as "%1".</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>&amp;Jobs ...</source>
             <translation type="unfinished"></translation>
         </message>

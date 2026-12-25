@@ -88,6 +88,7 @@ void JobBar::update()
 	mButton->setText(first.canPause ? tr("Pause") : tr("Cancel"));
 	mButton->setToolTip(first.canPause ? tr("What has been read is kept") : QString());
 	mButton->setEnabled(!cancelled);
+	mButton->show();
 	mList->setVisible((mWaiting > 0) || (mLines.size() > 1));
 	show();
 }
@@ -126,7 +127,7 @@ void JobBar::finish()
 	hide();
 }
 
-void JobBar::offer(const QString &text, const QString &tip)
+void JobBar::offer(const QString &text, const QString &tip, bool canContinue)
 {
 	if(!mLines.isEmpty()) return;
 
@@ -136,6 +137,7 @@ void JobBar::offer(const QString &text, const QString &tip)
 	mButton->setText(tr("Continue"));
 	mButton->setToolTip(tip);
 	mButton->setEnabled(true);
+	mButton->setVisible(canContinue);
 	setVisible(!text.isEmpty());
 }
 

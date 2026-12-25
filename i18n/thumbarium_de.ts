@@ -849,6 +849,14 @@
     <context>
         <name>MainWin</name>
         <message>
+            <source>Waiting for the medium "%1", please connect it</source>
+            <translation>Wartet auf das Medium „%1“, bitte anschließen</translation>
+        </message>
+        <message>
+            <source>This folder is already in the list of jobs, as "%1".</source>
+            <translation>Dieser Ordner steht schon in der Liste der Aufträge, als „%1“.</translation>
+        </message>
+        <message>
             <source>&amp;Jobs ...</source>
             <translation>Auf&amp;träge ...</translation>
         </message>

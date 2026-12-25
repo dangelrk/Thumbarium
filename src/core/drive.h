@@ -20,6 +20,8 @@ namespace Drive
 	// The physical disks behind it. Two media share a drive if they have one in common;
 	// all network drives count as one, as a server may have several names.
 	QStringList disks(const QString &path);
+	// below "block", usually /sys/class/block
+	void		addLinuxDisks(const QString &block, const QString &name, QStringList &result, int depth = 0);
 	bool		isShared(const QStringList &one, const QStringList &two);
 }
 

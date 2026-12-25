@@ -28,7 +28,7 @@ class JobBar : public QWidget
 		void setWaiting(int jobs);		// after this one
 		void finish(Job *job);
 		void finish();			// all
-		void offer(const QString &text, const QString &tip);		// empty: nothing
+		void offer(const QString &text, const QString &tip, bool canContinue = true);		// empty: nothing
 		void cancelJob(Job *job = nullptr);		// none: all
 		bool isRunning() const { return !mLines.isEmpty(); }
 

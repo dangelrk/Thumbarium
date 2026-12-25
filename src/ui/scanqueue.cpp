@@ -86,7 +86,8 @@ void ScanQueue::save()
 	if(mKey.isEmpty()) return;
 
 	QJsonArray list;
-	for(const ScanOrder &order : std::as_const(mOrders)) if(order.isOpen()) list << toJson(order);
+	// one that failed before it was in the catalog is known only here
+	for(const ScanOrder &order : std::as_const(mOrders)) if(order.isOpen() || ((order.state == ScanOrder::Failed) && (order.medium == 0))) list << toJson(order);
 	AppSettings settings;
 	if(list.isEmpty()) settings.remove(mKey);
 	else			   settings.setValue(mKey, QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)));
@@ -169,7 +170,9 @@ void ScanQueue::move(quint64 number, int by)
 
 void ScanQueue::removeFinished()
 {
-	if(mOrders.removeIf([](const ScanOrder &order) { return !order.isOpen(); }) > 0) emit changed();
+	if(mOrders.removeIf([](const ScanOrder &order) { return !order.isOpen(); }) == 0) return;
+	save();
+	emit changed();
 }
 
 void ScanQueue::setAll(ScanOrder::State from, ScanOrder::State to)

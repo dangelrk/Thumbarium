@@ -1634,10 +1634,11 @@ void TestCatalog::expectedMedium()
 	QVERIFY(right.isListed() && !right.token().isEmpty());
 
 	ScanJob reused(mFile, mSource.path(), right.medium(), [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
-	reused.setToken("another");
+	reused.setToken("another", "Entferntes");
 	reused.start();
 	QVERIFY(reused.wait(20000));
 	QCOMPARE(reused.result(), Job::Failed);
+	QVERIFY(reused.errorText().contains("Entferntes"));
 }
 
 // Several connections in one program: everybody gets through, and nobody waits for ever
@@ -1707,6 +1708,28 @@ void TestCatalog::sharedDrives()
 	QVERIFY(!Drive::isShared({"1"}, {"2", "3"}));
 	QVERIFY(Drive::isShared({"1", "2"}, {"2", "3"}));
 	QVERIFY(Drive::isShared({"?"}, {"2"}));		// nobody knows
+#ifndef Q_OS_WIN
+	// as Linux shows them: a partition on a RAID of two partitions, and a LUKS on it
+	const QString sys = mDir->filePath("sys"), block = sys + "/block";
+	QVERIFY(QDir().mkpath(block));
+	for(const char *device : {"sda", "sda/sda1", "sdb", "sdb/sdb1", "md0", "md0/md0p1", "dm-0"}) {
+		const QString path = sys + "/devices/" + device;
+		QVERIFY(QDir().mkpath(path));
+		QVERIFY(QFile::link(path, block + '/' + QFileInfo(path).fileName()));
+		if(QString(device).contains('/')) QVERIFY(TestFiles::write(path + "/partition", "1"));
+	}
+	QVERIFY(QDir().mkpath(sys + "/devices/md0/slaves") && QDir().mkpath(sys + "/devices/dm-0/slaves"));
+	for(const char *part : {"sda/sda1", "sdb/sdb1"}) QVERIFY(QFile::link(sys + "/devices/" + part, sys + "/devices/md0/slaves/" + QFileInfo(part).fileName()));
+	QVERIFY(QFile::link(sys + "/devices/md0/md0p1", sys + "/devices/dm-0/slaves/md0p1"));
+	const auto disks = [&block](const char *name) {
+		QStringList result;
+		Drive::addLinuxDisks(block, name, result);
+		result.sort();
+		return result;
+	};
+	QCOMPARE(disks("sda1"), QStringList("sda"));
+	for(const char *name : {"md0", "md0p1", "dm-0"}) QCOMPARE(disks(name), (QStringList{"sda", "sdb"}));
+#endif
 #ifdef Q_OS_MACOS
 	QVERIFY(!here.contains("?"));
 	QCOMPARE(here, Drive::disks("/"));

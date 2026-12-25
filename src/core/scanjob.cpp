@@ -124,7 +124,6 @@ Job::Result ScanJob::work()
 	bool found = false;
 	if(!loadKnown(db, found)) return catalogError();
 	if(!mIsNew && !found) return fail(tr("The medium is not in the catalog."));
-	if(!mIsNew && !mExpectedToken.isEmpty() && (mToken != mExpectedToken)) mGone = true;
 	if(mGone) return catalogError();
 	mSelection = mOwnSelection ? *mOwnSelection : mSettings.selection();
 	if(mSelection.isEmpty()) return fail(tr("No file types are chosen, so there is nothing to read. Please choose them in the settings of the catalog, or for this medium."));
@@ -203,6 +202,11 @@ bool ScanJob::loadKnown(DataBase &db, bool &found)
 		query.addBindValue(mMedium);
 		if(!query.exec()) return false;
 		if(!query.next()) return !query.lastError().isValid();
+		if(!mExpectedToken.isEmpty() && (query.value(2).toString() != mExpectedToken)) {		// the name is that of another one, too
+			mGone = true;
+			found = true;
+			return true;
+		}
 		mName		  = query.value(0).toString();
 		mType		  = static_cast<FolderRecord::Type>(query.value(1).toInt());
 		mToken		  = query.value(2).toString();
@@ -325,16 +329,20 @@ bool ScanJob::reconnect(DataBase &db)
 	return false;
 }
 
+bool ScanJob::isSameVolume(const MediumRecord &one, const MediumRecord &now)
+{
+	// a CD may have no serial number, then all the rest must be equal
+	const auto match = one.match(now);
+	// the size of a share changes if it is only a part of what the server has
+	const qint64 tolerance = one.network ? qMax(one.size, now.size) / 50 : 0;
+	return (match == MediumRecord::Same) || ((match == MediumRecord::Unsure) && (one.label == now.label) && (qAbs(one.size - now.size) <= tolerance));
+}
+
 static bool isThere(const QString &path, const MediumRecord &volume)
 {
 	if(!QDir(path).exists()) return false;
 
-	// a CD may have no serial number, then all the rest must be equal
-	const MediumRecord now	 = volume.at(path);
-	const auto		   match = volume.match(now);
-	// the size of a share changes if it is only a part of what the server has
-	const qint64 tolerance = volume.network ? qMax(volume.size, now.size) / 50 : 0;
-	return (match == MediumRecord::Same) || ((match == MediumRecord::Unsure) && (volume.label == now.label) && (qAbs(volume.size - now.size) <= tolerance));
+	return ScanJob::isSameVolume(volume, volume.at(path));
 }
 
 bool ScanJob::isMediumThere() const
@@ -399,6 +407,7 @@ bool ScanJob::waitForMedium()
 		if(path != mPath) mVolume = mVolume.at(path);
 		mPath = path;
 		lookAtDrive();
+		emit mediumPlaced(mPath, mVolume);
 		emit mediumAway(false, Drive::disks(mPath));
 		return true;
 	}
@@ -794,6 +803,7 @@ Job::Result ScanJob::finishListing(DataBase &db, bool certain)
 	medium.scanned = QDateTime::currentSecsSinceEpoch();		// only now the names are complete
 	if(!attempt(db, true, [&] { return medium.save(&db); })) return catalogError();
 	turn.unlock();
+	emit mediumPlaced(mPath, mVolume);		// it may have got a number, or another one
 
 	const Summary summary = mSummary;
 	forgetListing();

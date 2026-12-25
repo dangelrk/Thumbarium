@@ -148,6 +148,23 @@ namespace TestFiles
 		return jpeg.left(2) + "\xff\xe1" + static_cast<char>(length >> 8) + static_cast<char>(length & 0xff) + segment + jpeg.mid(2);
 	}
 
+	inline Tag ratio(quint16 id, quint32 a, quint32 b) { return {id, 5, 1, number(a) + number(b)}; }
+
+	// Photo with everything that a camera and its owner write
+	inline QByteArray jpegWithMore(const QImage &image)
+	{
+		const quint32 exifAt = 1000;
+		QByteArray tiff = "II*" + QByteArray(1, '\0') + number(8);
+		tiff += directory(8, {text(0x010e, "Sonnenaufgang"), text(0x0110, "Kamera"), text(0x0131, "Programm 1.0"), text(0x013b, "J\xf6rg"), text(0x8298, "frei"), number(0x8769, exifAt)});
+		tiff = tiff.leftJustified(exifAt, '\0') + directory(exifAt, {ratio(0x829a, 1, 250), ratio(0x829d, 28, 10), word(0x8827, 400), {0x9204, 10, 1, number(static_cast<quint32>(-2)) + number(3)}, word(0x9209, 1),
+			ratio(0x920a, 50, 1), {0x9286, 7, 13, QByteArray("ASCII\0\0\0", 8) + "Notiz"}, word(0xa405, 75), text(0xa434, "Nikkor 50mm f/1.8")});
+
+		const QByteArray jpeg	 = encoded(image, "JPG");
+		const QByteArray segment = QByteArray("Exif\0\0", 6) + tiff;
+		const quint16	 length	 = static_cast<quint16>(segment.size() + 2);
+		return jpeg.left(2) + "\xff\xe1" + static_cast<char>(length >> 8) + static_cast<char>(length & 0xff) + segment + jpeg.mid(2);
+	}
+
 	// Photo with a small one inside, 160 x 120 with black bars
 	inline QByteArray jpegWithThumb(const QImage &image)
 	{

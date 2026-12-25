@@ -49,6 +49,7 @@ class TestCatalog : public QObject
 		void ownDetails();
 		void ownDetailsOfMany();
 		void ownDetailsStay();
+		void readDetails();
 		void twoCatalogsFromOneFolder();
 		void typesOfMedium();
 		void unwantedFiles();
@@ -523,6 +524,27 @@ void TestCatalog::ownDetailsStay()
 	count("UPDATE Entry SET status = 5");
 	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
 	QCOMPARE(text("SELECT value FROM Meta"), QString("Berlin"));
+}
+
+void TestCatalog::readDetails()
+{
+	QVERIFY(TestFiles::write(mSource.filePath("a.jpg"), TestFiles::jpegWithMore(TestFiles::picture(1200, 800))));
+	QVERIFY(scanSource() != 0);
+	EntryDetail detail;
+	QVERIFY(detail.load(mDB, count("SELECT id FROM Entry")));
+	QCOMPARE(detail.extra.size(), 13);
+	QCOMPARE(detail.extra.value("exposure"), QString("1/250"));
+	const EntryMeta::Values values = detail.values(false);
+	QCOMPARE(values.first(), EntryMeta::Value({"camera", "Kamera"}));
+	QCOMPARE(values.size(), 14);
+	const QStringList searched = EntryDetail::unpack(text("SELECT extra FROM Detail"));
+	QVERIFY(searched.contains("Nikkor 50mm f/1.8") && !searched.contains("400"));
+
+	for(const QString &field : EntryDetail::fields()) QVERIFY(EntryDetail::fieldTitle(field) != field);
+	QCOMPARE(EntryDetail::shownName("#lens"), EntryDetail::fieldTitle("lens"));
+	QCOMPARE(EntryDetail::shownName("#1"), QString("#1"));
+	QCOMPARE(EntryDetail::text("exposure", "1/250"), QString("1/250 s"));
+	QCOMPARE(EntryDetail::text("bias", "2"), QString("+2 EV"));
 }
 
 void TestCatalog::nothingByDefault()
@@ -1159,6 +1181,7 @@ void TestCatalog::encrypted()
 	const QByteArray photo	  = TestFiles::jpegWithExif(TestFiles::picture(1200, 800));
 	QVERIFY(TestFiles::write(mSource.filePath("a.jpg"), photo));
 	QVERIFY(TestFiles::write(mSource.filePath("b.pdf"), TestFiles::pdf(1, 595, 842)));
+	QVERIFY(TestFiles::write(mSource.filePath("c.jpg"), TestFiles::jpegWithMore(TestFiles::picture(1200, 800))));
 
 	QByteArray catalog;
 	{
@@ -1190,6 +1213,8 @@ void TestCatalog::encrypted()
 		QVERIFY(detail.latitude.has_value());
 		QVERIFY(detail.load(&db, second));
 		QCOMPARE(detail.title, QString("Ein Titel"));
+		QVERIFY(detail.load(&db, second + 1));
+		QCOMPARE(detail.extra.value("description"), QString("Sonnenaufgang"));
 		QVERIFY(db.beginTransaction());
 		QVERIFY(EntryMeta::save(&db, first, {{"Geheimfeld", "Geheimwert"}}));
 		QVERIFY(db.commit());
@@ -1213,6 +1238,8 @@ void TestCatalog::encrypted()
 	QVERIFY(!content.contains("JFIF"));
 	QVERIFY(!content.contains("Ein Titel"));
 	QVERIFY(!content.contains("Geheim"));
+	QVERIFY(!content.contains("Sonnenaufgang"));
+	QVERIFY(!content.contains("Nikkor"));
 	QVERIFY(!content.contains(QByteArray::fromHex("00470065006800650069006d")));
 	QVERIFY(!content.contains(QByteArray::fromHex("00450069006e00200054")));		// the same in UTF-16
 	QVERIFY(!content.contains(password.toUtf8()));

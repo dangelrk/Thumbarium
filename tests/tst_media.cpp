@@ -3,6 +3,7 @@
 
 #include "catalogsettings.h"
 #include "mediareader.h"
+#include "photometadata.h"
 #include "testfiles.h"
 
 #include <QElapsedTimer>
@@ -20,6 +21,7 @@ class TestMedia : public QObject
 		void smallPhotoIsNotEnlarged();
 		void misnamedPhoto();
 		void exif();
+		void exifSettings();
 		void rawPhoto();
 		void film();
 		void filmCancelled();
@@ -75,6 +77,29 @@ void TestMedia::fileTypes()
 	QCOMPARE(FileType::fromFileName("Star Trek 1080p x265.mkv"), FileType::GT_VIDEO);
 	QCOMPARE(FileType::fromFileName("Rechnung.PDF"), FileType::GT_DOCUMENT);
 	QCOMPARE(FileType::fromFileName("jpg"), FileType::GT_UNKNOWN);
+}
+
+void TestMedia::exifSettings()
+{
+	const QByteArray	photo  = TestFiles::jpegWithMore(TestFiles::picture(1200, 800));
+	const MediaResult	result = read("more.jpg", photo);
+	QVERIFY(result.ok);
+	const QMap<QString, QString> expected = {{"aperture", "2.8"}, {"exposure", "1/250"}, {"iso", "400"}, {"bias", "-0.7"}, {"flash", "1"}, {"focal", "50"}, {"focal35", "75"}, {"lens", "Nikkor 50mm f/1.8"},
+		{"photographer", QString::fromUtf8("J\xc3\xb6rg")}, {"copyright", "frei"}, {"description", "Sonnenaufgang"}, {"comment", "Notiz"}, {"software", "Programm 1.0"}};
+	QCOMPARE(result.extra, expected);
+	QVERIFY(read("none.jpg", TestFiles::encoded(TestFiles::picture(1200, 800), "JPG")).extra.isEmpty());
+
+	// nothing of it may be trusted
+	for(int i = 30; i < 1300; i += 7) {
+		QByteArray damaged = photo;
+		damaged[i] = '\xff';
+		QVERIFY(read("damaged.jpg", damaged).ok);
+	}
+	QCOMPARE(PhotoMetadata::exposure(1.0 / 60.0), QString("1/60"));
+	QCOMPARE(PhotoMetadata::exposure(2.5), QString("2.5"));
+	QVERIFY(PhotoMetadata::exposure(0.0).isEmpty());
+	QVERIFY(PhotoMetadata::aperture(0.0).isEmpty());
+	QCOMPARE(PhotoMetadata::aperture(11.0), QString("11"));
 }
 
 void TestMedia::exif()

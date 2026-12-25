@@ -29,7 +29,8 @@ class MetaWin : public QDialog
 		// "fields" are offered, "name" is that of a single file
 		MetaWin(const QStringList &fields, const QString &name, int files, const SaveFunction &save, QWidget *parent = nullptr);
 
-		void setFields(const QList<EntryMeta::Field> &fields);		// what is in the catalog
+		// what is in the catalog; "read" was in the files, see EntryDetail::values()
+		void setFields(const QList<EntryMeta::Field> &fields, const QList<EntryMeta::Field> &read = {});
 		QList<EntryMeta::Edit> edits() const;
 
 		void accept() override;
@@ -40,6 +41,7 @@ class MetaWin : public QDialog
 			QComboBox *name	  = nullptr;
 			QLineEdit *value  = nullptr;
 			bool	   varied = false;
+			QString	   key;				// replaces something out of the file
 		};
 
 		QStringList				mOffered;
@@ -52,7 +54,7 @@ class MetaWin : public QDialog
 		bool					mReady	= false;
 		bool					mSaving = false;
 
-		void addRow(const QString &name, const QString &value, bool varied = false);
+		void addRow(const QString &name, const QString &value, bool varied = false, const QString &key = QString());
 		void removeRow();
 		void setBusy(bool busy, const QString &text);
 };

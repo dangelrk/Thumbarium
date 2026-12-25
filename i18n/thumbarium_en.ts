@@ -200,22 +200,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Title:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Author:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Artist:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Album:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>Audio:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -225,10 +209,6 @@
         </message>
         <message>
             <source>Taken:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Camera:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -269,6 +249,89 @@
         </message>
         <message>
             <source>not read yet</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>EntryDetail</name>
+        <message>
+            <source>Title</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Author</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Artist</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Album</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Camera</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Lens</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Aperture</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Exposure time</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>ISO</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Focal length</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Focal length (35 mm film)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Exposure correction</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Flash</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Photographer</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Description</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Copyright</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Software</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>fired</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>did not fire</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1043,7 +1106,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>The same field may be there several times, e.g. for several actors. The details are kept in the catalog, the file itself is not changed.</source>
+            <source>The same field may be there several times, e.g. for several actors. What was read from the file is shown in grey, your own value replaces it. The details are kept in the catalog, the file itself is not changed.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1056,6 +1119,10 @@
         </message>
         <message>
             <source>(different values)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>from the file: %1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

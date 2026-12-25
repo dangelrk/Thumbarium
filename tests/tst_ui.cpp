@@ -3,6 +3,7 @@
 
 #include "appsettings.h"
 #include "catalogjobs.h"
+#include "entrydetail.h"
 #include "entrymeta.h"
 #include "jobbar.h"
 #include "mainwin.h"
@@ -959,6 +960,20 @@ void TestUi::detailsDialog()
 	QCOMPARE(many.edits().size(), 2);
 	QVERIFY(!many.edits().at(1).add);
 	shot(&many, "9-details");
+	// what the file says is shown, and can be replaced
+	MetaWin photo({"Lens"}, "a.jpg", 1, save);
+	photo.setFields({{"#camera", {"Mine"}, false}}, {{"camera", {"Theirs"}, false}, {"lens", {"Nikkor"}, false}});
+	QCOMPARE(photo.findChild<QTableWidget *>("details")->rowCount(), EntryDetail::fieldTitle("lens") == "Lens" ? 2 : 3);
+	QVERIFY(photo.edits().isEmpty());
+	QCOMPARE(name(photo, 0)->currentText(), EntryDetail::fieldTitle("camera"));
+	QVERIFY(value(photo, 1)->placeholderText().contains("Nikkor"));
+	value(photo, 1)->setText("Another");
+	value(photo, 0)->clear();
+	QCOMPARE(photo.edits().size(), 2);
+	QCOMPARE(photo.edits().at(0).name, QString("#camera"));
+	QVERIFY(photo.edits().at(0).values.isEmpty());
+	QCOMPARE(photo.edits().at(1).name, QString("#lens"));
+
 	MetaWin added({}, "a.mkv", 5, save);
 	added.setFields({{"Cast", {}, true}});
 	added.findChild<QPushButton *>("addField")->click();

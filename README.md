@@ -31,7 +31,9 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   und sogar für einzelne Endungen einstellen
 - eigene Angaben zu jeder Datei (Darsteller, Produktionsjahr, Ort, was immer gebraucht
   wird), auch für mehrere Dateien auf einmal; sie stehen nur im Katalog
-- Suche nach Namen, Titeln, Interpreten, Alben und eigenen Angaben, auch mit regulären Ausdrücken,
+- Fotos mit Kamera, Objektiv, Blende, Belichtungszeit, ISO, Brennweite, Ort, Fotograf,
+  Beschreibung und Copyright aus den EXIF-Daten; ein eigener Wert ersetzt den gelesenen
+- Suche nach Namen, Titeln, Interpreten, Alben, Objektiven und eigenen Angaben, auch mit regulären Ausdrücken,
   Filter nach Dateityp und Datum; Treffer erscheinen schon während der Suche
 - komplett offline, kein Netzwerkzugriff
 - die Originale werden nur gelesen, nie verändert

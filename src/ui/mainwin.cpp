@@ -7,6 +7,7 @@
 #include "background.h"
 #include "catalogjobs.h"
 #include "cdcatimporter.h"
+#include "entrydetail.h"
 #include "icons.h"
 #include "mediumwin.h"
 #include "metawin.h"
@@ -1143,20 +1144,24 @@ void MainWin::editDetails()
 	};
 	MetaWin						  dialog(fields, files.constFirst().name, static_cast<int>(files.size()), save, this);
 	const QPointer<MetaWin>		  window(&dialog);
-	const auto					  known = std::make_shared<QList<EntryMeta::Values>>();
+	const auto					  known = std::make_shared<QList<EntryMeta::Values>>(), read = std::make_shared<QList<EntryMeta::Values>>();
 	// after everything that is still to be written
-	write([refs, known](DataBase &db) {
+	write([refs, files, known, read](DataBase &db) {
 		known->clear();
-		for(const EntryRef &file : refs) {
+		read->clear();
+		for(const EntryModel::Item &file : files) {
 			EntryMeta::Values values;
+			EntryDetail		  detail;
 			if(!EntryMeta::load(&db, file.id, values)) return false;
 			known->append(values);
+			detail.load(&db, file.id);
+			read->append(detail.values(file.type == FileType::GT_AUDIO));
 		}
 		return true;
-	}, [this, window, known](bool ok) {
+	}, [this, window, known, read](bool ok) {
 		if(window == nullptr) return;
 		if(ok) {
-			window->setFields(EntryMeta::common(*known));
+			window->setFields(EntryMeta::common(*known), EntryMeta::common(*read));
 		} else {
 			QMessageBox::critical(window, window->windowTitle(), tr("The catalog cannot be reached. Is its drive connected?"));
 			window->reject();

@@ -18,6 +18,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 // Lets a long name break where people would break it
 static QString breakable(const QString &text)
 {
@@ -179,21 +181,22 @@ void DetailPanel::showData(const EntryModel::Item &item, const Data &data)
 	mRows = mPlace;
 
 	if(data.known) {
-		const bool music = (item.type == FileType::GT_AUDIO) || !detail.album.isEmpty();
 		if(detail.width > 0) addRow(tr("Resolution:"), QString("%1 x %2").arg(detail.width).arg(detail.height));
 		if(detail.durationMs > 0) addRow(tr("Length:"), EntryDelegate::formatDuration(detail.durationMs));
 		addRow(tr("Format:"), (detail.frameRate > 0.0) ? tr("%1, %2 pictures/s").arg(Tags::codecName(detail.codec), locale.toString(detail.frameRate, 'g', 4)) : Tags::codecName(detail.codec));
 		if(detail.bitRate > 0) addRow(tr("Bit rate:"), tr("%1 kbit/s").arg(locale.toString(detail.bitRate)));
 		if(detail.pages > 0) addRow(tr("Pages:"), locale.toString(detail.pages));
 		addRow(tr("Page size:"), pageFormat(detail.pageWidth, detail.pageHeight));
-		addRow(tr("Title:"), detail.title);
-		addRow(music ? tr("Artist:") : tr("Author:"), detail.author);
-		addRow(tr("Album:"), detail.album);
 		addRow(tr("Audio:"), detail.audio);
 		addRow(tr("Subtitles:"), detail.subtitles);
 		const QDateTime taken = QDateTime::fromString(detail.taken, Qt::ISODate);
 		if(taken.isValid()) addRow(tr("Taken:"), locale.toString(taken, QLocale::ShortFormat));
-		addRow(tr("Camera:"), detail.camera);
+		const EntryMeta::Values read = detail.values(item.type == FileType::GT_AUDIO);
+		for(const EntryMeta::Value &value : read) {
+			// people know better
+			const QString own = EntryDetail::replacing(value.name);
+			if(std::none_of(data.own.cbegin(), data.own.cend(), [&own](const EntryMeta::Value &other) { return other.name == own; })) addRow(EntryDetail::fieldTitle(value.name) + ':', EntryDetail::text(value.name, value.value));
+		}
 		if(detail.damaged) addRow(tr("Encrypted details:"), tr("damaged"));
 		if(detail.latitude && detail.longitude) addRow(tr("Position:"), QString("%1, %2").arg(*detail.latitude, 0, 'f', 5).arg(*detail.longitude, 0, 'f', 5));
 		addRow((item.type == FileType::GT_AUDIO) ? tr("More:") : tr("Content:"), detail.info);
@@ -202,7 +205,7 @@ void DetailPanel::showData(const EntryModel::Item &item, const Data &data)
 	for(qsizetype i = 0; i < data.own.size(); i++) {
 		// a name that is there several times is written once
 		const bool again = (i > 0) && (data.own.at(i).name == data.own.at(i - 1).name);
-		addRow(again ? QString() : data.own.at(i).name + ':', data.own.at(i).value);
+		addRow(again ? QString() : EntryDetail::shownName(data.own.at(i).name) + ':', data.own.at(i).value);
 	}
 
 	if(data.modified > 0) addRow(tr("Changed:"), locale.toString(QDateTime::fromSecsSinceEpoch(data.modified), QLocale::ShortFormat));

@@ -200,22 +200,6 @@
             <translation>Seitenformat:</translation>
         </message>
         <message>
-            <source>Title:</source>
-            <translation>Titel:</translation>
-        </message>
-        <message>
-            <source>Author:</source>
-            <translation>Autor:</translation>
-        </message>
-        <message>
-            <source>Artist:</source>
-            <translation>Interpret:</translation>
-        </message>
-        <message>
-            <source>Album:</source>
-            <translation>Album:</translation>
-        </message>
-        <message>
             <source>Audio:</source>
             <translation>Ton:</translation>
         </message>
@@ -226,10 +210,6 @@
         <message>
             <source>Taken:</source>
             <translation>Aufgenommen:</translation>
-        </message>
-        <message>
-            <source>Camera:</source>
-            <translation>Kamera:</translation>
         </message>
         <message>
             <source>Encrypted details:</source>
@@ -270,6 +250,89 @@
         <message>
             <source>not read yet</source>
             <translation>noch nicht gelesen</translation>
+        </message>
+    </context>
+    <context>
+        <name>EntryDetail</name>
+        <message>
+            <source>Title</source>
+            <translation>Titel</translation>
+        </message>
+        <message>
+            <source>Author</source>
+            <translation>Autor</translation>
+        </message>
+        <message>
+            <source>Artist</source>
+            <translation>Interpret</translation>
+        </message>
+        <message>
+            <source>Album</source>
+            <translation>Album</translation>
+        </message>
+        <message>
+            <source>Camera</source>
+            <translation>Kamera</translation>
+        </message>
+        <message>
+            <source>Lens</source>
+            <translation>Objektiv</translation>
+        </message>
+        <message>
+            <source>Aperture</source>
+            <translation>Blende</translation>
+        </message>
+        <message>
+            <source>Exposure time</source>
+            <translation>Belichtungszeit</translation>
+        </message>
+        <message>
+            <source>ISO</source>
+            <translation>ISO</translation>
+        </message>
+        <message>
+            <source>Focal length</source>
+            <translation>Brennweite</translation>
+        </message>
+        <message>
+            <source>Focal length (35 mm film)</source>
+            <translation>Brennweite (Kleinbild)</translation>
+        </message>
+        <message>
+            <source>Exposure correction</source>
+            <translation>Belichtungskorrektur</translation>
+        </message>
+        <message>
+            <source>Flash</source>
+            <translation>Blitz</translation>
+        </message>
+        <message>
+            <source>Photographer</source>
+            <translation>Fotograf</translation>
+        </message>
+        <message>
+            <source>Description</source>
+            <translation>Beschreibung</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>Kommentar</translation>
+        </message>
+        <message>
+            <source>Copyright</source>
+            <translation>Copyright</translation>
+        </message>
+        <message>
+            <source>Software</source>
+            <translation>Software</translation>
+        </message>
+        <message>
+            <source>fired</source>
+            <translation>ausgelöst</translation>
+        </message>
+        <message>
+            <source>did not fire</source>
+            <translation>nicht ausgelöst</translation>
         </message>
     </context>
     <context>
@@ -1043,8 +1106,8 @@
             <translation>Feld entfernen</translation>
         </message>
         <message>
-            <source>The same field may be there several times, e.g. for several actors. The details are kept in the catalog, the file itself is not changed.</source>
-            <translation>Ein Feld darf mehrfach vorkommen, z.B. für mehrere Darsteller. Die Angaben stehen nur im Katalog, die Datei selbst wird nicht geändert.</translation>
+            <source>The same field may be there several times, e.g. for several actors. What was read from the file is shown in grey, your own value replaces it. The details are kept in the catalog, the file itself is not changed.</source>
+            <translation>Ein Feld darf mehrfach vorkommen, z.B. für mehrere Darsteller. Grau steht, was aus der Datei gelesen wurde, ein eigener Wert ersetzt es. Die Angaben stehen nur im Katalog, die Datei selbst wird nicht geändert.</translation>
         </message>
         <message>
             <source>Only what you change here is changed, everything else stays as it is in each file. The details are kept in the catalog, the files themselves are not changed.</source>
@@ -1057,6 +1120,10 @@
         <message>
             <source>(different values)</source>
             <translation>(verschiedene Werte)</translation>
+        </message>
+        <message>
+            <source>from the file: %1</source>
+            <translation>aus der Datei: %1</translation>
         </message>
         <message>
             <source>Please enter a field for &quot;%1&quot;.</source>

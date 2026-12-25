@@ -3,6 +3,7 @@
 
 #include "metawin.h"
 
+#include "entrydetail.h"
 #include "icons.h"
 
 #include <QComboBox>
@@ -17,6 +18,8 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 MetaWin::MetaWin(const QStringList &fields, const QString &name, int files, const SaveFunction &save, QWidget *parent) : QDialog(parent), mOffered(fields), mSave(save)
 {
@@ -60,7 +63,7 @@ MetaWin::MetaWin(const QStringList &fields, const QString &name, int files, cons
 	connect(mButtons, &QDialogButtonBox::accepted, this, &MetaWin::accept);
 	connect(mButtons, &QDialogButtonBox::rejected, this, &MetaWin::reject);
 
-	QLabel *note = new QLabel((files == 1) ? tr("The same field may be there several times, e.g. for several actors. The details are kept in the catalog, the file itself is not changed.")
+	QLabel *note = new QLabel((files == 1) ? tr("The same field may be there several times, e.g. for several actors. What was read from the file is shown in grey, your own value replaces it. The details are kept in the catalog, the file itself is not changed.")
 										   : tr("Only what you change here is changed, everything else stays as it is in each file. The details are kept in the catalog, the files themselves are not changed."));
 	note->setWordWrap(true);
 
@@ -87,7 +90,7 @@ void MetaWin::setBusy(bool busy, const QString &text)
 	mState->setVisible(!text.isEmpty());
 }
 
-void MetaWin::addRow(const QString &name, const QString &value, bool varied)
+void MetaWin::addRow(const QString &name, const QString &value, bool varied, const QString &key)
 {
 	const int row = mTable->rowCount();
 	Row		  line;
@@ -99,10 +102,11 @@ void MetaWin::addRow(const QString &name, const QString &value, bool varied)
 	line.name->completer()->setCaseSensitivity(Qt::CaseInsensitive);
 	line.name->setCurrentIndex(-1);
 	line.name->setEditText(name);
-	line.name->setEnabled(!varied);
+	line.name->setEnabled(!varied && key.isEmpty());
 	line.value = new QLineEdit(value);
 	if(varied) line.value->setPlaceholderText(tr("(different values)"));
 	line.varied = varied;
+	line.key	= key;
 
 	mTable->insertRow(row);
 	mTable->setCellWidget(row, 0, line.name);
@@ -122,7 +126,7 @@ void MetaWin::removeRow()
 	mTable->removeRow(row);
 }
 
-void MetaWin::setFields(const QList<EntryMeta::Field> &fields)
+void MetaWin::setFields(const QList<EntryMeta::Field> &fields, const QList<EntryMeta::Field> &read)
 {
 	QStringList open = mOffered;		// not filled in yet
 
@@ -130,9 +134,17 @@ void MetaWin::setFields(const QList<EntryMeta::Field> &fields)
 	mTable->setRowCount(0);
 	mRows.clear();
 	for(const EntryMeta::Field &field : fields) {
-		open.removeAll(field.name);
-		if(field.varied) addRow(field.name, QString(), true);
-		for(const QString &value : field.values) addRow(field.name, value);
+		const QString name = EntryDetail::shownName(field.name), key = (name == field.name) ? QString() : field.name;
+		open.removeAll(name);
+		if(field.varied) addRow(name, QString(), true, key);
+		for(const QString &value : field.values) addRow(name, value, false, key);
+	}
+	for(const EntryMeta::Field &field : read) {
+		const QString key = EntryDetail::replacing(field.name), name = EntryDetail::fieldTitle(field.name);
+		if(std::any_of(fields.cbegin(), fields.cend(), [&key](const EntryMeta::Field &own) { return own.name == key; })) continue;
+		open.removeAll(name);
+		addRow(name, QString(), false, key);
+		mRows.constLast().value->setPlaceholderText(field.varied ? tr("(different values)") : tr("from the file: %1").arg(EntryDetail::text(field.name, field.values.join(", "))));
 	}
 	for(const QString &name : std::as_const(open)) addRow(name, QString());
 	if(mRows.isEmpty()) addRow(QString(), QString());
@@ -154,7 +166,7 @@ QList<EntryMeta::Edit> MetaWin::edits() const
 	QSet<QString>				untouched;		// different in the files, and nobody changed that
 
 	for(const Row &row : mRows) {
-		const QString name = row.name->currentText().simplified(), value = row.value->text().trimmed();
+		const QString name = row.key.isEmpty() ? row.name->currentText().simplified() : row.key, value = row.value->text().trimmed();
 		if(row.varied && value.isEmpty()) untouched << name;
 		if(name.isEmpty() || value.isEmpty()) continue;
 		if(!names.contains(name)) names << name;

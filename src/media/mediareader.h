@@ -6,6 +6,7 @@
 #include <QByteArray>
 #include <QImage>
 #include <QList>
+#include <QMap>
 #include <QSize>
 #include <QString>
 
@@ -81,6 +82,11 @@ struct MediaResult {
 	int					 bitRate = 0;	// kbit/s
 	QString				 info;			// year and genre, first lines, content
 	QByteArray			 coverKey;		// the same for the same picture
+
+	// everything else that is in the file: names of EntryDetail::fields(), and values
+	// that do not depend on the language ("1/250")
+	QMap<QString, QString> extra;
+	void set(const QString &field, const QString &value) { if(!value.isEmpty()) extra[field] = value.simplified().left(1000); }
 
 	bool				 partial = false;	// only the small picture, see ReadOptions
 	bool				 unread = false;	// the drive did not deliver everything, the file may be fine

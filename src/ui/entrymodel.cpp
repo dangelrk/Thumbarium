@@ -91,7 +91,7 @@ QString EntrySearch::condition(const DataBase &db) const
 		case EntryModel::Unreadable:	 result = " AND e.status = 3"; break;
 	}
 	if(likePattern().isValid()) {
-		result += " AND (e.filename LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\' OR d.author LIKE ? ESCAPE '\\' OR d.album LIKE ? ESCAPE '\\'";
+		result += " AND (e.filename LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\' OR d.author LIKE ? ESCAPE '\\' OR d.album LIKE ? ESCAPE '\\' OR d.extra LIKE ? ESCAPE '\\'";
 		// details of these files alone, or all of them would be read again and again
 		const QString details = " OR e.id IN (SELECT entry FROM Meta WHERE entry > ? AND entry <= ?";
 		result += db.cipher().isActive() ? " OR d.sealed IS NOT NULL" + details + "))" : details + " AND value LIKE ? ESCAPE '\\'))";
@@ -172,6 +172,10 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 
 	// title, author or artist, album
 	for(int column : {13, 14, 15}) if(!query.isNull(column) && fits(query.value(column).toString())) return true;
+	if(!query.isNull(18)) {
+		const QStringList more = EntryDetail::unpack(query.value(18).toString());
+		if(std::any_of(more.cbegin(), more.cend(), fits)) return true;
+	}
 	if(query.value(17).toBool()) {
 		EntryMeta::Values details;
 		if(EntryMeta::load(&db, item.id, details) && std::any_of(details.cbegin(), details.cend(), [&fits](const EntryMeta::Value &detail) { return fits(detail.value); })) return true;
@@ -439,7 +443,7 @@ void EntryModel::start(bool quietly)
 		};
 
 		// few columns if there is no text to look for: the others may be long
-		const QString columns = QString(Columns) + (search->filter.text.isEmpty() ? "" : ", d.title, d.author, d.album, d.sealed, EXISTS (SELECT 1 FROM Meta m WHERE m.entry = e.id)") + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
+		const QString columns = QString(Columns) + (search->filter.text.isEmpty() ? "" : ", d.title, d.author, d.album, d.sealed, EXISTS (SELECT 1 FROM Meta m WHERE m.entry = e.id), d.extra") + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
 		const QString ordered = " ORDER BY e.id";
 		const QVariant part	 = search->likePattern();
 		if(!query.prepare(columns + (search->byFolder ? "WHERE e.folder = ? AND e.id > ? AND e.id <= ?" : "WHERE e.id > ? AND e.id <= ?") + search->condition(reading.db) + ordered + (search->byFolder ? " LIMIT 20000" : ""))) return false;
@@ -453,7 +457,7 @@ void EntryModel::start(bool quietly)
 			query.bindValue(bound++, search->last);
 			query.bindValue(bound++, until);
 			// see EntrySearch::condition()
-			for(int i = 0; part.isValid() && (i < 4); i++) query.bindValue(bound++, part);
+			for(int i = 0; part.isValid() && (i < 5); i++) query.bindValue(bound++, part);
 			if(part.isValid()) {
 				query.bindValue(bound++, search->last);
 				query.bindValue(bound++, until);

@@ -3,6 +3,8 @@
 
 #include "rawreader.h"
 
+#include "photometadata.h"
+
 #include <libraw/libraw.h>
 
 #include <QDateTime>
@@ -140,6 +142,14 @@ static void describe(const LibRaw &raw, MediaResult &result)
 	const std::time_t time	= raw.imgdata.other.timestamp;
 	const std::tm	 *local = (time > 0) ? std::localtime(&time) : nullptr;
 	if(local != nullptr) result.taken = QString::asprintf("%04d-%02d-%02dT%02d:%02d:%02d", local->tm_year + 1900, local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min, local->tm_sec);
+
+	const libraw_imgother_t &other = raw.imgdata.other;
+	result.set("lens", QString::fromLatin1(raw.imgdata.lens.Lens).simplified());
+	result.set("aperture", PhotoMetadata::aperture(other.aperture));
+	result.set("exposure", PhotoMetadata::exposure(other.shutter));
+	if(other.iso_speed >= 1.0f) result.set("iso", QString::number(qRound(other.iso_speed)));
+	result.set("focal", PhotoMetadata::focal(other.focal_len));
+	result.set("photographer", QString::fromUtf8(other.artist).simplified());
 
 	const libraw_gps_info_t &gps = raw.imgdata.other.parsed_gps;
 	if(gps.gpsparsed) {

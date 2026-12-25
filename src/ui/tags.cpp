@@ -35,8 +35,7 @@ static QHash<QString, QColor> &customColors()
 QString Tags::typeName(const QString &fileName)
 {
 	static const QHash<QString, QString> same = {{"JPEG", "JPG"}, {"JPE", "JPG"}, {"JFIF", "JPG"}, {"TIF", "TIFF"}, {"MPEG", "MPG"}, {"HEIF", "HEIC"}, {"HIF", "HEIC"}, {"MTS", "M2TS"}, {"AIF", "AIFF"}};
-	const qsizetype						 p	  = fileName.lastIndexOf('.');
-	const QString						 name = (p < 0) ? QString() : fileName.mid(p + 1).toUpper();
+	const QString						 name = FileType::suffix(fileName).toUpper();
 
 	return same.value(name, name);
 }
@@ -50,7 +49,7 @@ QString Tags::codecName(const QString &codec)
 		{"wmv1", "WMV 7"}, {"wmv2", "WMV 8"}, {"wmv3", "WMV 9"}, {"vc1", "VC-1"},
 		{"mjpeg", "MJPEG"}, {"theora", "Theora"}, {"prores", "ProRes"}, {"dvvideo", "DV"}, {"flv1", "Sorenson"}, {"svq1", "Sorenson"}, {"svq3", "Sorenson"},
 		{"rv10", "RealVideo"}, {"rv20", "RealVideo"}, {"rv30", "RealVideo"}, {"rv40", "RealVideo"},
-		{"jpeg", "JPG"}, {"truetype", "TrueType"}, {"opentype", "OpenType"}
+		{"jpeg", "JPG"}, {"truetype", "TrueType"}, {"opentype", "OpenType"}, {"iff_ilbm", "IFF"}, {"8svx_fib", "8SVX"}, {"8svx_exp", "8SVX"}
 	};
 
 	return names.value(codec, codec.toUpper());

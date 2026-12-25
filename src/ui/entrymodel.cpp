@@ -252,16 +252,17 @@ bool EntryModel::fileTypes(const CatalogReader::Reading &reading, FileTypes &typ
 	if(!query.exec("SELECT max(id) FROM Entry") || !query.next()) return false;
 	const DataBase::Id highest = query.value(0).toLongLong();
 
-	// rtrim() takes away everything behind the last dot
-	query.prepare("SELECT DISTINCT generictype, lower(substr(filename, length(rtrim(filename, replace(filename, '.', ''))) + 1)) FROM Entry WHERE id > ? AND id <= ? AND instr(filename, '.') > 0");
+	// rtrim() takes away everything behind the last dot; "mod.intro" is a matter for FileType
+	query.prepare("SELECT DISTINCT generictype, CASE WHEN filename LIKE 'mod.%' THEN lower(filename) ELSE lower(substr(filename, length(rtrim(filename, replace(filename, '.', ''))) + 1)) END FROM Entry WHERE id > ? AND id <= ? AND instr(filename, '.') > 0");
 	for(; last < highest; last += Page) {
 		if(reading.isStopped()) return false;
 		query.bindValue(0, last);
 		query.bindValue(1, last + Page);
 		if(!query.exec()) return false;
 		while(query.next()) {
-			const QString ending = query.value(1).toString();
-			const QString name	 = Tags::typeName('.' + ending);
+			const QString value	 = query.value(1).toString();
+			const QString ending = value.section('.', -1);
+			const QString name	 = Tags::typeName(value.contains('.') ? value : '.' + value);
 
 			if(query.value(0).toInt() != FileType::GT_UNKNOWN) {
 				media << name;

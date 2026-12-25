@@ -12,10 +12,10 @@ static const QHash<int, QStringList> &lists()
 		QHash<int, QStringList> res;
 		const auto add = [&res](FileType::Generic type, const char *list) { res.insert(type, QString::fromLatin1(list).split(' ')); };
 
-		add(FileType::GT_IMAGE, "jpg jpeg jpe jfif png gif bmp pbm pgm ppm xbm xpm tif tiff tga webp heic heif hif avif");
+		add(FileType::GT_IMAGE, "jpg jpeg jpe jfif png gif bmp pbm pgm ppm xbm xpm tif tiff tga webp heic heif hif avif iff ilbm lbm ham ham8 acbm");
 		add(FileType::GT_RAWIMAGE, "raw rw2 crw cr2 cr3 dng nef nrw arw sr2 srf orf raf pef rwl srw 3fr iiq erf mrw x3f");
-		add(FileType::GT_VIDEO, "mkv avi mp4 m4v mov wmv asf mpg mpeg m2v vob ts m2ts mts webm flv f4v 3gp 3g2 ogv ogm divx rm rmvb dv mxf");
-		add(FileType::GT_AUDIO, "mp3 flac wav ogg oga opus m4a aac wma aif aiff ape wv mka");
+		add(FileType::GT_VIDEO, "mkv avi mp4 m4v mov wmv asf mpg mpeg m2v vob ts m2ts mts webm flv f4v 3gp 3g2 ogv ogm divx rm rmvb dv mxf anim");
+		add(FileType::GT_AUDIO, "mp3 flac wav ogg oga opus m4a aac wma aif aiff ape wv mka 8svx svx 16sv maud mod");
 		add(FileType::GT_DOCUMENT, "pdf");
 		// no source code and the like: there are too many of them, and nothing to see
 		add(FileType::GT_TEXT, "txt md nfo log srt cue m3u m3u8 pls");
@@ -74,9 +74,13 @@ FileType::Generic FileType::fromSuffix(const QString &suffix)
 
 QString FileType::suffix(const QString &filename)
 {
-	const qsizetype p = filename.lastIndexOf('.');
+	const qsizetype p	   = filename.lastIndexOf('.');
+	const QString	result = (p == -1) ? QString() : filename.mid(p + 1).toLower();
 
-	return (p == -1) ? QString() : filename.mid(p + 1).toLower();
+	// The Amiga has it in front: "mod.intro". The others are source code.
+	static const QSet<QString> code = {"rs", "js", "mjs", "jsx", "tsx", "py", "pyc", "c", "h", "cc", "cpp", "hpp", "css", "html", "htm", "json", "lua", "pl", "go", "d", "o", "xml", "yml", "yaml", "toml", "ini", "php", "java", "bak", "sh", "f90"};
+	if((p == 3) && filename.startsWith("mod.", Qt::CaseInsensitive) && !result.isEmpty() && (fromSuffix(result) == GT_UNKNOWN) && !code.contains(result)) return "mod";
+	return result;
 }
 
 FileType::Generic FileType::fromFileName(const QString &filename)

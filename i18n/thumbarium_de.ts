@@ -1084,6 +1084,10 @@
             <source>The PDF is protected with a password</source>
             <translation>Das PDF ist mit einem Passwort geschützt</translation>
         </message>
+        <message>
+            <source>%1 channels</source>
+            <translation>%1 Kanäle</translation>
+        </message>
     </context>
     <context>
         <name>MediumWin</name>

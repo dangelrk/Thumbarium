@@ -1064,7 +1064,7 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	}
 
 	// others may show the picture of this one
-	if((task.type == FileType::GT_AUDIO) && !releaseCover(db, task.id, result.previews.isEmpty() ? QByteArray() : db.cipher().hash(result.coverKey))) return false;
+	if(((task.type == FileType::GT_AUDIO) || (task.type == FileType::GT_UNKNOWN)) && !releaseCover(db, task.id, result.previews.isEmpty() ? QByteArray() : db.cipher().hash(result.coverKey))) return false;
 
 	// the small picture is better than none
 	if(!result.ok && (task.status == EntryRecord::ES_PARTIAL)) return true;

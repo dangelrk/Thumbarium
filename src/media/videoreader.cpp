@@ -140,6 +140,10 @@ class Film
 		AVCodecContext	*codec() const { return mCodec; }
 
 		QSize  displaySize() const;
+		bool   isIff() const { return qstrcmp(mFormat->iformat->name, "iff") == 0; }		// from an Amiga
+
+		// When each picture begins, without decoding anything; "duration" of all
+		QList<qint64> pictureTimes(qint64 &duration);
 		QTransform upright() const;
 		int64_t	   timestamp() const { return mTimestamp; }		// of the last frame
 		qint64 durationMs() const;
@@ -240,11 +244,15 @@ bool Film::open(bool photo)
 QSize Film::displaySize() const
 {
 	int				 width	= mStream->codecpar->width;
-	const int		 height = mStream->codecpar->height;
+	int				 height = mStream->codecpar->height;
 	const AVRational sar	= av_guess_sample_aspect_ratio(mFormat, mStream, nullptr);
 
 	// pixels ten times as wide as high are a damaged header
-	if((sar.num > 0) && (sar.den > 0) && (av_q2d(sar) < 10.0) && (av_q2d(sar) > 0.1)) width = static_cast<int>(std::lround(width * av_q2d(sar)));
+	if((sar.num > 0) && (sar.den > 0) && (av_q2d(sar) < 10.0) && (av_q2d(sar) > 0.1)) {
+		// few lines as on the screen of an Amiga: better to enlarge them than to lose columns
+		if(isIff() && (av_q2d(sar) < 1.0)) height = static_cast<int>(std::lround(height / av_q2d(sar)));
+		else							   width = static_cast<int>(std::lround(width * av_q2d(sar)));
+	}
 
 	return QSize(width, height);
 }
@@ -366,6 +374,24 @@ QImage Film::convert(int maxSide)
 	const QTransform transform = upright();
 
 	return (image.isNull() || transform.isIdentity()) ? image : image.transformed(transform);
+}
+
+QList<qint64> Film::pictureTimes(qint64 &duration)
+{
+	QList<qint64> result;
+	double		  now = 0.0;
+
+	while(!mSource.stop() && (av_read_frame(mFormat, mPacket) >= 0)) {
+		if(mPacket->stream_index == mStream->index) {
+			// none given means as fast as possible, and minutes for one picture are damage
+			const double length = mPacket->duration * av_q2d(mStream->time_base);
+			result << static_cast<qint64>(now * 1000.0);
+			now += ((length > 0.0) && (length <= 600.0)) ? length : 1.0 / 15.0;
+		}
+		av_packet_unref(mPacket);
+	}
+	duration = static_cast<qint64>(now * 1000.0);
+	return result;
 }
 
 QImage Film::toRgb(const AVFrame *frame, const QSize &size)
@@ -534,6 +560,41 @@ double contrast(const QImage &image)
 	return squares / count - (sum / count) * (sum / count);
 }
 
+// What people wrote into a file of an Amiga
+void describeIff(const AVFormatContext *format, MediaResult &result)
+{
+	const auto tag = [format](const char *name) {
+		const AVDictionaryEntry *entry = av_dict_get(format->metadata, name, nullptr, 0);
+		if(entry == nullptr) return QString();
+		QString text = QString::fromLatin1(entry->value);
+		for(QChar &c : text) if(!c.isPrint()) c = ' ';
+		return text.simplified();
+	};
+	result.title  = tag("title").left(300);
+	result.author = tag("artist").left(300);
+	result.set("comment", tag("comment"));
+	result.set("copyright", tag("copyright"));
+}
+
+// Every picture of an animation is made from the one before, so there is no way to
+// jump: it is decoded once from the start, and the wanted ones are given to "take".
+void eachPicture(QIODevice *device, const StopFunction &stop, const QSet<int> &wanted, int maxSide, const std::function<void(int, const QImage &)> &take)
+{
+	// a new one: after going back the colours of the last pictures would stay
+	device->seek(0);
+	Film	  film(device, stop);
+	qsizetype left = wanted.size();
+	if(!film.open(false)) return;
+
+	for(int i = 0; (left > 0) && !stop(); i++) {
+		const QImage image = film.nextFrame(INT64_MIN, maxSide);
+		if(image.isNull()) return;
+		if(!wanted.contains(i)) continue;
+		take(i, image);
+		left--;
+	}
+}
+
 } // namespace
 
 void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
@@ -576,7 +637,17 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 
 	const int decodeSize = qMax(settings.frameSize, settings.thumbSize);
 
-	if(result.durationMs > 0) {
+	if(film.isIff()) {
+		describeIff(film.format(), result);
+		const QList<qint64> times = film.pictureTimes(result.durationMs);
+		const int			count = static_cast<int>(times.size());
+		result.width	 = film.stream()->codecpar->width;
+		result.height	 = film.stream()->codecpar->height;
+		result.frameRate = (result.durationMs > 0) ? count * 1000.0 / static_cast<double>(result.durationMs) : 0.0;
+		QSet<int> wanted;
+		for(int i = 1; i <= settings.framesPerVideo; i++) wanted << static_cast<int>(static_cast<qint64>(count) * i / (settings.framesPerVideo + 1));
+		if(count > 0) eachPicture(device, stop, wanted, decodeSize, [&](int i, const QImage &image) { add(image, times.value(i)); });
+	} else if(result.durationMs > 0) {
 		// leave out the very first and last moment
 		const qint64 step  = result.durationMs / (settings.framesPerVideo + 1);
 		const bool	 exact = (step < 10000);
@@ -593,7 +664,7 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		}
 	}
 
-	if(result.previews.isEmpty() && !stop()) {
+	if(result.previews.isEmpty() && !film.isIff() && !stop()) {
 		// no length or no index: at least the beginning
 		const QImage image = film.firstFrame(decodeSize);
 		if(!image.isNull()) add(image, 0);
@@ -699,6 +770,7 @@ QByteArray VideoReader::readAudio(QIODevice *device, MediaResult &result, const 
 	info.removeAll(QString());
 	result.info = info.join(", ");
 	result.ok	= true;
+	if(film.isIff()) describeIff(format, result);
 
 	for(unsigned int i = 0; (i < format->nb_streams) && !stop(); i++) {
 		const AVStream *picture = format->streams[i];
@@ -713,14 +785,24 @@ QByteArray VideoReader::readAudio(QIODevice *device, MediaResult &result, const 
 	return QByteArray();
 }
 
-QImage VideoReader::readImage(QIODevice *device, QString &codec, const StopFunction &stop)
+QImage VideoReader::readImage(QIODevice *device, MediaResult &result, const StopFunction &stop)
 {
 	av_log_set_level(AV_LOG_QUIET);
 
 	Film film(device, stop);
 	if(!film.open(true)) return QImage();
 
-	codec = avcodec_get_name(film.codec()->codec_id);
+	result.codec = avcodec_get_name(film.codec()->codec_id);
 	const AVStreamGroup *tiles = film.tileGrid();
-	return (tiles != nullptr) ? film.readTiles(tiles) : film.photo();
+	const QImage		 image = (tiles != nullptr) ? film.readTiles(tiles) : film.photo();
+	result.width  = image.width();
+	result.height = image.height();
+	if(film.isIff()) {
+		describeIff(film.format(), result);
+		if(!image.isNull()) {
+			result.width  = film.stream()->codecpar->width;
+			result.height = film.stream()->codecpar->height;
+		}
+	}
+	return image;
 }

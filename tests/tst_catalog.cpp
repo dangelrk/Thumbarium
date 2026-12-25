@@ -46,6 +46,7 @@ class TestCatalog : public QObject
 		void settingsByType();
 		void otherSettings();
 		void nothingByDefault();
+		void withoutSuffix();
 		void ownDetails();
 		void ownDetailsOfMany();
 		void ownDetailsStay();
@@ -545,6 +546,47 @@ void TestCatalog::readDetails()
 	QCOMPARE(EntryDetail::shownName("#1"), QString("#1"));
 	QCOMPARE(EntryDetail::text("exposure", "1/250"), QString("1/250 s"));
 	QCOMPARE(EntryDetail::text("bias", "2"), QString("+2 EV"));
+}
+
+void TestCatalog::withoutSuffix()
+{
+	const auto write = [this](const QString &name, const QByteArray &data, int age) {
+		QFile file(mSource.filePath(name));
+		return file.open(QIODevice::WriteOnly) && (file.write(data) == data.size()) && file.flush() && file.setFileTime(QDateTime::currentDateTime().addDays(-age), QFileDevice::FileModificationTime);
+	};
+	QVERIFY(write("Bild", TestFiles::encoded(TestFiles::picture(300, 200), "PNG"), 9));
+	QVERIFY(write("Text", "nur Text", 9));
+	QVERIFY(write("a.iff", TestFiles::anim(20), 9));
+	QVERIFY(write("mod.intro", TestFiles::module("Intro", {}), 9));
+
+	// names only of those without a suffix
+	const DataBase::Id medium = scanSource();
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 4);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'Bild'"), 0);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'a.iff'"), 3);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'mod.intro'"), 4);
+
+	// from now on their content counts; the second time there is nothing left to do
+	TypeSelection types = TypeSelection::all();
+	types.setUnnamed(true);
+	QVERIFY(TestFiles::selectTypes(*mDB, types));
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.unfinished, 2);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'Bild'"), 1);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'Text'"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Preview p JOIN Entry e ON e.id = p.entry WHERE filename = 'Bild'"), 2);
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.unfinished, 0);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'a.iff'"), 3);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'Bild'"), 1);
+
+	// something else is in it now
+	QVERIFY(write("Bild", TestFiles::module("Neu", {}), 5));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'Bild'"), 4);
+	QCOMPARE(count("SELECT count(*) FROM Preview p JOIN Entry e ON e.id = p.entry WHERE filename = 'Bild'"), 0);
+	QCOMPARE(text("SELECT title FROM Detail d JOIN Entry e ON e.id = d.entry WHERE filename = 'Bild'"), QString("Neu"));
 }
 
 void TestCatalog::nothingByDefault()

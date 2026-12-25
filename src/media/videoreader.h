@@ -17,6 +17,6 @@ namespace VideoReader
 	// returns the cover, if there is one and it is wanted
 	QByteArray readAudio(QIODevice *device, MediaResult &result, const StopFunction &stop, const ReadOptions &options);
 
-	// decodes the first picture, for image formats Qt does not know
-	QImage readImage(QIODevice *device, QString &codec, const StopFunction &stop);
+	// Decodes the first picture, for image formats Qt does not know. Sets codec and size.
+	QImage readImage(QIODevice *device, MediaResult &result, const StopFunction &stop);
 }

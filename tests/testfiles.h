@@ -254,6 +254,63 @@ namespace TestFiles
 		return "wOFF" + font.left(4) + bigEndian(static_cast<quint32>(44 + directory.size() + data.size()), 4) + bigEndian(static_cast<quint32>(count), 2) + bigEndian(0, 2) + bigEndian(static_cast<quint32>(font.size()), 4) + QByteArray(24, '\0') + directory + data;
 	}
 
+	inline QByteArray iffChunk(const QByteArray &name, const QByteArray &data) { return name + bigEndian(static_cast<quint32>(data.size()), 4) + data + QByteArray(data.size() % 2, '\0'); }
+	inline QByteArray form(const QByteArray &kind, const QByteArray &chunks) { return iffChunk("FORM", kind + chunks); }
+
+	// Picture of an Amiga. "pixel" returns the number of the colour, the planes are not packed.
+	inline QByteArray bitmapHeader(int width, int height, int planes, int aspectX = 10, int aspectY = 11)
+	{
+		return iffChunk("BMHD", bigEndian(static_cast<quint32>(width), 2) + bigEndian(static_cast<quint32>(height), 2) + QByteArray(4, '\0') + bigEndian(static_cast<quint32>(planes), 1) + QByteArray(5, '\0')
+								 + bigEndian(static_cast<quint32>(aspectX), 1) + bigEndian(static_cast<quint32>(aspectY), 1) + bigEndian(static_cast<quint32>(width), 2) + bigEndian(static_cast<quint32>(height), 2));
+	}
+	template<typename Pixel> QByteArray planes(int width, int height, int count, bool plane, Pixel pixel)
+	{
+		const int  row = (width + 15) / 16 * 2;
+		QByteArray data(row * height * count, '\0');
+		for(int y = 0; y < height; y++) for(int x = 0; x < width; x++) for(int p = 0; p < count; p++) {
+			if(!((pixel(x, y) >> p) & 1)) continue;
+			const int start = plane ? (p * height + y) * row : (y * count + p) * row;
+			data[start + x / 8] = static_cast<char>(data.at(start + x / 8) | (0x80 >> (x % 8)));
+		}
+		return data;
+	}
+	inline QByteArray colors(const QList<QRgb> &list)
+	{
+		QByteArray data;
+		for(QRgb color : list) data += QByteArray(1, static_cast<char>(qRed(color))) + static_cast<char>(qGreen(color)) + static_cast<char>(qBlue(color));
+		return iffChunk("CMAP", data);
+	}
+
+	// Animation: in picture n the first n columns of 8 pixels are filled with colour 1.
+	// From the middle on this colour is another one.
+	inline QByteArray anim(int frames, int time = 6, bool more = true)
+	{
+		const int		 width = 320, height = 64, columns = width / 8;
+		const QByteArray head = bitmapHeader(width, height, 2);
+		const auto		 timing = [time](int operation) { return iffChunk("ANHD", bigEndian(static_cast<quint32>(operation), 1) + QByteArray(13, '\0') + bigEndian(static_cast<quint32>(time), 4) + QByteArray(22, '\0')); };
+		QByteArray		 result = form("ILBM", head + timing(0) + (more ? iffChunk("ANNO", "Gemacht im Test") : QByteArray()) + colors({qRgb(0, 0, 0), qRgb(255, 255, 255), qRgb(255, 0, 0), qRgb(0, 0, 255)}) + iffChunk("BODY", planes(width, height, 2, false, [](int, int) { return 0; })));
+		for(int n = 1; n < frames; n++) {
+			QByteArray plane;
+			for(int x = 0; x < columns; x++) plane += QByteArray(1, '\1') + QByteArray(1, '\0') + static_cast<char>(height) + ((x < n * columns / frames) ? '\xff' : '\0');
+			QByteArray delta = bigEndian(64, 4) + QByteArray(60, '\0') + plane;
+			const QByteArray color = (more && (n == frames / 2)) ? colors({qRgb(0, 0, 0), qRgb(0, 255, 0), qRgb(255, 0, 0), qRgb(0, 0, 255)}) : QByteArray();
+			result += form("ILBM", timing(5) + color + iffChunk("DLTA", delta));
+		}
+		return form("ANIM", result);
+	}
+
+	inline QByteArray svx(int samples, int rate, const QByteArray &texts = QByteArray(), int compression = 0)
+	{
+		return form("8SVX", iffChunk("VHDR", bigEndian(static_cast<quint32>(samples), 4) + QByteArray(8, '\0') + bigEndian(static_cast<quint32>(rate), 2) + bigEndian(1, 1) + bigEndian(static_cast<quint32>(compression), 1) + bigEndian(0x10000, 4)) + texts + iffChunk("BODY", QByteArray(compression ? samples / 2 + 2 : samples, '\x10')));
+	}
+
+	inline QByteArray module(const QByteArray &title, const QByteArrayList &samples, const QByteArray &mark = "M.K.")
+	{
+		QByteArray data = title.leftJustified(20, '\0', true);
+		for(int i = 0; i < 31; i++) data += samples.value(i).leftJustified(22, '\0', true) + QByteArray(8, '\0');
+		return data + '\1' + '\x7f' + QByteArray(128, '\0') + mark + QByteArray(1024, '\0');
+	}
+
 	// FLAC of 10 seconds, without the sound itself
 	inline QByteArray flac(const QByteArrayList &tags, const QByteArray &cover = QByteArray())
 	{

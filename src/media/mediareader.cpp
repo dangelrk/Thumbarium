@@ -3,6 +3,7 @@
 
 #include "mediareader.h"
 
+#include "contenttype.h"
 #include "documentreader.h"
 #include "officereader.h"
 #include "photometadata.h"
@@ -186,9 +187,7 @@ void MediaReader::readImage(QIODevice *device, MediaResult &result, const MediaS
 	} else {
 		result.error = reader.errorString();
 		device->seek(0);
-		image = VideoReader::readImage(device, result.codec, stop);
-		result.width  = image.width();
-		result.height = image.height();
+		image = VideoReader::readImage(device, result, stop);
 	}
 
 	addPreviews(image, result, settings);
@@ -251,13 +250,16 @@ static bool readSmall(const QByteArray &start, MediaResult &result, const MediaS
 	return true;
 }
 
-static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, const SettingsFunction &settingsFor, const StopFunction &stop, const ReadOptions &options)
+static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type, const SettingsFunction &settingsFor, const StopFunction &stop, const ReadOptions &options)
 {
 	const QString fileName = file.fileName();
 	MediaResult	  result;
 
-	if((file.size() == 0) && (type == FileType::GT_TEXT)) {
-		result.ok = true;		// that is what is in it
+	const QString ending = FileType::suffix(QFileInfo(fileName).fileName());
+	if((file.size() == 0) && ((type == FileType::GT_TEXT) || ending.isEmpty())) {
+		result.ok		   = true;		// that is what is in it
+		result.notMedia	   = ending.isEmpty();
+		result.fingerprint = fingerprint(&file, false);
 		return result;
 	}
 	if(file.size() == 0) {
@@ -275,8 +277,20 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, 
 		return result;
 	}
 
+	bool module = false;
+	if(ContentType::isDoubtful(ending)) {
+		const QByteArray head = file.peek(ContentType::HeadSize);
+		type   = ContentType::of(head, ending);
+		module = (type == FileType::GT_AUDIO) && ContentType::isModule(head) && !head.startsWith("FORM");
+		if((type == FileType::GT_UNKNOWN) && !head.isEmpty()) {
+			result.notMedia	   = true;
+			result.fingerprint = fingerprint(&file, false);
+			result.ok		   = true;
+			return result;
+		}
+	}
+
 	const MediaSettings settings = settingsFor(type);
-	const QString		ending	 = QFileInfo(fileName).suffix().toLower();
 	if(options.quick && (type == FileType::GT_IMAGE)) {
 		const QByteArray head = file.read(256 * 1024);
 		if((file.size() > 512 * 1024) && (head.size() == 256 * 1024) && readSmall(head, result, settings)) {
@@ -354,6 +368,10 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic type, 
 			else			   DocumentReader::readFont(data, result, settings, stop);
 			break;
 		case FileType::GT_AUDIO:
+			if(module) {
+				ContentType::readModule(device, result);
+				break;
+			}
 			data = VideoReader::readAudio(device, result, stop, options);
 			turn.release();
 			if(!data.isEmpty()) readCover(data, result, settings, stop);

@@ -21,6 +21,11 @@ class TestMedia : public QObject
 		void smallPhotoIsNotEnlarged();
 		void misnamedPhoto();
 		void exif();
+		void amigaPictures();
+		void amigaAnimation();
+		void amigaSound();
+		void contentDecides();
+		void damagedAmigaFiles();
 		void fonts();
 		void damagedFonts();
 		void installedFonts();
@@ -103,6 +108,154 @@ void TestMedia::exifSettings()
 	QVERIFY(PhotoMetadata::exposure(0.0).isEmpty());
 	QVERIFY(PhotoMetadata::aperture(0.0).isEmpty());
 	QCOMPARE(PhotoMetadata::aperture(11.0), QString("11"));
+}
+
+static bool isNear(QRgb a, QRgb b)
+{
+	return (qAbs(qRed(a) - qRed(b)) < 24) && (qAbs(qGreen(a) - qGreen(b)) < 24) && (qAbs(qBlue(a) - qBlue(b)) < 24);
+}
+
+void TestMedia::amigaPictures()
+{
+	using namespace TestFiles;
+	const QList<QRgb> four = {qRgb(0, 0, 0), qRgb(255, 255, 255), qRgb(255, 0, 0), qRgb(0, 0, 255)};
+	const auto stripes = [](int x, int) { return x / 80; };		// all four colours from left to right
+	const auto check = [&](const MediaResult &result) {
+		if(!result.ok || (result.type != FileType::GT_IMAGE) || (result.width != 320) || (result.height != 200)) return false;
+		const QImage image = QImage::fromData(result.previews.constLast().jpeg);
+		for(int i = 0; i < 4; i++) if(!isNear(image.pixel(image.width() * (2 * i + 1) / 8, image.height() / 2), four.at(i))) return false;
+		return true;
+	};
+
+	const QByteArray texts = iffChunk("AUTH", "Erika") + iffChunk("NAME", "Bild") + iffChunk("ANNO", "Notiz") + iffChunk("(c) ", "1989");
+	const QByteArray ilbm = form("ILBM", bitmapHeader(320, 200, 2) + texts + colors(four) + iffChunk("BODY", planes(320, 200, 2, false, stripes)));
+	const MediaResult result = read("a.iff", ilbm);
+	QVERIFY2(check(result), qPrintable(result.error));
+	QCOMPARE(result.title, QString("Bild"));
+	QCOMPARE(result.author, QString("Erika"));
+	QCOMPARE(result.extra.value("comment"), QString("Notiz"));
+	QCOMPARE(result.extra.value("copyright"), QString("1989"));
+	const QImage large = QImage::fromData(result.previews.constLast().jpeg);
+	QCOMPARE(large.width(), 320);
+	QCOMPARE(large.height(), 220);		// the pixels are higher than wide
+	QVERIFY(check(read("a.lbm", ilbm)));
+	QVERIFY(check(read("Bild", ilbm)));		// without a suffix
+
+	QVERIFY(check(read("a.acbm", form("ACBM", bitmapHeader(320, 200, 2) + colors(four) + iffChunk("ABIT", planes(320, 200, 2, true, stripes))))));
+
+	// half as bright: 32 colours more
+	const QByteArray ehb = form("ILBM", bitmapHeader(320, 200, 6) + colors(QList<QRgb>(32, qRgb(200, 100, 0))) + iffChunk("CAMG", bigEndian(0x80, 4)) + iffChunk("BODY", planes(320, 200, 6, false, [](int, int) { return 33; })));
+	MediaResult special = read("ehb.iff", ehb);
+	QVERIFY2(special.ok, qPrintable(special.error));
+	QVERIFY(isNear(QImage::fromData(special.previews.constLast().jpeg).pixel(100, 100), qRgb(100, 50, 0)));
+
+	// hold and modify: black, and from the second pixel on as red as it can be
+	const QByteArray ham = form("ILBM", bitmapHeader(320, 200, 6) + colors(QList<QRgb>(16, qRgb(0, 0, 0))) + iffChunk("CAMG", bigEndian(0x800, 4)) + iffChunk("BODY", planes(320, 200, 6, false, [](int x, int) { return (x == 0) ? 0 : 0x2f; })));
+	special = read("a.ham", ham);
+	QVERIFY2(special.ok, qPrintable(special.error));
+	QVERIFY(isNear(QImage::fromData(special.previews.constLast().jpeg).pixel(100, 100), qRgb(255, 0, 0)));
+
+	// narrow pixels of the high resolution: lines are doubled, no column is lost
+	special = read("hires.iff", form("ILBM", bitmapHeader(640, 200, 2, 5, 11) + colors(four) + iffChunk("BODY", planes(640, 200, 2, false, stripes))));
+	QVERIFY(special.ok);
+	QCOMPARE(QImage::fromData(special.previews.constLast().jpeg).size(), QSize(640, 440));
+	QCOMPARE(special.height, 200);
+}
+
+void TestMedia::amigaAnimation()
+{
+	mSettings = MediaSettings();
+	MediaResult result = read("a.anim", TestFiles::anim(120));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.type, FileType::GT_VIDEO);
+	QCOMPARE(result.width, 320);
+	QCOMPARE(result.height, 64);
+	QVERIFY2(qAbs(result.durationMs - 12000) <= 100, qPrintable(QString::number(result.durationMs)));
+	QCOMPARE(result.extra.value("comment"), QString("Gemacht im Test"));
+	QCOMPARE(result.previews.size(), mSettings.framesPerVideo + 1);
+
+	// each one further than the last, and in its own colours
+	qint64 time = -1;
+	for(int i = 1; i < result.previews.size(); i++) {
+		const MediaPreview &preview = result.previews.at(i);
+		const QImage		image	= QImage::fromData(preview.jpeg);
+		QVERIFY(preview.timeMs > time);
+		time = preview.timeMs;
+		const double part = static_cast<double>(time) / result.durationMs;
+		QVERIFY(isNear(image.pixel(4, image.height() / 2), (part < 0.5) ? qRgb(255, 255, 255) : qRgb(0, 255, 0)));
+		QVERIFY(isNear(image.pixel(qMax(0, static_cast<int>(image.width() * part) - 14), image.height() / 2), (part < 0.5) ? qRgb(255, 255, 255) : qRgb(0, 255, 0)));
+		QVERIFY(isNear(image.pixel(qMin(image.width() - 1, static_cast<int>(image.width() * part) + 14), image.height() / 2), qRgb(0, 0, 0)));
+	}
+
+	result = read("short.iff", TestFiles::anim(3, 0, false));		// also called like a picture, and without times
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.type, FileType::GT_VIDEO);
+	QVERIFY(result.previews.size() <= 4);
+	QVERIFY(result.durationMs > 0);
+}
+
+void TestMedia::amigaSound()
+{
+	MediaResult result = read("a.8svx", TestFiles::svx(16000, 8000, TestFiles::iffChunk("NAME", "Glocke")));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.type, FileType::GT_AUDIO);
+	QCOMPARE(result.title, QString("Glocke"));
+	QVERIFY2(qAbs(result.durationMs - 2000) < 100, qPrintable(QString::number(result.durationMs)));
+	QVERIFY(read("a.iff", TestFiles::svx(16000, 8000)).ok);
+	QCOMPARE(read("a.iff", TestFiles::svx(16000, 8000)).type, FileType::GT_AUDIO);
+	QVERIFY(read("fib.svx", TestFiles::svx(16000, 8000, QByteArray(), 1)).ok);
+
+	for(const char *name : {"intro.mod", "mod.intro", "Intro"}) {
+		result = read(name, TestFiles::module("Intro 1990", {"", "Gruss an", "", "Erika\1"}));
+		QVERIFY2(result.ok, name);
+		QCOMPARE(result.type, FileType::GT_AUDIO);
+		QCOMPARE(result.codec, QString("mod"));
+		QCOMPARE(result.title, QString("Intro 1990"));
+		QCOMPARE(result.info, QString("Gruss an\n\nErika"));
+	}
+	QVERIFY(read("a.mod", TestFiles::module("x", {}, "8CHN")).audio.startsWith("8"));
+	QVERIFY(read("a.mod", TestFiles::module("x", {}, "16CH")).audio.startsWith("16"));
+}
+
+void TestMedia::contentDecides()
+{
+	QCOMPARE(FileType::suffix("mod.intro"), QString("mod"));
+	QCOMPARE(FileType::suffix("mod.txt"), QString("txt"));
+	QCOMPARE(FileType::suffix("mod.rs"), QString("rs"));
+	QCOMPARE(FileType::suffix("mod"), QString());
+
+	// only the name looks like it
+	for(const auto &[name, data] : {std::make_pair("go.mod", QByteArray("module example.org/x\n")), std::make_pair("a.anim", QByteArray("%YAML 1.1\n")), std::make_pair("a.iff", QByteArray("FOR4xxxxCIMG")),
+			std::make_pair("LICENSE", QByteArray("Some text")), std::make_pair("empty", QByteArray())}) {
+		const MediaResult result = read(name, data);
+		QVERIFY2(result.ok, name);
+		QCOMPARE(result.type, FileType::GT_UNKNOWN);
+		QVERIFY(result.previews.isEmpty());
+		QVERIFY2(!result.fingerprint.isEmpty(), name);		// nobody has to look again
+	}
+
+	// others without a suffix as well
+	QCOMPARE(read("Foto", TestFiles::encoded(TestFiles::picture(300, 200), "JPG")).type, FileType::GT_IMAGE);
+	QVERIFY(read("Foto", TestFiles::encoded(TestFiles::picture(300, 200), "JPG")).ok);
+	QCOMPARE(read("Brief", TestFiles::pdf(1, 595, 842)).type, FileType::GT_DOCUMENT);
+	QCOMPARE(read("Schrift", TestFiles::font()).type, FileType::GT_FONT);
+	QCOMPARE(read("Film", TestFiles::avi(320, 240, 20, 5)).type, FileType::GT_VIDEO);
+}
+
+void TestMedia::damagedAmigaFiles()
+{
+	const QByteArray anim = TestFiles::anim(12), sound = TestFiles::svx(2000, 8000);
+	for(int i = 12; i < 900; i += 13) {
+		QByteArray damaged = anim;
+		damaged.replace(i, 3, "\xff\xff\xff");
+		read("damaged.anim", damaged);
+		read("cut.anim", anim.left(i));
+		if(i > 60) continue;
+		damaged = sound;
+		damaged.replace(i, 3, "\xff\xff\xff");
+		read("damaged.8svx", damaged);
+	}
+	read("cut.mod", TestFiles::module("x", {}).left(1084));
 }
 
 // How much of a picture is not white, in percent

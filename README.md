@@ -58,8 +58,11 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   des Mediums. An ihr erkennt es eine Platte, die mal am Rechner und mal am NAS hängt.
   In den Einstellungen des Katalogs lassen sich ein anderer Name und die Laufwerke
   wählen (alle beschreibbaren, nur wo nötig, nie). Ohne sie bleibt der Gott-Modus auf
-  Netzlaufwerken gesperrt. Wer eine Platte samt dieser Datei kopiert, sollte sie auf der
-  Kopie löschen: Am NAS sind beide sonst nicht zu unterscheiden
+  Netzlaufwerken gesperrt. Jede Datei enthält eine eigene, weltweit einmalige Nummer
+- wer eine Platte samt `.thumbarium-id` kopiert, kopiert auch die Nummer. Am NAS sind
+  Original und Kopie dann nicht zu unterscheiden, und der Gott-Modus könnte die Kopie
+  bearbeiten, wenn nur sie verbunden ist. Deshalb die Datei auf der Kopie löschen; wird
+  die Kopie eingelesen, bekommt sie eine eigene
 
 ## Herunterladen
 

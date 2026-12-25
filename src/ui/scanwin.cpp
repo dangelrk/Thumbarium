@@ -48,6 +48,7 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(db)
 	mNothing->setWordWrap(true);
 
 	QLabel *note = new QLabel(tr("The files are only read, never changed. If the medium is already in the catalog, use \"Refresh\" instead."));
+	if(mDB->getSettings()->marks() != CatalogSettings::NoMarks) note->setText(note->text() + ' ' + ((mDB->getSettings()->marks() == CatalogSettings::AllMarks) ? tr("A small hidden file is added to recognize the medium.") : tr("On a network drive a small hidden file is added to recognize it.")));
 	note->setWordWrap(true);
 
 	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);

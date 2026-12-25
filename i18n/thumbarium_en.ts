@@ -410,10 +410,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>The pages go into a new folder there. They need no internet, start with &quot;index.html&quot;.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>Export:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -435,6 +431,14 @@
         </message>
         <message>
             <source>This catalog is protected by a password, the exported pages are not: everybody can read them.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>All pages go into this new folder: %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>They need no internet, start with &quot;index.html&quot;.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1689,7 +1693,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>it is not certain that this is its medium, the drive has no serial number</source>
+            <source>it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2033,6 +2037,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>A small hidden file is added to recognize the medium.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>On a network drive a small hidden file is added to recognize it.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Previews of photos:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2129,6 +2141,40 @@
         </message>
         <message>
             <source>Previews and fields</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Recognizing media</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>A disk is recognized by its serial number. A network drive has none that can be relied on: it is that of the share, whatever disk is connected to the server. So Thumbarium can put a small hidden file into the main folder of a medium when it reads or refreshes it. That is the only file it ever writes there by itself. It is needed to change originals on network drives.
+
+For disks that are sometimes connected to this computer and sometimes to a server, choose &quot;All media that can be written&quot; and refresh them once: then they are recognized in both places.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Never</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Network drives and drives without a serial number</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>All media that can be written</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>With a dot at the beginning it is hidden on macOS and Linux as well. Media that have a file already keep it.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>File on the medium:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Its name:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

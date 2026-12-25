@@ -148,10 +148,10 @@ Job::Result ScanJob::work()
 		query.addBindValue(mMedium);
 		if(query.exec() && query.next()) mToken = query.value(0).toString();
 		query.finish();
-		if(!mAnyVolume && mHasRecord && (mRecord.match(MediumRecord::fromPath(mPath)) == MediumRecord::Different)) return fail(wrongText());
+		if(!mAnyVolume && mHasRecord && (mRecord.match(mRecord.at(mPath)) == MediumRecord::Different)) return fail(wrongText());
 	}
 
-	mVolume	  = MediumRecord::fromPath(mPath);
+	mVolume	  = MediumRecord::fromPath(mPath, (mHasRecord && !mRecord.markName.isEmpty()) ? mRecord.markName : mSettings.markName());
 	mOptical  = mVolume.isOptical();
 	mRotating = !mOptical && Drive::isRotating(mPath);
 	mNetwork  = Drive::isNetwork(mPath);
@@ -294,7 +294,7 @@ bool ScanJob::isMediumThere() const
 	if(!QDir(mPath).exists()) return false;
 
 	// a CD may have no serial number, then all the rest must be equal
-	const MediumRecord now = MediumRecord::fromPath(mPath);
+	const MediumRecord now = mVolume.at(mPath);
 	const auto		   match = mVolume.match(now);
 	// the size of a share changes if it is only a part of what the server has
 	const qint64 tolerance = mNetwork ? qMax(mVolume.size, now.size) / 50 : 0;
@@ -310,13 +310,13 @@ bool ScanJob::waitForMedium()
 		if(isCancelled()) break;
 		if(isMediumThere()) return true;
 
-		if(!mReal) continue;		// others with the same number are not the same folder
+		if(!mReal && mVolume.mark.isEmpty()) continue;		// others with the same number are not the same folder
 		const QList<MediumRecord::Place> places = mVolume.locate(true);
 		if((places.size() != 1) || (places.constFirst().match != MediumRecord::Same)) continue;
 		const QString path = QDir(places.constFirst().path).canonicalPath();
 		if(path.isEmpty()) continue;
 		mPath	= path;
-		mVolume = MediumRecord::fromPath(mPath);
+		mVolume = mVolume.at(mPath);
 		return true;
 	}
 
@@ -398,7 +398,9 @@ Job::Result ScanJob::listFolders(DataBase &db)
 			mSummary.unreadable << path;
 		}
 
-		listing.files.removeIf([this](const FolderListing::File &file) { return !mSelection.contains(file.name); });
+		// our own file is none of the medium
+		const QString mark = !path.isEmpty() ? QString() : mVolume.mark.isEmpty() ? mSettings.markName() : mVolume.markName;
+		listing.files.removeIf([&](const FolderListing::File &file) { return !mSelection.contains(file.name) || (file.name == mark); });
 		mState.count += listing.files.size();
 		mState.item	  = path;
 		report(mState);
@@ -622,11 +624,52 @@ Job::Result ScanJob::updateCatalog(DataBase &db)
 	return finishListing(db, (serials == MediumRecord::Same) || (mHasRecord && (serials == MediumRecord::Unsure) && !mSummary.doubtful));
 }
 
+// The number of the medium is that in its file. If there is none it gets one, as far as
+// the user wants that and the medium can be written.
+bool ScanJob::setMark(DataBase &db, MediumRecord &medium)
+{
+	const QString name	 = mVolume.markName.isEmpty() ? (mRecord.markName.isEmpty() ? mSettings.markName() : mRecord.markName) : mVolume.markName;
+	QString		  number = mVolume.mark;
+
+	if(!number.isEmpty() && (number != mRecord.mark)) {
+		// All files of another medium were copied to this one, with this file
+		bool copied = false;
+		const bool ok = attempt(db, false, [&] {
+			QSqlQuery query = db.newQuery();
+			copied = false;
+			query.prepare("SELECT path FROM Medium WHERE mark = ? AND folder <> ?");
+			query.addBindValue(number);
+			query.addBindValue(mMedium);
+			if(!query.exec()) return false;
+			while(query.next()) copied = copied || (QDir(query.value(0).toString()).absolutePath() != QDir(mPath).absolutePath());
+			return true;
+		});
+		if(!ok) return false;
+		if(copied) {
+			if((mSettings.marks() != CatalogSettings::NoMarks) && MediumRecord::removeMark(mPath, name)) number.clear();
+			else return true;		// cannot be told apart, so nothing is noted
+		}
+	}
+
+	const bool needed = mNetwork || mVolume.serials[MediumRecord::thisSystem()].isEmpty() || !mRecord.mark.isEmpty();
+	if(number.isEmpty() && !mOptical && ((mSettings.marks() == CatalogSettings::AllMarks) || ((mSettings.marks() == CatalogSettings::NeededMarks) && needed))) {
+		// lost, or moved to another disk while the old one may still exist
+		number = (mRecord.mark.isEmpty() || mAnyVolume || !mVolume.mark.isEmpty()) ? MediumRecord::newMark() : mRecord.mark;
+		if(!MediumRecord::writeMark(mPath, name, number)) number.clear();
+	}
+	if(number.isEmpty()) return true;
+	medium.setMark(name, number);
+	mVolume.setMark(name, number);
+	return true;
+}
+
 Job::Result ScanJob::finishListing(DataBase &db, bool certain)
 {
 	MediumRecord medium = mVolume;
 
-	if(certain) medium.addSerials(mRecord);
+	if(!setMark(db, medium)) return catalogError();
+	// without its file it was that of the share
+	if(certain && !(medium.network && mRecord.mark.isEmpty() && !medium.mark.isEmpty())) medium.addSerials(mRecord);
 	medium.folder  = mMedium;
 	medium.scanned = QDateTime::currentSecsSinceEpoch();		// only now the names are complete
 	if(!attempt(db, true, [&] { return medium.save(&db); })) return catalogError();

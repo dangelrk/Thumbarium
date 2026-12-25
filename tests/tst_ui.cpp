@@ -909,11 +909,18 @@ void TestUi::settingsChoices()
 	QVERIFY(!frames->currentData().isValid());		// inherited
 	QVERIFY(frames->currentText().contains("13"));
 	frames->setCurrentIndex(frames->findData(25));
+	QCOMPARE(window.findChild<QComboBox *>("marks")->currentData().toInt(), static_cast<int>(CatalogSettings::NeededMarks));
+	window.findChild<QComboBox *>("marks")->setCurrentIndex(2);
+	window.findChild<QLineEdit *>("markName")->setText(".meine-id");
+	window.findChild<QTabWidget *>()->setCurrentIndex(2);
+	shot(&window, "14-marks");
 	window.accept();
 	QVERIFY(!window.isOutdated());		// the catalog is empty
 
 	CatalogSettings saved;
 	QVERIFY(saved.load(&db));
+	QCOMPARE(saved.marks(), CatalogSettings::AllMarks);
+	QCOMPARE(saved.markName(), QString(".meine-id"));
 	QCOMPARE(saved.media(FileType::GT_VIDEO).quality, 77);
 	QCOMPARE(saved.media("a.avi", FileType::GT_VIDEO).framesPerVideo, 13);
 	QCOMPARE(saved.media("a.mkv", FileType::GT_VIDEO).framesPerVideo, 25);

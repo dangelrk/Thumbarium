@@ -10,6 +10,7 @@
 class QCheckBox;
 class QComboBox;
 class QFormLayout;
+class QLineEdit;
 class QPlainTextEdit;
 class QTreeWidget;
 class TypeSelector;
@@ -46,7 +47,11 @@ class SettingsWin : public QDialog
 		QCheckBox		*mOwnFields;
 		QPlainTextEdit	*mFields;
 
+		QComboBox		*mMarks;
+		QLineEdit		*mMarkName;
+
 		QWidget *createValues();
+		QWidget *createMarks();
 		void	 showType();
 		void	 takeType();		// what was entered for it
 		void	 markTypes();

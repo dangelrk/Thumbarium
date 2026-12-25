@@ -67,7 +67,20 @@ class CatalogSettings
 		static bool							setOwnSelection(DataBase *db, DataBase::Id medium, const std::optional<TypeSelection> &selection);
 		static bool							selectionChanged(DataBase *db, DataBase::Id medium = 0);		// 0: all without an own one
 
+		// The file by which a medium is recognized, see MediumRecord
+		enum Marks {
+			NoMarks		= 0,
+			NeededMarks = 1,		// network drives, and drives without a serial number
+			AllMarks	= 2
+		};
+		Marks		   marks() const { return mMarks; }
+		void		   setMarks(Marks marks) { mMarks = marks; }
+		const QString &markName() const { return mMarkName; }
+		void		   setMarkName(const QString &name) { mMarkName = name; }
+
 	private:
+		Marks				   mMarks	 = NeededMarks;
+		QString				   mMarkName = ".thumbarium-id";
 		QHash<QString, Values> mValues;
 		TypeSelection		   mSelection;
 };

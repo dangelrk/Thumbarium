@@ -7,13 +7,13 @@
 #include "entryrecord.h"
 #include "folderlisting.h"
 #include "mediareader.h"
-#include "mediumrecord.h"
 #include "originalfile.h"
 #include "scanjob.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QUuid>
 #include <QVariant>
 
 #include <algorithm>
@@ -27,15 +27,30 @@ QString OriginalJob::title() const
 	}
 }
 
+// A server can show the same folder in several ways. What appears in one of them has to
+// appear in the other, too; in a copy it does not.
+static bool isSameFolder(const QString &one, const QString &two)
+{
+	const QString name = ".thumbarium-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".part";
+	QFile		  file(QDir(one).filePath(name));
+
+	if(!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
+	file.close();
+	const bool same = QFileInfo::exists(QDir(two).filePath(name));
+	file.remove();
+	return same;
+}
+
 // There may be a copy of the disk, so all drives are asked, once for each medium
 static QString locate(const MediumRecord &medium, QString &problem)
 {
-	const QList<MediumRecord::Place> places = medium.locate();
+	QList<MediumRecord::Place> places = medium.locate();
+	while((places.size() > 1) && (places.constLast().match == MediumRecord::Same) && isSameFolder(places.constFirst().path, places.constLast().path)) places.removeLast();
 
 	if(places.isEmpty()) {
 		problem = OriginalJob::tr("its medium is not connected");
 	} else if(places.constFirst().match != MediumRecord::Same) {
-		problem = OriginalJob::tr("it is not certain that this is its medium, the drive has no serial number");
+		problem = OriginalJob::tr("it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog");
 	} else if(places.size() > 1) {
 		problem = OriginalJob::tr("its medium is there several times, please disconnect the copies");
 	} else {
@@ -47,10 +62,7 @@ static QString locate(const MediumRecord &medium, QString &problem)
 // Another disk may have got the same drive letter in the meantime
 bool OriginalJob::isThere(const Medium &medium) const
 {
-	const MediumRecord now = MediumRecord::fromPath(medium.root);
-	const QString	   serial = now.serials[MediumRecord::thisSystem()];
-
-	return QDir(medium.root).exists() && !serial.isEmpty() && (serial == medium.serial);
+	return QDir(medium.root).exists() && (medium.now.matchSerials(medium.now.at(medium.root)) == MediumRecord::Same);
 }
 
 // The place of the original, if it is there and still what the catalog knows
@@ -93,7 +105,7 @@ QString OriginalJob::pathOf(DataBase &db, const File &file, QString &problem)
 		Medium		 medium;
 		if(record.load(&db, folder)) medium.root = locate(record, medium.problem);
 		else						 medium.problem = tr("the catalog does not know where its medium is, please refresh it once");
-		if(!medium.root.isEmpty()) medium.serial = MediumRecord::fromPath(medium.root).serials[MediumRecord::thisSystem()];
+		if(!medium.root.isEmpty()) medium.now = record.at(medium.root);
 		mMedia.insert(folder, medium);
 	}
 	mCurrent = folder;

@@ -8,6 +8,7 @@
 #include "maplink.h"
 #include "tags.h"
 
+#include <QDir>
 #include <QHash>
 #include <QList>
 #include <QSet>
@@ -35,6 +36,9 @@ class HtmlExport final : public Job
 
 		HtmlExport(const QString &catalog, const Options &options, QObject *parent = nullptr);
 		~HtmlExport() override { stop(); }
+
+		// The new folder in "target", with a number if there is one of this name
+		static QString folderName(const QDir &target, const QString &title);
 
 		QString title() const override { return tr("Exporting web pages"); }
 

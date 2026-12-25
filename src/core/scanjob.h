@@ -229,6 +229,7 @@ class ScanJob final : public Job
 		Result enterNew(DataBase &db);
 		Result enterChanges(DataBase &db);
 		Result finishListing(DataBase &db, bool certain);
+		bool   setMark(DataBase &db, MediumRecord &medium);
 		Result readFiles(DataBase &db);
 
 		Result	catalogError();

@@ -47,8 +47,9 @@ ExportWin::ExportWin(const QList<Scope> &scopes, bool encrypted, QWidget *parent
 	mPositions->setChecked(settings.value("export/positions", true).toBool());
 	mPositions->setToolTip(tr("With a link to the map that is chosen in the menu \"View\""));
 
-	QLabel *note = new QLabel(tr("The pages go into a new folder there. They need no internet, start with \"index.html\"."));
-	note->setWordWrap(true);
+	mNote = new QLabel;
+	mNote->setWordWrap(true);
+	mNote->setTextFormat(Qt::PlainText);
 	QFormLayout *form = new QFormLayout;
 	form->addRow(tr("Export:"), mScope);
 	form->addRow(tr("Title:"), mTitle);
@@ -62,7 +63,7 @@ ExportWin::ExportWin(const QList<Scope> &scopes, bool encrypted, QWidget *parent
 
 	QVBoxLayout *layout = new QVBoxLayout(this);
 	layout->addLayout(form);
-	layout->addWidget(note);
+	layout->addWidget(mNote);
 	if(encrypted) {
 		QLabel *open = new QLabel("<b>" + tr("This catalog is protected by a password, the exported pages are not: everybody can read them.").toHtmlEscaped() + "</b>");
 		open->setWordWrap(true);
@@ -96,6 +97,8 @@ void ExportWin::scopeChanged()
 
 void ExportWin::update()
 {
+	const QDir folder(options().folder);
+	mNote->setText(tr("All pages go into this new folder: %1").arg(folder.exists() ? QDir::toNativeSeparators(folder.absoluteFilePath(HtmlExport::folderName(folder, mTitle->text()))) : QString("-")) + '\n' + tr("They need no internet, start with \"index.html\"."));
 	mLarge->setEnabled(mPages->isChecked());
 	mPositions->setEnabled(mPages->isChecked());
 	mButtons->button(QDialogButtonBox::Ok)->setEnabled(!mTitle->text().trimmed().isEmpty() && !mFolder->text().trimmed().isEmpty());

@@ -26,7 +26,7 @@
 
 // "Thmb" in the header of the SQLite file, tells catalogs from other databases
 static const int ApplicationId = 0x54686d62;
-static const int SchemaVersion = 4;
+static const int SchemaVersion = 5;
 
 // tells the size of all pictures without reading them
 static const char *PreviewIndex = "CREATE INDEX PreviewBytes ON Preview (entry, length(image))";

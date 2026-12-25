@@ -1773,6 +1773,8 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 		if(!Background::run(this, tr("Looking for the medium ..."), [places, record] { *places = record.locate(); })) return;
 		several = (places->size() > 1);
 		if(places->size() == 1) path = places->constFirst().path;
+		// a share can be connected twice; what is read is compared with the catalog anyway
+		for(const MediumRecord::Place &place : std::as_const(*places)) if(!record.mark.isEmpty() && (place.match == MediumRecord::Same) && (place.path == record.path)) path = place.path;
 	}
 
 	if(path.isEmpty()) {

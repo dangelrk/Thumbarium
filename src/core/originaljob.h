@@ -5,6 +5,7 @@
 
 #include "entryref.h"
 #include "job.h"
+#include "mediumrecord.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -51,7 +52,7 @@ class OriginalJob final : public Job
 			QString root;		// where it is now
 			QString problem;	// why it cannot be used
 			QElapsedTimer seen;	// when it was there
-			QString serial;		// of its volume on this system
+			MediumRecord now;	// as it was found
 		};
 
 		QString		mCatalog;

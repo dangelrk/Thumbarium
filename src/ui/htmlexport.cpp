@@ -157,6 +157,21 @@ HtmlExport::HtmlExport(const QString &catalog, const Options &options, QObject *
 {
 }
 
+QString HtmlExport::folderName(const QDir &target, const QString &title)
+{
+	QString name;
+
+	for(const QChar c : title.trimmed()) name += ((c.unicode() < 0x20) || QString("<>:\"/\\|?*").contains(c)) ? QChar('_') : c;
+	name = name.left(80).trimmed();
+	while(name.endsWith('.')) name = name.chopped(1).trimmed();
+	if(!OriginalFile::nameProblem(name).isEmpty()) name = "Thumbarium";
+	for(int i = 1; i < 10000; i++) {
+		const QString folder = (i == 1) ? name : name + QString(" (%1)").arg(i);
+		if(!target.exists(folder)) return folder;
+	}
+	return QString();
+}
+
 bool HtmlExport::write(const QString &name, const QByteArray &content)
 {
 	const QString path = mRoot + '/' + name;
@@ -523,16 +538,11 @@ Job::Result HtmlExport::work()
 	if(mFiles.isEmpty()) return fail(tr("There is nothing to export."));
 
 	// never into something that is there already
-	QString name;
-	for(const QChar c : mOptions.title.trimmed()) name += ((c.unicode() < 0x20) || QString("<>:\"/\\|?*").contains(c)) ? QChar('_') : c;
-	name = name.left(80).trimmed();
-	while(name.endsWith('.')) name = name.chopped(1).trimmed();
-	if(!OriginalFile::nameProblem(name).isEmpty()) name = "Thumbarium";
 	const QDir target(mOptions.folder);
-	for(int i = 1; mRoot.isEmpty(); i++) {
-		const QString folder = (i == 1) ? name : name + QString(" (%1)").arg(i);
-		if(target.mkdir(folder)) mRoot = target.absoluteFilePath(folder);
-		else if(!target.exists(folder) || (i > 9999)) return fail(tr("No folder can be made in %1.").arg(QDir::toNativeSeparators(mOptions.folder)));
+	for(int i = 0; mRoot.isEmpty(); i++) {
+		const QString folder = folderName(target, mOptions.title);
+		if(!folder.isEmpty() && target.mkdir(folder)) mRoot = target.absoluteFilePath(folder);
+		else if(i > 5) return fail(tr("No folder can be made in %1.").arg(QDir::toNativeSeparators(mOptions.folder)));		// not only that another was faster
 	}
 	// what is only half there is of no use, and it is all ours
 	const auto undo = [this](Result result) {

@@ -4,6 +4,7 @@
 #include "settingswin.h"
 
 #include "icons.h"
+#include "originalfile.h"
 #include "typeselector.h"
 
 #include <QCheckBox>
@@ -13,6 +14,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QTabWidget>
@@ -59,11 +61,37 @@ SettingsWin::SettingsWin(DataBase *db, QWidget *parent) : QDialog(parent), mDB(d
 	QTabWidget *tabs = new QTabWidget;
 	tabs->addTab(choice, tr("File types"));
 	tabs->addTab(createValues(), tr("Previews and fields"));
+	tabs->addTab(createMarks(), tr("Recognizing media"));
 
 	QVBoxLayout *layout = new QVBoxLayout(this);
 	layout->addWidget(tabs, 1);
 	layout->addWidget(buttons);
 	resize(720, 560);
+}
+
+QWidget *SettingsWin::createMarks()
+{
+	QLabel *note = new QLabel(tr("A disk is recognized by its serial number. A network drive has none that can be relied on: it is that of the share, whatever disk is connected to the server. "
+								 "So Thumbarium can put a small hidden file into the main folder of a medium when it reads or refreshes it. That is the only file it ever writes there by itself. "
+								 "It is needed to change originals on network drives.\n\n"
+								 "For disks that are sometimes connected to this computer and sometimes to a server, choose \"All media that can be written\" and refresh them once: then they are recognized in both places."));
+	note->setWordWrap(true);
+	mMarks = new QComboBox;
+	mMarks->setObjectName("marks");
+	mMarks->addItem(tr("Never"), CatalogSettings::NoMarks);
+	mMarks->addItem(tr("Network drives and drives without a serial number"), CatalogSettings::NeededMarks);
+	mMarks->addItem(tr("All media that can be written"), CatalogSettings::AllMarks);
+	mMarks->setCurrentIndex(mMarks->findData(mValues.marks()));
+	mMarkName = new QLineEdit(mValues.markName());
+	mMarkName->setObjectName("markName");
+	mMarkName->setToolTip(tr("With a dot at the beginning it is hidden on macOS and Linux as well. Media that have a file already keep it."));
+
+	QWidget		*page = new QWidget;
+	QFormLayout *form = new QFormLayout(page);
+	form->addRow(note);
+	form->addRow(tr("File on the medium:"), mMarks);
+	form->addRow(tr("Its name:"), mMarkName);
+	return page;
 }
 
 QWidget *SettingsWin::createValues()
@@ -210,6 +238,13 @@ void SettingsWin::accept()
 {
 	takeType();
 	mValues.setSelection(mSelector->selection());
+	const QString problem = OriginalFile::nameProblem(mMarkName->text());
+	if(!problem.isEmpty()) {
+		QMessageBox::warning(this, windowTitle(), problem);
+		return;
+	}
+	mValues.setMarks(static_cast<CatalogSettings::Marks>(mMarks->currentData().toInt()));
+	mValues.setMarkName(mMarkName->text());
 
 	*mDB->getSettings() = mValues;
 	const bool saved = mDB->beginTransaction() && mValues.save(mDB) && ((mValues.selection() == mBefore.selection()) || CatalogSettings::selectionChanged(mDB)) && mDB->commit();

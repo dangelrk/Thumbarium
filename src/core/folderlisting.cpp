@@ -26,7 +26,7 @@ static bool isSystemName(const QString &name)
 		".temporaryitems", ".documentrevisions-v100", ".ds_store", "thumbs.db", "desktop.ini"
 	};
 
-	return name.startsWith("._") || name.startsWith(".Trash-") || names.contains(name.toLower());
+	return name.startsWith("._") || name.startsWith(".thumbarium-") || name.startsWith(".Trash-") || names.contains(name.toLower());
 }
 
 bool FolderListing::isReachable(const QString &path)

@@ -9,6 +9,7 @@
 #include "entrydetail.h"
 #include "entrymeta.h"
 #include "entryrecord.h"
+#include "drive.h"
 #include "folderlisting.h"
 #include "originalfile.h"
 #include "originaljob.h"
@@ -57,6 +58,9 @@ class TestCatalog : public QObject
 		void deleteOriginals();
 		void trashOriginal();
 		void onlyTheRightOriginal();
+		void markOfMedium();
+		void markInScan();
+		void networkDrive();
 #ifdef Q_OS_WIN
 		void dotAtTheEnd();
 		void spaceAtTheEnd();
@@ -774,6 +778,130 @@ void TestCatalog::framesInSecret()
 	QVERIFY(!QImage::fromData(thumb).isNull());
 }
 
+static QList<OriginalJob::File> originals(DataBase *db, const QString &where = "1");
+
+void TestCatalog::markOfMedium()
+{
+	const QString name = ".thumbarium-id", number = MediumRecord::newMark();
+	QVERIFY(MediumRecord::readMark(mSource.path(), name).isEmpty());
+	QVERIFY(MediumRecord::writeMark(mSource.path(), name, number));
+	QCOMPARE(MediumRecord::readMark(mSource.path(), name), number);
+	QVERIFY(QFileInfo(mSource.filePath(name)).isHidden());
+	QVERIFY(!MediumRecord::writeMark(mSource.path(), name, MediumRecord::newMark()));		// never replaces
+	QCOMPARE(MediumRecord::readMark(mSource.path(), name), number);
+	QVERIFY(TestFiles::write(mSource.filePath("mine.txt"), "something else"));
+	QVERIFY(MediumRecord::readMark(mSource.path(), "mine.txt").isEmpty());
+	QVERIFY(!MediumRecord::writeMark(mSource.path(), "mine.txt", number) && !MediumRecord::removeMark(mSource.path(), "mine.txt"));
+	QVERIFY(mSource.exists("mine.txt"));
+
+	const auto medium = [](const QString &mark, const QString &serial, bool network) {
+		MediumRecord record;
+		record.serials[MediumRecord::thisSystem()] = serial;
+		record.network = network;
+		record.size	   = 1000;
+		record.setMark("id", mark);
+		return record;
+	};
+	const MediumRecord disk = medium("a", "1111", false);
+	QCOMPARE(disk.match(medium("a", "9999", true)), MediumRecord::Same);		// now at a server, 9999 is the share
+	QCOMPARE(medium("a", "9999", true).match(disk), MediumRecord::Same);		// and back
+	QCOMPARE(disk.match(medium("b", "1111", true)), MediumRecord::Different);	// another disk behind the share
+	QCOMPARE(disk.match(medium("", "1111", true)), MediumRecord::Unsure);
+	QCOMPARE(disk.match(medium("", "1111", false)), MediumRecord::Same);		// only the file is lost
+	QCOMPARE(disk.match(medium("a", "2222", false)), MediumRecord::Different);	// a copy with all files
+	QCOMPARE(medium("a", "9999", true).match(medium("b", "9999", true)), MediumRecord::Different);
+}
+
+void TestCatalog::markInScan()
+{
+	if(!knownVolume()) QSKIP("this volume has no number");
+	const QString name = ".thumbarium-id";
+	const auto	  marks = [this](CatalogSettings::Marks value) {
+		mDB->getSettings()->setMarks(value);
+		return mDB->getSettings()->save(mDB);
+	};
+	addPhoto("a.jpg");
+	QVERIFY(marks(CatalogSettings::NeededMarks));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(!mSource.exists(name));		// this drive has a number
+
+	QVERIFY(marks(CatalogSettings::AllMarks));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	const QString number = MediumRecord::readMark(mSource.path(), name);
+	QVERIFY(!number.isEmpty());
+	QCOMPARE(text("SELECT mark FROM Medium"), number);
+	QCOMPARE(text("SELECT markname FROM Medium"), name);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 1);		// the file itself is not in the catalog
+
+	// lost: the same one again. Another name in the settings changes nothing for this medium.
+	QVERIFY(MediumRecord::removeMark(mSource.path(), name));
+	mDB->getSettings()->setMarkName("other");
+	QVERIFY(marks(CatalogSettings::NeededMarks));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(MediumRecord::readMark(mSource.path(), name), number);
+	QVERIFY(!mSource.exists("other"));
+	mDB->getSettings()->setMarkName(name);
+	QVERIFY(marks(CatalogSettings::AllMarks));
+
+	// everything was copied, with the file: the copy is a medium of its own
+	const QString copy = mDir->filePath("copy");
+	QVERIFY(QDir().mkpath(copy));
+	QVERIFY(QFile::copy(mSource.filePath("a.jpg"), copy + "/a.jpg") && QFile::copy(mSource.filePath(name), copy + '/' + name));
+	ScanJob job(mFile, copy, "Kopie", FolderRecord::FR_HDD);
+	QCOMPARE(run(job), Job::Succeeded);
+	QVERIFY(!MediumRecord::readMark(copy, name).isEmpty() && (MediumRecord::readMark(copy, name) != number));
+	QCOMPARE(MediumRecord::readMark(mSource.path(), name), number);
+	QCOMPARE(count("SELECT count(DISTINCT mark) FROM Medium"), 2);
+}
+
+// The share Windows has for its own drives
+void TestCatalog::networkDrive()
+{
+#ifdef Q_OS_WIN
+	const QString path = QDir::fromNativeSeparators(mSource.absolutePath());
+	const QString share = "//localhost/" + path.left(1) + "$" + path.mid(2);
+	if(!QDir(share).exists()) QSKIP("no share to try it with");
+	QVERIFY(Drive::isNetwork(share));
+	addPhoto("a.jpg");
+	addPhoto("b.jpg");
+	mDB->getSettings()->setMarks(CatalogSettings::NeededMarks);
+	QVERIFY(mDB->getSettings()->save(mDB));
+	ScanJob scan(mFile, share, "NAS", FolderRecord::FR_NETWORK);
+	QCOMPARE(run(scan), Job::Succeeded);
+	QVERIFY(!text("SELECT mark FROM Medium").isEmpty());
+	QCOMPARE(text("SELECT ifnull(serialwindows, '') FROM Medium"), QString());
+	OriginalJob rename(mFile, OriginalJob::Rename, originals(mDB, "filename = 'a.jpg'"), "c.jpg");
+	QCOMPARE(run(rename), Job::Succeeded);
+	QCOMPARE(rename.problems(), QStringList());
+	QVERIFY(mSource.exists("c.jpg"));
+
+	// another disk is behind the same share now
+	const QString name = ".thumbarium-id", number = MediumRecord::readMark(mSource.path(), name);
+	QVERIFY(MediumRecord::removeMark(mSource.path(), name));
+	OriginalJob none(mFile, OriginalJob::Delete, originals(mDB));
+	QCOMPARE(run(none), Job::Succeeded);
+	QCOMPARE(none.problems().size(), 2);
+	QVERIFY(MediumRecord::writeMark(mSource.path(), name, MediumRecord::newMark()));
+	OriginalJob other(mFile, OriginalJob::Delete, originals(mDB));
+	QCOMPARE(run(other), Job::Succeeded);
+	QCOMPARE(other.problems().size(), 2);
+	QCOMPARE(mSource.entryList(QDir::Files).size(), 2);
+
+	// no recycle bin there: asks, and deletes only then
+	QVERIFY(MediumRecord::removeMark(mSource.path(), name) && MediumRecord::writeMark(mSource.path(), name, number));
+	OriginalJob trash(mFile, OriginalJob::Trash, originals(mDB, "filename = 'c.jpg'"));
+	QCOMPARE(run(trash), Job::Succeeded);
+	QCOMPARE(trash.withoutTrash().size(), 1);
+	QVERIFY(mSource.exists("c.jpg"));
+	OriginalJob gone(mFile, OriginalJob::Delete, trash.withoutTrash());
+	QCOMPARE(run(gone), Job::Succeeded);
+	QCOMPARE(gone.done(), 1);
+	QVERIFY(!mSource.exists("c.jpg") && mSource.exists("b.jpg"));
+#else
+	QSKIP("only on Windows");
+#endif
+}
+
 void TestCatalog::fileNames()
 {
 	for(const char *name : {"a.jpg", "Bild (2).jpg", "\xc3\x9c" "bung.txt", ".hidden", "com10.txt", "console.txt", "a..b"}) QVERIFY2(OriginalFile::nameProblem(QString::fromUtf8(name)).isEmpty(), name);
@@ -798,7 +926,7 @@ void TestCatalog::neverReplaces()
 	QCOMPARE(mSource.entryList(QDir::Files).size(), 2);
 }
 
-static QList<OriginalJob::File> originals(DataBase *db, const QString &where = "1")
+static QList<OriginalJob::File> originals(DataBase *db, const QString &where)
 {
 	QList<OriginalJob::File> result;
 	QSqlQuery				 query = db->newQuery();

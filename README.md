@@ -49,12 +49,17 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   Internet in jedem Browser
 - komplett offline, kein Netzwerkzugriff; der Aufnahmeort eines Fotos ist ein Link zu
   Google Maps oder OpenStreetMap (abschaltbar), den erst ein Klick im Browser öffnet
-- die Originale werden nur gelesen; nur wer den „Gott-Modus“ einschaltet (nach jedem
+- beim Einlesen werden die Originale nur gelesen; nur wer den „Gott-Modus“ einschaltet (nach jedem
   Start ist er aus), kann bei angeschlossenem Medium Originale umbenennen, kopieren und
   löschen. Überschrieben wird nie etwas. Gelöscht wird in den Papierkorb; gibt es keinen oder
   reicht sein Platz nicht, fragt Thumbarium, ob es endgültig löschen soll. Eine Datei
-  wird nur angefasst, wenn sie sicher die aus dem Katalog ist. Laufwerke ohne
-  Seriennummer (Netzlaufwerke unter Linux und meist auch macOS) sind deshalb ausgenommen
+  wird nur angefasst, wenn sie sicher die aus dem Katalog ist.
+- auch Platten an einem NAS werden sicher wiedererkannt: Weil ein Netzlaufwerk keine
+  verlässliche Seriennummer hat, legt Thumbarium dort beim Einlesen oder Auffrischen
+  eine kleine versteckte Datei (`.thumbarium-id`) in den Hauptordner des Mediums. In den
+  Einstellungen des Katalogs lassen sich ihr Name und die Laufwerke wählen (nie, nur wo
+  nötig, alle beschreibbaren). Für Platten, die mal am Rechner und mal am NAS hängen, ist
+  „alle“ richtig: einmal auffrischen, dann findet Thumbarium sie an beiden Orten
 
 ## Herunterladen
 

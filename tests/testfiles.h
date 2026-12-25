@@ -327,6 +327,7 @@ namespace TestFiles
 	// a new catalog takes nothing in
 	inline bool selectTypes(DataBase &db, const TypeSelection &selection = TypeSelection::all())
 	{
+		db.getSettings()->setMarks(CatalogSettings::NoMarks);		// some systems tell no serial number for temporary folders
 		db.getSettings()->setSelection(selection);
 		return db.getSettings()->save(&db);
 	}

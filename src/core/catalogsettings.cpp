@@ -38,7 +38,7 @@ bool CatalogSettings::looksSame(const CatalogSettings &other, const QString &fil
 
 QStringList CatalogSettings::tableDefinitions()
 {
-	return {"CREATE TABLE Settings (id INTEGER PRIMARY KEY, types TEXT NOT NULL DEFAULT '')",
+	return {"CREATE TABLE Settings (id INTEGER PRIMARY KEY, types TEXT NOT NULL DEFAULT '', marks INTEGER NOT NULL, markname TEXT NOT NULL)",
 			"CREATE TABLE TypeSetting (name TEXT PRIMARY KEY, thumbsize INTEGER, previewsize INTEGER, framesize INTEGER, frames INTEGER, quality INTEGER, fields TEXT)"};
 }
 
@@ -46,9 +46,11 @@ bool CatalogSettings::load(DataBase *db)
 {
 	QSqlQuery query = db->newQuery();
 
-	if(!query.exec("SELECT types FROM Settings WHERE id = 1") || !query.next()) return false;
+	if(!query.exec("SELECT types, marks, markname FROM Settings WHERE id = 1") || !query.next()) return false;
 	CatalogSettings result;
 	result.mSelection = TypeSelection::fromText(query.value(0).toString());
+	result.mMarks	  = static_cast<Marks>(qBound(0, query.value(1).toInt(), 2));
+	result.mMarkName  = query.value(2).toString();
 
 	if(!query.exec("SELECT name, thumbsize, previewsize, framesize, frames, quality, fields FROM TypeSetting")) return false;
 	while(query.next()) {
@@ -74,8 +76,10 @@ bool CatalogSettings::save(DataBase *db) const
 	QSqlQuery  query = db->newQuery();
 
 	if(own && !db->beginTransaction()) return false;
-	query.prepare("INSERT OR REPLACE INTO Settings (id, types) VALUES (1, ?)");
+	query.prepare("INSERT OR REPLACE INTO Settings (id, types, marks, markname) VALUES (1, ?, ?, ?)");
 	query.addBindValue(mSelection.isEmpty() ? QString("") : mSelection.toText());
+	query.addBindValue(static_cast<int>(mMarks));
+	query.addBindValue(mMarkName);
 	bool ok = query.exec() && query.exec("DELETE FROM TypeSetting");
 	for(auto it = mValues.cbegin(); ok && (it != mValues.cend()); ++it) {
 		const auto number = [](const std::optional<int> &value) { return value ? QVariant(*value) : QVariant(); };

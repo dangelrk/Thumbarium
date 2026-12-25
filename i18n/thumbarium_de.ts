@@ -410,10 +410,6 @@
             <translation>Mit einem Link zu der Karte, die im Menü „Ansicht“ gewählt ist</translation>
         </message>
         <message>
-            <source>The pages go into a new folder there. They need no internet, start with &quot;index.html&quot;.</source>
-            <translation>Die Seiten kommen dort in einen neuen Ordner. Sie brauchen kein Internet, los geht es mit „index.html“.</translation>
-        </message>
-        <message>
             <source>Export:</source>
             <translation>Umfang:</translation>
         </message>
@@ -436,6 +432,14 @@
         <message>
             <source>This catalog is protected by a password, the exported pages are not: everybody can read them.</source>
             <translation>Dieser Katalog ist mit einem Passwort geschützt, die exportierten Seiten sind es nicht: Jeder kann sie lesen.</translation>
+        </message>
+        <message>
+            <source>All pages go into this new folder: %1</source>
+            <translation>Alle Seiten kommen in diesen neuen Ordner: %1</translation>
+        </message>
+        <message>
+            <source>They need no internet, start with &quot;index.html&quot;.</source>
+            <translation>Sie brauchen kein Internet, los geht es mit „index.html“.</translation>
         </message>
         <message>
             <source>This folder does not exist.</source>
@@ -1689,8 +1693,8 @@
             <translation>ihr Medium ist nicht angeschlossen</translation>
         </message>
         <message>
-            <source>it is not certain that this is its medium, the drive has no serial number</source>
-            <translation>es ist nicht sicher, dass dies ihr Medium ist, das Laufwerk hat keine Seriennummer</translation>
+            <source>it is not certain that this is its medium. Please refresh it once, then it gets a file by which it is recognized, unless that is turned off in the settings of the catalog</source>
+            <translation>es ist nicht sicher, dass dies ihr Medium ist. Bitte einmal auffrischen, dann bekommt es eine Datei, an der es zu erkennen ist, falls das in den Einstellungen des Katalogs nicht abgeschaltet ist</translation>
         </message>
         <message>
             <source>its medium is there several times, please disconnect the copies</source>
@@ -2033,6 +2037,14 @@
             <translation>Es sind keine Dateitypen gewählt, es würde also nichts eingelesen. Bitte hier für dieses Medium auswählen oder in den Einstellungen des Katalogs für alle.</translation>
         </message>
         <message>
+            <source>A small hidden file is added to recognize the medium.</source>
+            <translation>Eine kleine versteckte Datei kommt dazu, an der das Medium zu erkennen ist.</translation>
+        </message>
+        <message>
+            <source>On a network drive a small hidden file is added to recognize it.</source>
+            <translation>Auf einem Netzlaufwerk kommt eine kleine versteckte Datei dazu, an der es zu erkennen ist.</translation>
+        </message>
+        <message>
             <source>Previews of photos:</source>
             <translation>Vorschau von Fotos:</translation>
         </message>
@@ -2130,6 +2142,42 @@
         <message>
             <source>Previews and fields</source>
             <translation>Vorschauen und Felder</translation>
+        </message>
+        <message>
+            <source>Recognizing media</source>
+            <translation>Medien erkennen</translation>
+        </message>
+        <message>
+            <source>A disk is recognized by its serial number. A network drive has none that can be relied on: it is that of the share, whatever disk is connected to the server. So Thumbarium can put a small hidden file into the main folder of a medium when it reads or refreshes it. That is the only file it ever writes there by itself. It is needed to change originals on network drives.
+
+For disks that are sometimes connected to this computer and sometimes to a server, choose &quot;All media that can be written&quot; and refresh them once: then they are recognized in both places.</source>
+            <translation>Eine Platte erkennt Thumbarium an ihrer Seriennummer. Ein Netzlaufwerk hat keine verlässliche: Sie gehört zur Freigabe, egal welche Platte am Server hängt. Deshalb kann Thumbarium beim Einlesen oder Auffrischen eine kleine versteckte Datei in den Hauptordner eines Mediums legen. Das ist die einzige Datei, die es dort von sich aus anlegt. Um Originale auf Netzlaufwerken zu bearbeiten, wird sie gebraucht.
+
+Für Platten, die mal an diesem Rechner und mal an einem Server hängen, bitte „Alle beschreibbaren Medien“ wählen und sie einmal auffrischen: Dann werden sie an beiden Orten erkannt.</translation>
+        </message>
+        <message>
+            <source>Never</source>
+            <translation>Nie</translation>
+        </message>
+        <message>
+            <source>Network drives and drives without a serial number</source>
+            <translation>Netzlaufwerke und Laufwerke ohne Seriennummer</translation>
+        </message>
+        <message>
+            <source>All media that can be written</source>
+            <translation>Alle beschreibbaren Medien</translation>
+        </message>
+        <message>
+            <source>With a dot at the beginning it is hidden on macOS and Linux as well. Media that have a file already keep it.</source>
+            <translation>Mit einem Punkt am Anfang ist sie auch unter macOS und Linux versteckt. Medien, die schon eine Datei haben, behalten sie.</translation>
+        </message>
+        <message>
+            <source>File on the medium:</source>
+            <translation>Datei auf dem Medium:</translation>
+        </message>
+        <message>
+            <source>Its name:</source>
+            <translation>Ihr Name:</translation>
         </message>
         <message>
             <source>Own fields for this suffix</source>

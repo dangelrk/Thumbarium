@@ -3,10 +3,13 @@
 
 #include "mediumrecord.h"
 
+#include "drive.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QRegularExpression>
 #include <QStorageInfo>
+#include <QUuid>
 #include <QVariant>
 
 #include <utility>
@@ -63,14 +66,14 @@ static QString volumeSerial(const QStorageInfo &volume)
 const char *MediumRecord::tableDefinition()
 {
 	return "CREATE TABLE Medium (folder INTEGER PRIMARY KEY REFERENCES Folder (id) ON DELETE CASCADE, path TEXT, label TEXT, serialwindows TEXT, serialmacos TEXT, seriallinux TEXT, "
-		   "filesystem TEXT, size INTEGER, subpath TEXT, scanned INTEGER)";
+		   "filesystem TEXT, size INTEGER, subpath TEXT, scanned INTEGER, mark TEXT, markname TEXT)";
 }
 
 bool MediumRecord::load(DataBase *db, DataBase::Id folderId)
 {
 	QSqlQuery query = db->newQuery();
 
-	query.prepare("SELECT folder, path, label, filesystem, size, subpath, scanned, serialwindows, serialmacos, seriallinux FROM Medium WHERE folder = ?");
+	query.prepare("SELECT folder, path, label, filesystem, size, subpath, scanned, serialwindows, serialmacos, seriallinux, mark, markname FROM Medium WHERE folder = ?");
 	query.addBindValue(folderId);
 	if(!query.exec() || !query.next()) return false;
 
@@ -82,6 +85,8 @@ bool MediumRecord::load(DataBase *db, DataBase::Id folderId)
 	subPath	   = query.value(5).toString();
 	scanned	   = query.value(6).toLongLong();
 	for(int i = 0; i < SystemCount; i++) serials[i] = query.value(7 + i).toString();
+	mark	 = query.value(7 + SystemCount).toString();
+	markName = query.value(8 + SystemCount).toString();
 
 	return true;
 }
@@ -90,7 +95,7 @@ bool MediumRecord::save(DataBase *db) const
 {
 	QSqlQuery query = db->newQuery();
 
-	query.prepare("INSERT OR REPLACE INTO Medium (folder, path, label, filesystem, size, subpath, scanned, serialwindows, serialmacos, seriallinux) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+	query.prepare("INSERT OR REPLACE INTO Medium (folder, path, label, filesystem, size, subpath, scanned, serialwindows, serialmacos, seriallinux, mark, markname) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 	query.addBindValue(folder);
 	query.addBindValue(path);
 	query.addBindValue(label);
@@ -99,11 +104,63 @@ bool MediumRecord::save(DataBase *db) const
 	query.addBindValue(subPath);
 	query.addBindValue(scanned);
 	for(const QString &serial : serials) query.addBindValue(serial);
+	query.addBindValue(mark);
+	query.addBindValue(markName);
 
 	return query.exec();
 }
 
-MediumRecord MediumRecord::fromPath(const QString &directory)
+static const char *MarkHead = "Thumbarium medium";
+
+QString MediumRecord::readMark(const QString &directory, const QString &name)
+{
+	if(name.isEmpty()) return QString();
+
+	QFile file(QDir(directory).filePath(name));
+	if(!QFileInfo(file.fileName()).isFile() || !file.open(QIODevice::ReadOnly)) return QString();
+	const QList<QByteArray> lines = file.read(1000).split('\n');
+	if((lines.size() < 2) || (lines.at(0).trimmed() != MarkHead)) return QString();
+	const QUuid id = QUuid::fromString(QString::fromLatin1(lines.at(1).trimmed()));
+	return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces);
+}
+
+bool MediumRecord::writeMark(const QString &directory, const QString &name, const QString &mark)
+{
+	QFile file(QDir(directory).filePath(name));
+
+	if(!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
+	const QByteArray text = QByteArray(MarkHead) + "\n" + mark.toLatin1() + "\n\nThumbarium recognizes this medium by this file, for example on a network drive.\nWithout it nothing is lost, it is made again by refreshing the medium.\n";
+	const bool		 ok	  = (file.write(text) == text.size()) && file.flush();
+	file.close();
+	if(!ok) {
+		file.remove();
+		return false;
+	}
+#ifdef Q_OS_WIN
+	SetFileAttributesW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(file.fileName()).utf16()), FILE_ATTRIBUTE_HIDDEN);
+#endif
+	return true;
+}
+
+bool MediumRecord::removeMark(const QString &directory, const QString &name)
+{
+	return !readMark(directory, name).isEmpty() && QFile::remove(QDir(directory).filePath(name));
+}
+
+QString MediumRecord::newMark()
+{
+	return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+void MediumRecord::setMark(const QString &name, const QString &number)
+{
+	mark	 = number;
+	markName = number.isEmpty() ? QString() : name;
+	// It would be that of the share. The disk itself may have another one.
+	if(network && !mark.isEmpty()) serials[thisSystem()].clear();
+}
+
+MediumRecord MediumRecord::fromPath(const QString &directory, const QString &markName)
 {
 	MediumRecord	   medium;
 	const QStorageInfo volume(directory);
@@ -114,6 +171,9 @@ MediumRecord MediumRecord::fromPath(const QString &directory)
 	medium.fileSystem = QString::fromLatin1(volume.fileSystemType());
 	medium.size		  = volume.bytesTotal();
 	medium.subPath	  = QDir(volume.rootPath()).relativeFilePath(QDir(directory).canonicalPath());
+
+	medium.network	  = Drive::isNetwork(directory);
+	medium.setMark(markName, readMark(directory, markName));
 
 	return medium;
 }
@@ -150,6 +210,15 @@ static MediumRecord::Match compareWindowsLinux(const QString &windows, const QSt
 
 MediumRecord::Match MediumRecord::matchSerials(const MediumRecord &other) const
 {
+	if(!mark.isEmpty() && !other.mark.isEmpty()) {
+		if(mark != other.mark) return Different;
+		// The file is copied together with all others. On local disks that shows.
+		for(int i = 0; i < SystemCount; i++) if(!serials[i].isEmpty() && !other.serials[i].isEmpty() && (serials[i].compare(other.serials[i], Qt::CaseInsensitive) != 0)) return Different;
+		return Same;
+	}
+	// The file is missing, and without it a share can have any disk behind it
+	if(!mark.isEmpty() && other.network) return Unsure;
+
 	// the same system decides, if it knows both
 	bool known = false;
 	for(int i = 0; i < SystemCount; i++) {
@@ -209,7 +278,7 @@ bool MediumRecord::isReal(const QString &path)
 QList<MediumRecord::Place> MediumRecord::locate(bool quick) const
 {
 	// still where it was; otherwise all drives are asked, which can take a while
-	if(!path.isEmpty() && (quick || !isReal(path)) && QDir(path).exists() && (match(fromPath(path)) == Same)) return {Place{path, Same}};
+	if(!path.isEmpty() && (quick || (!isReal(path) && mark.isEmpty())) && QDir(path).exists() && (match(at(path)) == Same)) return {Place{path, Same}};
 
 	QList<Place> certain, unsure, indirect;
 	QStringList	 seen, devices;
@@ -219,7 +288,16 @@ QList<MediumRecord::Place> MediumRecord::locate(bool quick) const
 	if(!path.isEmpty()) candidates << path;
 	const QList<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
 	for(const QStorageInfo &volume : volumes) {
-		if(volume.isValid() && volume.isReady()) candidates << QDir::cleanPath(QDir(volume.rootPath()).filePath(subPath));
+		if(!volume.isValid() || !volume.isReady()) continue;
+		candidates << QDir::cleanPath(QDir(volume.rootPath()).filePath(subPath));
+		// A server may show each of its disks as a folder of one share
+		if(mark.isEmpty() || !Drive::isNetwork(volume.rootPath())) continue;
+		const QString	  own	  = volume.rootPath();
+		const QStringList folders = QDir(own).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+		for(const QString &folder : folders.mid(0, 200)) {
+			const QString deeper = QDir::cleanPath(QDir(QDir(own).filePath(folder)).filePath(subPath));
+			for(const QString &place : {QDir(own).filePath(folder), deeper}) if(!candidates.contains(place) && (readMark(place, markName) == mark)) candidates << place;
+		}
 	}
 
 	for(const QString &candidate : std::as_const(candidates)) {
@@ -227,10 +305,15 @@ QList<MediumRecord::Place> MediumRecord::locate(bool quick) const
 		if(real.isEmpty() || seen.contains(real)) continue;
 		seen << real;
 
-		const Match result = match(fromPath(candidate));
+		const Match result = match(at(candidate));
 		if(result == Unsure) unsure << Place{candidate, Unsure};
 		if(result != Same) continue;
 
+		// The same folder in another way or a copy of it: only trying it out would tell
+		if(!mark.isEmpty() && Drive::isNetwork(candidate)) {
+			certain << Place{candidate, Same};
+			continue;
+		}
 		// one volume can be mounted at several places
 		const QString device = QString::fromUtf8(QStorageInfo(candidate).device());
 		if(!isReal(candidate)) {

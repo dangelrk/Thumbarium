@@ -10,6 +10,7 @@
 class QCheckBox;
 class QComboBox;
 class QDialogButtonBox;
+class QLabel;
 class QLineEdit;
 
 // Asks what becomes web pages, and how
@@ -41,6 +42,7 @@ class ExportWin : public QDialog
 		QCheckBox		 *mLarge;
 		QCheckBox		 *mPositions;
 		QDialogButtonBox *mButtons;
+		QLabel			 *mNote;
 
 		void scopeChanged();
 		void update();

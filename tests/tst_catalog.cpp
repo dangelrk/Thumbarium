@@ -9,6 +9,7 @@
 #include "entrydetail.h"
 #include "entrymeta.h"
 #include "entryrecord.h"
+#include "folderlisting.h"
 #include "originalfile.h"
 #include "originaljob.h"
 #include "scanjob.h"
@@ -58,6 +59,7 @@ class TestCatalog : public QObject
 		void onlyTheRightOriginal();
 #ifdef Q_OS_WIN
 		void dotAtTheEnd();
+		void spaceAtTheEnd();
 		void fileInUse();
 #endif
 		void editedFrames();
@@ -1024,6 +1026,33 @@ void TestCatalog::dotAtTheEnd()
 	QVERIFY(listed && left);
 	QCOMPARE(result, Job::Succeeded);
 	QCOMPARE(job.problems().size(), 1);
+
+	for(const char *bad : {"a.", "a..", "a. ", "a .", "a./b.jpg", "a. /b.jpg"}) QVERIFY2(!FolderListing::isReachable(bad), bad);
+	for(const char *good : {"a", "a ", "a /b.jpg", ".a", "../a", "./a", "C:/x/a.txt"}) QVERIFY2(FolderListing::isReachable(good), good);
+}
+
+// ... but it opens "a.jpg " and what is in "Urlaub "
+void TestCatalog::spaceAtTheEnd()
+{
+	if(!knownVolume()) QSKIP("this volume has no number");
+	const QString	 root	= "\\\\?\\" + QDir::toNativeSeparators(mSource.path());
+	const QString	 folder = root + "\\Urlaub ", path = folder + "\\a.jpg";
+	const QByteArray data	= TestFiles::encoded(TestFiles::picture(300, 200), "JPG");
+	QVERIFY(CreateDirectoryW(reinterpret_cast<const wchar_t *>(folder.utf16()), nullptr));
+	const HANDLE file = CreateFileW(reinterpret_cast<const wchar_t *>(path.utf16()), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+	DWORD		 written = 0;
+	WriteFile(file, data.constData(), static_cast<DWORD>(data.size()), &written, nullptr);
+	CloseHandle(file);
+	const bool scanned = (scanSource() != 0);
+	const int  read	   = count("SELECT count(*) FROM Entry e JOIN Preview p ON p.entry = e.id WHERE e.status = 0 AND p.kind = 0");
+	OriginalJob job(mFile, OriginalJob::Delete, originals(mDB));
+	run(job);
+	const bool gone = (GetFileAttributesW(reinterpret_cast<const wchar_t *>(path.utf16())) == INVALID_FILE_ATTRIBUTES);
+	DeleteFileW(reinterpret_cast<const wchar_t *>(path.utf16()));
+	RemoveDirectoryW(reinterpret_cast<const wchar_t *>(folder.utf16()));
+	QVERIFY(scanned && gone);
+	QCOMPARE(read, 1);
+	QCOMPARE(job.problems(), QStringList());
 }
 
 // It is only open: not a reason to offer to delete it for good

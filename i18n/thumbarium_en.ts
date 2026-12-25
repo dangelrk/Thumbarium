@@ -1142,6 +1142,10 @@
             </translation>
         </message>
         <message>
+            <source>Windows cannot open files or folders whose names end with a dot</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The catalog does not know yet where &quot;%1&quot; is. Please use &quot;Refresh medium&quot; once and choose its folder.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1466,7 +1470,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Windows cannot open files or folders whose names end with a dot or a space</source>
+            <source>Windows cannot open files or folders whose names end with a dot</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1705,11 +1709,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Windows cannot open files or folders whose names end with a dot or a space</source>
+            <source>Windows cannot open files or folders whose names end with a dot</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>it no longer exists on the medium</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>its time has moved and the catalog does not know its content, so it is not certain that it is the same file</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

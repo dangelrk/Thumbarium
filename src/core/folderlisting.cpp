@@ -33,7 +33,11 @@ bool FolderListing::isReachable(const QString &path)
 {
 #ifdef Q_OS_WIN
 	const QStringList parts = path.split('/');
-	for(const QString &part : parts) if((part.endsWith('.') || part.endsWith(' ')) && (part != ".") && (part != "..")) return false;
+	for(const QString &part : parts) {
+		qsizetype end = part.size();
+		while((end > 0) && (part.at(end - 1) == ' ')) end--;
+		if((end > 0) && (part.at(end - 1) == '.') && (part != ".") && (part != "..")) return false;
+	}
 #else
 	Q_UNUSED(path)
 #endif

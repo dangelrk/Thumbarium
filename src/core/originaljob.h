@@ -10,6 +10,8 @@
 #include <QHash>
 #include <QList>
 
+#include <optional>
+
 // Renames, copies or deletes the originals. Everything else in Thumbarium only reads
 // them. A file is only touched if it is certain that it is the one in the catalog: its
 // medium was found once and without doubt, and size and time have not changed.
@@ -66,7 +68,7 @@ class OriginalJob final : public Job
 		QString pathOf(DataBase &db, const File &file, QString &problem);
 		bool	isThere(const Medium &medium) const;
 		QString rename(DataBase &db, const File &file, const QString &path);
-		bool	isSameContent(DataBase &db, const File &file, const QString &path) const;
+		std::optional<bool> isSameContent(DataBase &db, const File &file, const QString &path) const;
 		QString trash(DataBase &db, const File &file, const QString &path);
 		QString remove(DataBase &db, const File &file, const QString &path);
 };

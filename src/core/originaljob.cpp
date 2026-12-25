@@ -111,7 +111,7 @@ QString OriginalJob::pathOf(DataBase &db, const File &file, QString &problem)
 		medium.seen.start();
 	}
 	if(!FolderListing::isReachable(path.join('/') + '/' + file.ref.name)) {
-		problem = tr("Windows cannot open files or folders whose names end with a dot or a space");
+		problem = tr("Windows cannot open files or folders whose names end with a dot");
 		return QString();
 	}
 
@@ -123,21 +123,27 @@ QString OriginalJob::pathOf(DataBase &db, const File &file, QString &problem)
 	}
 	const FolderListing::File now{info.fileName(), info.size(), info.lastModified().toSecsSinceEpoch()};
 	// Whole hours can come from FAT and daylight saving time, or from another file
-	if(!FolderListing::isSame(file.size, file.modified, now) || ((qAbs(file.modified - now.modified) > 2) && !isSameContent(db, file, result))) {
+	const std::optional<bool> same = !FolderListing::isSame(file.size, file.modified, now) ? false : (qAbs(file.modified - now.modified) <= 2) ? true : isSameContent(db, file, result);
+	if(!same) {
+		problem = tr("its time has moved and the catalog does not know its content, so it is not certain that it is the same file");
+		return QString();
+	}
+	if(!*same) {
 		problem = tr("it has changed since it was read, please refresh the medium first");
 		return QString();
 	}
 	return result;
 }
 
-bool OriginalJob::isSameContent(DataBase &db, const File &file, const QString &path) const
+// Nothing if it cannot be told
+std::optional<bool> OriginalJob::isSameContent(DataBase &db, const File &file, const QString &path) const
 {
 	QSqlQuery query = db.newQuery();
 	QFile	  original(path);
 
 	query.prepare("SELECT fingerprint FROM Entry WHERE id = ?");
 	query.addBindValue(file.ref.id);
-	if(!query.exec() || !query.next() || query.value(0).toByteArray().isEmpty() || !original.open(QIODevice::ReadOnly)) return false;
+	if(!query.exec() || !query.next() || query.value(0).toByteArray().isEmpty() || !original.open(QIODevice::ReadOnly)) return std::nullopt;
 	const QByteArray		known = query.value(0).toByteArray();
 	const QList<QByteArray> found = MediaReader::fingerprints(&original);
 	return std::any_of(found.cbegin(), found.cend(), [&](const QByteArray &one) { return !one.isEmpty() && (db.cipher().hash(one) == known); });

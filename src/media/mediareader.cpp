@@ -410,7 +410,7 @@ MediaResult MediaReader::read(const QString &fileName, FileType::Generic type, c
 
 	if(!turn.isHeld()) return result;		// cancelled
 	if(!FolderListing::isReachable(fileName)) {
-		result.error = QCoreApplication::translate("MediaReader", "Windows cannot open files or folders whose names end with a dot or a space");
+		result.error = QCoreApplication::translate("MediaReader", "Windows cannot open files or folders whose names end with a dot");
 		return result;
 	}
 

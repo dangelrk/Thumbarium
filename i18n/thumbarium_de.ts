@@ -1142,6 +1142,10 @@
             </translation>
         </message>
         <message>
+            <source>Windows cannot open files or folders whose names end with a dot</source>
+            <translation>Windows kann Dateien und Ordner nicht öffnen, deren Name mit einem Punkt endet</translation>
+        </message>
+        <message>
             <source>The catalog does not know yet where &quot;%1&quot; is. Please use &quot;Refresh medium&quot; once and choose its folder.</source>
             <translation>Der Katalog weiß noch nicht, wo „%1“ liegt. Bitte einmal „Medium auffrischen“ wählen und den Ordner angeben.</translation>
         </message>
@@ -1466,8 +1470,8 @@
             <translation>Die Datei konnte nicht gelesen werden</translation>
         </message>
         <message>
-            <source>Windows cannot open files or folders whose names end with a dot or a space</source>
-            <translation>Windows kann Dateien und Ordner nicht öffnen, deren Name mit einem Punkt oder Leerzeichen endet</translation>
+            <source>Windows cannot open files or folders whose names end with a dot</source>
+            <translation>Windows kann Dateien und Ordner nicht öffnen, deren Name mit einem Punkt endet</translation>
         </message>
         <message>
             <source>Out of memory</source>
@@ -1705,12 +1709,16 @@
             <translation>der Katalog weiß nicht, wo ihr Medium ist, bitte es einmal auffrischen</translation>
         </message>
         <message>
-            <source>Windows cannot open files or folders whose names end with a dot or a space</source>
-            <translation>Windows kann Dateien und Ordner nicht öffnen, deren Name mit einem Punkt oder Leerzeichen endet</translation>
+            <source>Windows cannot open files or folders whose names end with a dot</source>
+            <translation>Windows kann Dateien und Ordner nicht öffnen, deren Name mit einem Punkt endet</translation>
         </message>
         <message>
             <source>it no longer exists on the medium</source>
             <translation>sie ist auf dem Medium nicht mehr vorhanden</translation>
+        </message>
+        <message>
+            <source>its time has moved and the catalog does not know its content, so it is not certain that it is the same file</source>
+            <translation>ihre Zeit hat sich verschoben und der Katalog kennt ihren Inhalt nicht, deshalb ist nicht sicher, dass es dieselbe Datei ist</translation>
         </message>
         <message>
             <source>it has changed since it was read, please refresh the medium first</source>

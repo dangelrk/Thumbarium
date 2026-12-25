@@ -27,7 +27,8 @@ struct FolderListing {
 	static bool isSame(qint64 size, qint64 modified, const File &file);
 
 	// Windows itself leaves out dots at the end of a name, other systems do not. Whoever
-	// opens "a.txt." there gets "a.txt", another file. For a name or a whole path.
+	// opens "a.txt." there gets "a.txt", another file. Spaces alone do no harm. For a name
+	// or a whole path.
 	static bool isReachable(const QString &path);
 
 	static FolderListing read(const QString &path, const std::function<bool()> &stop);

@@ -9,6 +9,7 @@
 #include "cdcatimporter.h"
 #include "entrydetail.h"
 #include "exportwin.h"
+#include "folderlisting.h"
 #include "frameswin.h"
 #include "icons.h"
 #include "mediumwin.h"
@@ -1468,6 +1469,10 @@ QString MainWin::originalPath(EntryModel::Item item, bool folderOnly)
 	if(!folderOnly) path << item.name;
 	for(int i = tree->find(item.folder); (i > 0) && (nodes.at(i).id != id); i = nodes.at(i).parent) path.prepend(nodes.at(i).name);
 
+	if(!FolderListing::isReachable(path.join('/'))) {
+		QMessageBox::information(this, tr("Open original"), tr("Windows cannot open files or folders whose names end with a dot"));
+		return QString();
+	}
 	MediumRecord medium;
 	if(!medium.load(mDB, id)) {
 		// e.g. imported from CdCat

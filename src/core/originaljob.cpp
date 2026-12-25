@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#include "originaljob.h"
+
+#include "catalogsettings.h"
+#include "entryrecord.h"
+#include "folderlisting.h"
+#include "mediumrecord.h"
+#include "originalfile.h"
+#include "scanjob.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QVariant>
+
+QString OriginalJob::title() const
+{
+	switch(mAction) {
+		case Rename: return tr("Renaming original");
+		case Copy:	 return tr("Copying originals");
+		default:	 return tr("Deleting originals");
+	}
+}
+
+// There may be a copy of the disk, so all drives are asked, once for each medium
+static QString locate(const MediumRecord &medium, QString &problem)
+{
+	const QList<MediumRecord::Place> places = medium.locate();
+
+	if(places.isEmpty()) {
+		problem = OriginalJob::tr("its medium is not connected");
+	} else if(places.constFirst().match != MediumRecord::Same) {
+		problem = OriginalJob::tr("it is not certain that this is its medium, the drive has no serial number");
+	} else if(places.size() > 1) {
+		problem = OriginalJob::tr("its medium is there several times, please disconnect the copies");
+	} else {
+		return QDir(places.constFirst().path).absolutePath();
+	}
+	return QString();
+}
+
+// Another disk may have got the same drive letter in the meantime
+bool OriginalJob::isThere(const Medium &medium) const
+{
+	const MediumRecord now = MediumRecord::fromPath(medium.root);
+	const QString	   serial = now.serials[MediumRecord::thisSystem()];
+
+	return QDir(medium.root).exists() && !serial.isEmpty() && (serial == medium.serial);
+}
+
+// The place of the original, if it is there and still what the catalog knows
+QString OriginalJob::pathOf(DataBase &db, const File &file, QString &problem)
+{
+	QSqlQuery query = db.newQuery();
+
+	query.prepare("SELECT 1 FROM Entry WHERE id = ? AND folder = ? AND filename = ? AND filesize = ? AND mtime = ?");
+	query.addBindValue(file.ref.id);
+	query.addBindValue(file.ref.folder);
+	query.addBindValue(file.ref.name);
+	query.addBindValue(file.size);
+	query.addBindValue(file.modified);
+	if(!query.exec()) {
+		problem = tr("the catalog cannot be read");
+		return QString();
+	}
+	if(!query.next()) {
+		problem = tr("the catalog has changed in the meantime");
+		return QString();
+	}
+
+	QStringList	 path;
+	DataBase::Id folder = file.ref.folder;
+	query.prepare("SELECT parent, name FROM Folder WHERE id = ?");
+	while(true) {
+		query.bindValue(0, folder);
+		if(!query.exec() || !query.next() || (path.size() > 1000)) {
+			problem = tr("the catalog cannot be read");
+			return QString();
+		}
+		if(query.value(0).isNull()) break;		// the medium itself, its name is made up
+		path.prepend(query.value(1).toString());
+		folder = query.value(0).toLongLong();
+	}
+	query.finish();
+
+	if(!mMedia.contains(folder)) {
+		MediumRecord record;
+		Medium		 medium;
+		if(record.load(&db, folder)) medium.root = locate(record, medium.problem);
+		else						 medium.problem = tr("the catalog does not know where its medium is, please refresh it once");
+		if(!medium.root.isEmpty()) medium.serial = MediumRecord::fromPath(medium.root).serials[MediumRecord::thisSystem()];
+		mMedia.insert(folder, medium);
+	}
+	const Medium &medium = mMedia[folder];
+	if(!medium.problem.isEmpty()) {
+		problem = medium.problem;
+		return QString();
+	}
+	if(!isThere(medium)) {
+		problem = tr("its medium is not connected");
+		return QString();
+	}
+
+	const QString	result = QDir(QDir(medium.root).filePath(path.join('/'))).filePath(file.ref.name);
+	const QFileInfo info(result);
+	if(!info.isFile()) {
+		problem = tr("it no longer exists on the medium");
+		return QString();
+	}
+	if(!FolderListing::isSame(file.size, file.modified, {info.fileName(), info.size(), info.lastModified().toSecsSinceEpoch()})) {
+		problem = tr("it has changed since it was read, please refresh the medium first");
+		return QString();
+	}
+	return result;
+}
+
+Job::Result OriginalJob::work()
+{
+	DataBase db;
+
+	db.setFile(mCatalog);
+	if(!db.init() || !db.open()) return fail(db.errorText());
+
+	JobProgress state;
+	qint64		bytes = 0, total = 0;
+	state.step	= title();
+	state.total = mFiles.size();
+	for(const File &file : std::as_const(mFiles)) total += file.size;
+	report(state, true);
+
+	for(const File &file : std::as_const(mFiles)) {
+		if(isCancelled()) return Cancelled;
+		state.item = file.ref.name;
+		report(state);
+
+		QString		  problem;
+		const QString path = pathOf(db, file, problem);
+		if(problem.isEmpty()) {
+			switch(mAction) {
+				case Rename:
+					problem = rename(db, file, path);
+					break;
+				case Copy: {
+					const qint64  before = bytes;
+					const QString name	 = OriginalFile::copy(path, mTarget, [this] { return isCancelled(); }, [&](qint64 more) {
+						bytes += more;
+						if(total > 0) state.fraction = qMin(1.0, static_cast<double>(bytes) / total);
+						report(state);
+					}, problem);
+					if(name.isEmpty() && problem.isEmpty()) return Cancelled;
+					bytes = before;		// counted below
+					break;
+				}
+				case Trash:
+					if(!OriginalFile::hasTrash(path, file.size) || (!OriginalFile::moveToTrash(path) && QFileInfo::exists(path))) {
+						mWithoutTrash << file;
+						state.count++;
+						continue;
+					}
+					problem = remove(db, file, path);
+					break;
+				case Delete: {
+					QFile original(path);
+					if(!original.remove()) problem = original.errorString();
+					else				   problem = remove(db, file, path);
+					break;
+				}
+			}
+		}
+		bytes += file.size;
+		if(problem.isEmpty()) {
+			mDone++;
+		} else {
+			mProblems << file.ref.name + ": " + problem;
+			state.errors++;
+		}
+		state.count++;
+		report(state);
+	}
+	return Succeeded;
+}
+
+// The name in the catalog and that of the file change together, or not at all
+QString OriginalJob::rename(DataBase &db, const File &file, const QString &path)
+{
+	const QString name	  = OriginalFile::storedName(mTarget);
+	const QString problem = OriginalFile::nameProblem(name);
+	const QString broken  = tr("the catalog cannot be written, nothing was changed");
+	if(!problem.isEmpty()) return problem;
+	if(name == file.ref.name) return QString();
+
+	bool	  same	= false;
+	QSqlQuery query = db.newQuery();
+	const auto back = [&db](const QString &text) {
+		db.rollback();
+		return text;
+	};
+	if(!db.beginTransaction()) return broken;
+	if(!file.ref.check(&db, same)) return back(broken);
+	if(!same) return back(tr("the catalog has changed in the meantime"));
+
+	query.prepare("SELECT 1 FROM Entry WHERE folder = ? AND filename = ? AND id <> ?");
+	query.addBindValue(file.ref.folder);
+	query.addBindValue(name);
+	query.addBindValue(file.ref.id);
+	if(!query.exec()) return back(broken);
+	if(query.next()) {
+		query.finish();
+		return back(tr("the catalog already has a file of this name, if it no longer exists please refresh the medium"));
+	}
+	query.prepare("UPDATE Entry SET filename = ? WHERE id = ?");
+	query.addBindValue(name);
+	query.addBindValue(file.ref.id);
+	if(!query.exec()) return back(broken);
+
+	// Another suffix can mean another type and other settings
+	if(FileType::suffix(name) != FileType::suffix(file.ref.name)) {
+		DataBase::Id medium = file.ref.folder;
+		query.prepare("WITH RECURSIVE Up (id, parent) AS (SELECT id, parent FROM Folder WHERE id = ? UNION ALL SELECT f.id, f.parent FROM Folder f JOIN Up u ON f.id = u.parent) SELECT id FROM Up WHERE parent IS NULL");
+		query.addBindValue(file.ref.folder);
+		if(!query.exec() || !query.next()) return back(broken);
+		medium = query.value(0).toLongLong();
+		query.finish();
+
+		const bool reads = CatalogSettings::ownSelection(&db, medium).value_or(db.getSettings()->selection()).reads(name);
+		query.prepare("UPDATE Entry SET generictype = ?, status = ?, error = NULL, fingerprint = NULL WHERE id = ?");
+		query.addBindValue(static_cast<int>(FileType::fromFileName(name)));
+		query.addBindValue(static_cast<int>(reads ? EntryRecord::ES_OUTDATED : EntryRecord::ES_OK));
+		query.addBindValue(file.ref.id);
+		if(!query.exec()) return back(broken);
+		if(!reads) {
+			if(!ScanJob::releaseCover(db, file.ref.id)) return back(broken);
+			for(const char *table : {"Preview", "Detail"}) {
+				query.prepare(QString("DELETE FROM %1 WHERE entry = ?").arg(table));
+				query.addBindValue(file.ref.id);
+				if(!query.exec()) return back(broken);
+			}
+		}
+	}
+
+	QString		  error;
+	const QString target = QFileInfo(path).dir().filePath(name);
+	if(!OriginalFile::rename(path, target, error)) return back(error);
+	if(db.commit()) return QString();
+
+	db.rollback();
+	if(OriginalFile::rename(target, path, error)) return broken;
+	return tr("it is now called \"%1\", but the catalog cannot be written. Please refresh the medium.").arg(name);
+}
+
+// The original is gone, now the catalog forgets it
+QString OriginalJob::remove(DataBase &db, const File &file, const QString &path)
+{
+	bool same = false;
+
+	if(QFileInfo::exists(path)) return tr("the system did not delete it");
+	if(db.beginTransaction()) {
+		QSqlQuery query = db.newQuery();
+		query.prepare("DELETE FROM Entry WHERE id = ?");
+		query.addBindValue(file.ref.id);
+		if(file.ref.check(&db, same) && (!same || (ScanJob::releaseCover(db, file.ref.id) && query.exec())) && db.commit()) return QString();
+		db.rollback();
+	}
+	return tr("it is deleted, but the catalog cannot be written. Please refresh the medium.");
+}

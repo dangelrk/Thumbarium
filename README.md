@@ -43,7 +43,11 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - Suche nach Namen, Titeln, Interpreten, Alben, Objektiven und eigenen Angaben, auch mit regulären Ausdrücken,
   Filter nach Dateityp und Datum; Treffer erscheinen schon während der Suche
 - komplett offline, kein Netzwerkzugriff
-- die Originale werden nur gelesen, nie verändert
+- die Originale werden nur gelesen; nur wer den „Gott-Modus“ einschaltet (nach jedem
+  Start ist er aus), kann bei angeschlossenem Medium Originale umbenennen, kopieren und
+  löschen. Überschrieben wird nie etwas, gelöscht wird in den Papierkorb, und eine Datei
+  wird nur angefasst, wenn sie sicher die aus dem Katalog ist. Laufwerke ohne
+  Seriennummer (Netzlaufwerke unter Linux und meist auch macOS) sind deshalb ausgenommen
 
 ## Herunterladen
 

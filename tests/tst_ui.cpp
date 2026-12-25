@@ -76,6 +76,7 @@ class TestUi : public QObject
 		void typeChoices();
 		void framesDialog();
 		void framesInStrip();
+		void godMode();
 		void detailsDialog();
 		void detailsInWindow();
 		void unwantedQuestion();
@@ -1139,6 +1140,71 @@ void TestUi::framesInStrip()
 	QTRY_COMPARE(strip->count(), before - 2);
 	strip->selectAll();
 	QVERIFY(!view->removeAction()->isEnabled());		// never all of them
+}
+
+void TestUi::godMode()
+{
+	const QString file = mDir.filePath("god.thumbarium");
+	QDir		  source(mDir.filePath("god"));
+	QVERIFY(source.mkpath("."));
+	if(MediumRecord::fromPath(source.path()).serials[MediumRecord::thisSystem()].isEmpty()) QSKIP("this volume has no number");
+	for(const char *name : {"a.jpg", "b.jpg", "c.jpg"}) QVERIFY(TestFiles::write(source.filePath(name), TestFiles::encoded(TestFiles::picture(300, 200), "JPG")));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, source.path(), "CD", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+	QVERIFY(ready(win));
+	QVERIFY(findAll(win));
+	QListView *list = win.findChild<QListView *>("files");
+	list->setCurrentIndex(win.entries()->index(0));
+
+	QAction *god = win.findChild<QAction *>("godMode"), *rename = win.findChild<QAction *>("renameOriginal"), *remove = win.findChild<QAction *>("deleteOriginals");
+	QLabel	*hint = win.findChild<QLabel *>("godHint");
+	QVERIFY(!god->isChecked() && !rename->isVisible() && !rename->isEnabled() && !remove->isEnabled() && hint->isHidden());
+	QVERIFY(QMetaObject::invokeMethod(&win, "deleteOriginals"));		// not even so
+	const auto press = [](const QString &button) {
+		QTimer::singleShot(150, qApp, [button] {
+			QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if(box == nullptr) return;
+			for(QAbstractButton *one : box->buttons()) {
+				if((box->buttonRole(one) == QMessageBox::RejectRole) == (button == "no")) {
+					one->click();
+					return;
+				}
+			}
+		});
+	};
+	press("no");
+	god->setChecked(true);
+	QVERIFY(!god->isChecked() && hint->isHidden());
+	press("yes");
+	god->setChecked(true);
+	QVERIFY(god->isChecked() && !hint->isHidden() && rename->isEnabled() && remove->isEnabled());
+	shot(&win, "11-god");
+
+	QTimer::singleShot(150, qApp, [this] {
+		QInputDialog *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+		if(dialog == nullptr) return;
+		shot(dialog, "12-rename");
+		dialog->setTextValue("z.jpg");
+		dialog->accept();
+	});
+	rename->trigger();
+	QTRY_VERIFY_WITH_TIMEOUT(source.exists("z.jpg"), 20000);
+	QVERIFY(ready(win));
+	QTRY_COMPARE(win.entries()->item(2).name, QString("z.jpg"));
+
+	list->selectAll();
+	QVERIFY(!rename->isEnabled() && remove->isEnabled());
+	press("no");
+	remove->trigger();
+	QTest::qWait(100);
+	QCOMPARE(source.entryList(QDir::Files).size(), 3);
+
+	god->setChecked(false);
+	QVERIFY(!remove->isEnabled() && !remove->isVisible() && hint->isHidden());
 }
 
 void TestUi::typeChoices()

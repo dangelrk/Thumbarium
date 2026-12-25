@@ -619,6 +619,22 @@
             <translation>&amp;Bilder des Films ...</translation>
         </message>
         <message>
+            <source>Change &amp;originals (god mode)</source>
+            <translation>&amp;Originale bearbeiten (Gott-Modus)</translation>
+        </message>
+        <message>
+            <source>Rena&amp;me original ...</source>
+            <translation>Original u&amp;mbenennen ...</translation>
+        </message>
+        <message>
+            <source>&amp;Copy originals ...</source>
+            <translation>Originale &amp;kopieren ...</translation>
+        </message>
+        <message>
+            <source>De&amp;lete originals ...</source>
+            <translation>Originale &amp;löschen ...</translation>
+        </message>
+        <message>
             <source>&amp;Descending</source>
             <translation>&amp;Absteigend</translation>
         </message>
@@ -731,12 +747,20 @@
             <translation>Größe der Vorschaubilder</translation>
         </message>
         <message>
+            <source>God mode: the original files can be renamed, copied and deleted. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Turn off&lt;/a&gt;</source>
+            <translation>Gott-Modus: Die Originaldateien lassen sich umbenennen, kopieren und löschen. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Ausschalten&lt;/a&gt;</translation>
+        </message>
+        <message>
             <source>Descending</source>
             <translation>Absteigend</translation>
         </message>
         <message>
             <source>Ascending</source>
             <translation>Aufsteigend</translation>
+        </message>
+        <message>
+            <source>Not while something else is running, e.g. a medium is being read</source>
+            <translation>Nicht, solange etwas anderes läuft, z.B. ein Medium eingelesen wird</translation>
         </message>
         <message>
             <source>Opening the catalog ...</source>
@@ -839,6 +863,90 @@
         <message>
             <source>Remove picture</source>
             <translation>Bild entfernen</translation>
+        </message>
+        <message>
+            <source>God mode</source>
+            <translation>Gott-Modus</translation>
+        </message>
+        <message>
+            <source>From now on you can rename, copy and delete the original files on a connected medium, not only their entries in the catalog.</source>
+            <translation>Ab jetzt lassen sich die Originaldateien auf einem angeschlossenen Medium umbenennen, kopieren und löschen, nicht nur ihre Einträge im Katalog.</translation>
+        </message>
+        <message>
+            <source>Thumbarium asks before it deletes anything. This stays on until you turn it off or quit.</source>
+            <translation>Vor jedem Löschen fragt Thumbarium nach. Der Modus bleibt an, bis er ausgeschaltet oder das Programm beendet wird.</translation>
+        </message>
+        <message>
+            <source>Turn on</source>
+            <translation>Einschalten</translation>
+        </message>
+        <message>
+            <source>... and %1 more</source>
+            <translation>... und %1 weitere</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) could not be changed:</source>
+            <translation>
+                <numerusform>%n Datei ließ sich nicht bearbeiten:</numerusform>
+                <numerusform>%n Dateien ließen sich nicht bearbeiten:</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) copied</source>
+            <translation>
+                <numerusform>%n Datei kopiert</numerusform>
+                <numerusform>%n Dateien kopiert</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Rename original</source>
+            <translation>Original umbenennen</translation>
+        </message>
+        <message>
+            <source>New name of the original file:</source>
+            <translation>Neuer Name der Originaldatei:</translation>
+        </message>
+        <message>
+            <source>The new name has another file extension. Programs may no longer open the file, and it has to be read again. Rename it anyway?</source>
+            <translation>Der neue Name hat eine andere Endung. Programme öffnen die Datei dann vielleicht nicht mehr, und sie muss neu gelesen werden. Trotzdem umbenennen?</translation>
+        </message>
+        <message>
+            <source>Copy originals to</source>
+            <translation>Originale kopieren nach</translation>
+        </message>
+        <message>
+            <source>Delete originals</source>
+            <translation>Originale löschen</translation>
+        </message>
+        <message numerus="yes">
+            <source>Move %n original file(s) to the recycle bin?</source>
+            <translation>
+                <numerusform>%n Originaldatei in den Papierkorb verschieben?</numerusform>
+                <numerusform>%n Originaldateien in den Papierkorb verschieben?</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>They also disappear from the catalog, with their previews and the details you entered.</source>
+            <translation>Sie verschwinden auch aus dem Katalog, mit ihren Vorschaubildern und den eigenen Angaben.</translation>
+        </message>
+        <message>
+            <source>Move to recycle bin</source>
+            <translation>In den Papierkorb</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) could not be moved to a recycle bin. Delete for good?</source>
+            <translation>
+                <numerusform>%n Datei ließ sich nicht in einen Papierkorb verschieben. Endgültig löschen?</numerusform>
+                <numerusform>%n Dateien ließen sich nicht in einen Papierkorb verschieben. Endgültig löschen?</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>There is no way to get them back.</source>
+            <translation>Sie lassen sich nicht zurückholen.</translation>
+        </message>
+        <message>
+            <source>Delete for good</source>
+            <translation>Endgültig löschen</translation>
         </message>
         <message>
             <source>Details</source>
@@ -1295,6 +1403,104 @@
                 <numerusform>%n Datei</numerusform>
                 <numerusform>%n Dateien</numerusform>
             </translation>
+        </message>
+    </context>
+    <context>
+        <name>OriginalFile</name>
+        <message>
+            <source>The name is empty.</source>
+            <translation>Der Name ist leer.</translation>
+        </message>
+        <message>
+            <source>A name cannot contain any of these characters: %1</source>
+            <translation>Ein Name darf keines dieser Zeichen enthalten: %1</translation>
+        </message>
+        <message>
+            <source>A name cannot end with a dot or a space.</source>
+            <translation>Ein Name darf nicht mit einem Punkt oder Leerzeichen enden.</translation>
+        </message>
+        <message>
+            <source>Windows does not allow this name.</source>
+            <translation>Windows erlaubt diesen Namen nicht.</translation>
+        </message>
+        <message>
+            <source>The name is too long.</source>
+            <translation>Der Name ist zu lang.</translation>
+        </message>
+        <message>
+            <source>There is already a file with this name.</source>
+            <translation>Es gibt schon eine Datei mit diesem Namen.</translation>
+        </message>
+        <message>
+            <source>The file could not be read to the end.</source>
+            <translation>Die Datei ließ sich nicht bis zum Ende lesen.</translation>
+        </message>
+    </context>
+    <context>
+        <name>OriginalJob</name>
+        <message>
+            <source>Renaming original</source>
+            <translation>Original umbenennen</translation>
+        </message>
+        <message>
+            <source>Copying originals</source>
+            <translation>Originale kopieren</translation>
+        </message>
+        <message>
+            <source>Deleting originals</source>
+            <translation>Originale löschen</translation>
+        </message>
+        <message>
+            <source>its medium is not connected</source>
+            <translation>ihr Medium ist nicht angeschlossen</translation>
+        </message>
+        <message>
+            <source>it is not certain that this is its medium, the drive has no serial number</source>
+            <translation>es ist nicht sicher, dass dies ihr Medium ist, das Laufwerk hat keine Seriennummer</translation>
+        </message>
+        <message>
+            <source>its medium is there several times, please disconnect the copies</source>
+            <translation>ihr Medium ist mehrfach vorhanden, bitte die Kopien trennen</translation>
+        </message>
+        <message>
+            <source>the catalog cannot be read</source>
+            <translation>der Katalog ist nicht lesbar</translation>
+        </message>
+        <message>
+            <source>the catalog has changed in the meantime</source>
+            <translation>der Katalog hat sich inzwischen geändert</translation>
+        </message>
+        <message>
+            <source>the catalog does not know where its medium is, please refresh it once</source>
+            <translation>der Katalog weiß nicht, wo ihr Medium ist, bitte es einmal auffrischen</translation>
+        </message>
+        <message>
+            <source>it no longer exists on the medium</source>
+            <translation>sie ist auf dem Medium nicht mehr vorhanden</translation>
+        </message>
+        <message>
+            <source>it has changed since it was read, please refresh the medium first</source>
+            <translation>sie hat sich seit dem Einlesen geändert, bitte erst das Medium auffrischen</translation>
+        </message>
+        <message>
+            <source>the catalog cannot be written, nothing was changed</source>
+            <translation>der Katalog lässt sich nicht schreiben, es wurde nichts geändert</translation>
+        </message>
+        <message>
+            <source>the catalog already has a file of this name, if it no longer exists please refresh the medium</source>
+            <translation>im Katalog gibt es schon eine Datei dieses Namens; falls sie nicht mehr existiert, bitte das Medium auffrischen</translation>
+        </message>
+        <message>
+            <source>it is now called &quot;%1&quot;, but the catalog cannot be written. Please refresh the medium.</source>
+            <translation>sie heißt jetzt „%1“, aber der Katalog lässt sich nicht schreiben. Bitte das Medium auffrischen.</translation>
+        </message>
+        <message>
+            <source>the system did not delete it</source>
+            <translation>das System hat sie nicht gelöscht</translation>
+        </message>
+        <message>
+            <source>it is deleted, but the catalog cannot be written. Please refresh the medium.</source>
+            <translation>sie ist gelöscht, aber der Katalog lässt sich nicht schreiben. Bitte das Medium auffrischen.</translation>
         </message>
     </context>
     <context>

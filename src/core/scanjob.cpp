@@ -461,15 +461,6 @@ bool ScanJob::countBelow(DataBase &db, DataBase::Id folder, int &files)
 	});
 }
 
-// FAT stores the time in steps of two seconds, and as local time: it moves
-// by whole hours with daylight saving time or on another system
-static bool isSame(qint64 size, qint64 modified, const FolderListing::File &file)
-{
-	const qint64 shift = qAbs(modified - file.modified), rest = shift % 3600;
-
-	return (size == file.size) && (shift <= 14 * 3600 + 2) && ((rest <= 2) || (rest >= 3598));
-}
-
 // Notes the differences between a folder on the disk and in the catalog
 bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listing, const QString &path, QList<QPair<int, QString>> &todo)
 {
@@ -567,7 +558,7 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 		seen[files.at(i)]  = true;
 		if(entry.name != file.name) mFileNames << NewName{entry.id, file.name, entry.name};
 
-		const bool equal = isSame(entry.size, entry.modified, file);
+		const bool equal = FolderListing::isSame(entry.size, entry.modified, file);
 		if(!equal) {
 			mSummary.changed++;
 			mChanged << ChangedFile{entry.id, entry.status, file};

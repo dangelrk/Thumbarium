@@ -96,6 +96,9 @@ class ScanJob final : public Job
 		int			   failedFiles() const { return mState.errors; }
 		DataBase::Id   medium() const { return mMedium; }
 
+		// Before a file or its picture is removed: others may show it, too
+		static bool releaseCover(DataBase &db, DataBase::Id entry, const QByteArray &newKey = QByteArray());
+
 	signals:
 		void entered();		// more names are in the catalog now
 		void stored();		// more content is in the catalog now
@@ -239,6 +242,5 @@ class ScanJob final : public Job
 		bool   loadBefore(DataBase &db, QList<Task> &tasks);
 		bool   store(DataBase &db, const Task &task, const MediaResult &result);
 		bool   loadCovers(DataBase &db, const QList<Task> &tasks);
-		static bool releaseCover(DataBase &db, DataBase::Id entry, const QByteArray &newKey = QByteArray());
 		Result readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, bool quick, double &done, double total);
 };

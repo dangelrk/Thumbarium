@@ -10,6 +10,7 @@
 #include "entrymodel.h"
 #include "foldermodel.h"
 #include "jobbar.h"
+#include "originaljob.h"
 #include "scanjob.h"
 
 #include <QElapsedTimer>
@@ -83,6 +84,10 @@ class MainWin : public QMainWindow
 		void openFolder();
 		void editDetails();
 		void editFrames();
+		void setGodMode(bool on);
+		void renameOriginal();
+		void copyOriginals();
+		void deleteOriginals();
 		void jobFinished();
 
 	private:
@@ -129,6 +134,7 @@ class MainWin : public QMainWindow
 		DetailPanel			 *mDetail;
 		QSplitter			 *mSplitter;
 		QLabel				 *mHint;
+		QLabel				 *mGodHint;		// originals can be changed
 		QLabel				 *mCount;
 		QLabel				 *mInfo;		// what a search is doing, with links
 		JobBar				 *mJobBar;
@@ -144,6 +150,7 @@ class MainWin : public QMainWindow
 
 		QAction *mNew, *mOpen, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
 		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
+		QAction *mGodMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
 		void		 createActions();
 		QTimer		*mLive;				// shows what a job has done so far
@@ -197,6 +204,10 @@ class MainWin : public QMainWindow
 		// other pictures for a film, "done" gets an error or nothing
 		void replaceFrames(const EntryRef &entry, const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, const std::function<void(const QString &)> &done);
 		void removeFrames(DataBase::Id entry, const QList<qint64> &before, const QList<qint64> &keep, const std::function<void()> &done = nullptr);
+		// "done" gets those that have no recycle bin
+		void changeOriginals(OriginalJob::Action action, const QList<OriginalJob::File> &files, const QString &target = QString(), const std::function<void(const QList<OriginalJob::File> &)> &done = nullptr);
+		bool confirmDelete(const QString &question, const QString &info, const QString &button, const QList<OriginalJob::File> &files);
+		QList<OriginalJob::File> selectedOriginals() const;
 		QList<EntryModel::Item> selectedFiles() const;
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;

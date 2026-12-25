@@ -29,6 +29,13 @@ static bool isSystemName(const QString &name)
 	return name.startsWith("._") || name.startsWith(".Trash-") || names.contains(name.toLower());
 }
 
+bool FolderListing::isSame(qint64 size, qint64 modified, const File &file)
+{
+	const qint64 shift = qAbs(modified - file.modified), rest = shift % 3600;
+
+	return (size == file.size) && (shift <= 14 * 3600 + 2) && ((rest <= 2) || (rest >= 3598));
+}
+
 #ifdef Q_OS_WIN
 
 FolderListing FolderListing::read(const QString &path, const std::function<bool()> &stop)

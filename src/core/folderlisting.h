@@ -22,5 +22,9 @@ struct FolderListing {
 	QList<File> files;
 	bool		complete = false;	// false: unreadable, or the drive gave up in the middle
 
+	// The same file as before? FAT stores the time in steps of two seconds, and as local
+	// time: it moves by whole hours with daylight saving time or on another system.
+	static bool isSame(qint64 size, qint64 modified, const File &file);
+
 	static FolderListing read(const QString &path, const std::function<bool()> &stop);
 };

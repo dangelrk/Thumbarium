@@ -13,6 +13,7 @@
 #include "mediumwin.h"
 #include "metawin.h"
 #include "passwordwin.h"
+#include "originalfile.h"
 #include "previewwin.h"
 #include "scanwin.h"
 #include "settingswin.h"
@@ -138,6 +139,23 @@ void MainWin::createActions()
 	mDetails	  = action(tr("&Edit details ..."), QKeySequence("Ctrl+E"), &MainWin::editDetails);
 	mFrames		  = action(tr("Pictures of the &film ..."), QKeySequence("Ctrl+B"), &MainWin::editFrames);
 
+	// Off after every start: this must never happen by accident
+	mGodMode = new QAction(tr("Change &originals (god mode)"), this);
+	mGodMode->setObjectName("godMode");
+	mGodMode->setCheckable(true);
+	connect(mGodMode, &QAction::toggled, this, &MainWin::setGodMode);
+	mRenameOriginal	 = action(tr("Rena&me original ..."), QKeySequence(), &MainWin::renameOriginal);
+	mCopyOriginals	 = action(tr("&Copy originals ..."), QKeySequence(), &MainWin::copyOriginals);
+	mDeleteOriginals = action(tr("De&lete originals ..."), QKeySequence(), &MainWin::deleteOriginals);
+	for(QAction *change : {mRenameOriginal, mCopyOriginals, mDeleteOriginals}) {
+		change->setVisible(false);
+		change->setEnabled(false);
+		change->setMenuRole(QAction::NoRole);
+	}
+	mRenameOriginal->setObjectName("renameOriginal");
+	mCopyOriginals->setObjectName("copyOriginals");
+	mDeleteOriginals->setObjectName("deleteOriginals");
+
 	mUp = action(tr("One folder &up"), QKeySequence("Alt+Up"), &MainWin::goUp);
 	mDescending = new QAction(tr("&Descending"), this);
 	mDescending->setCheckable(true);
@@ -162,7 +180,11 @@ void MainWin::createActions()
 	catalog->addActions({mStatistics, mImport, mCompact, mSettings, mPassword});
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
-	menuBar()->addMenu(tr("&Medium"))->addActions({mAdd, mRefresh, mRetry, mEdit, mMediumStatistics, mRemove});
+	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
+	mediumMenu->addActions({mAdd, mRefresh, mRetry, mEdit, mMediumStatistics, mRemove});
+	mediumMenu->addSeparator();
+	mediumMenu->addActions({mGodMode, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
+	mediumMenu->setToolTipsVisible(true);
 	QMenu *view = menuBar()->addMenu(tr("&View"));
 	view->addActions({mUp, mDescending});
 	view->addSeparator();
@@ -220,9 +242,10 @@ void MainWin::createWidgets()
 	mList->setMouseTracking(true);
 	mList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 	mList->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder});
+	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateCount);
+	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateActions);
 	connect(mList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::entryChanged);
 	// after the view did its part
 	connect(mEntries, &QAbstractItemModel::modelAboutToBeReset, this, &MainWin::keepPlace);
@@ -319,6 +342,15 @@ void MainWin::createWidgets()
 	QVBoxLayout *column = new QVBoxLayout(center);
 	column->setContentsMargins(0, 4, 0, 0);
 	column->addLayout(filter);
+	mGodHint = new QLabel(tr("God mode: the original files can be renamed, copied and deleted. <a href=\"off\" style=\"color: white\">Turn off</a>"));
+	mGodHint->setObjectName("godHint");
+	mGodHint->setTextFormat(Qt::RichText);
+	mGodHint->setWordWrap(true);
+	mGodHint->setMargin(6);
+	mGodHint->setStyleSheet("background: #b3261e; color: white; font-weight: bold;");
+	mGodHint->hide();
+	connect(mGodHint, &QLabel::linkActivated, this, [this] { mGodMode->setChecked(false); });
+	column->addWidget(mGodHint);
 	column->addWidget(mList, 1);
 
 	mInfo = new QLabel;
@@ -402,6 +434,9 @@ void MainWin::updateIcons()
 	mOpenFolder->setIcon(Icons::get("folder"));
 	mDetails->setIcon(Icons::get("pencil"));
 	mFrames->setIcon(Icons::get("film"));
+	mRenameOriginal->setIcon(Icons::get("pencil"));
+	mCopyOriginals->setIcon(Icons::get("copy-plus"));
+	mDeleteOriginals->setIcon(Icons::get("trash-2"));
 	updateOrder();
 
 	mFolders->updateIcons();
@@ -452,6 +487,16 @@ void MainWin::updateActions()
 	mDetails->setEnabled(entry);
 	mFrames->setEnabled(entry && (mEntries->item(mList->currentIndex().row()).type == FileType::GT_VIDEO));
 	mUp->setEnabled(open && mTree->currentIndex().parent().isValid());
+
+	const bool		god	  = mGodMode->isChecked();
+	const qsizetype files = (god && open && idle) ? selectedFiles().size() : 0;
+	mRenameOriginal->setEnabled(files == 1);
+	mCopyOriginals->setEnabled(files > 0);
+	mDeleteOriginals->setEnabled(files > 0);
+	for(QAction *change : {mRenameOriginal, mCopyOriginals, mDeleteOriginals}) {
+		change->setVisible(god);
+		change->setToolTip(idle ? QString() : tr("Not while something else is running, e.g. a medium is being read"));
+	}
 }
 
 // Asks for the password if there is one. False without a message: cancelled.
@@ -1192,6 +1237,121 @@ void MainWin::editFrames()
 		window->reject();
 	});
 	dialog.exec();
+}
+
+void MainWin::setGodMode(bool on)
+{
+	if(on) {
+		QMessageBox box(QMessageBox::Warning, tr("God mode"), tr("From now on you can rename, copy and delete the original files on a connected medium, not only their entries in the catalog."), QMessageBox::Cancel, this);
+		box.setInformativeText(tr("Thumbarium asks before it deletes anything. This stays on until you turn it off or quit."));
+		QPushButton *yes = box.addButton(tr("Turn on"), QMessageBox::AcceptRole);
+		box.setDefaultButton(QMessageBox::Cancel);
+		box.exec();
+		if(box.clickedButton() != yes) {
+			mGodMode->setChecked(false);
+			return;
+		}
+	}
+	mGodHint->setVisible(on);
+	updateActions();
+}
+
+QList<OriginalJob::File> MainWin::selectedOriginals() const
+{
+	QList<OriginalJob::File> result;
+
+	if(!mGodMode->isChecked() || (mJob != nullptr)) return result;
+	const QList<EntryModel::Item> items = selectedFiles();
+	for(const EntryModel::Item &item : items) result << OriginalJob::File{item.ref(), item.size, item.modified};
+	return result;
+}
+
+void MainWin::changeOriginals(OriginalJob::Action action, const QList<OriginalJob::File> &files, const QString &target, const std::function<void(const QList<OriginalJob::File> &)> &done)
+{
+	const int most = 12;		// lines in the message
+	// what the user has just entered goes first, it is for the names of now
+	if(!checkCatalog() || !finishWrites()) return;
+
+	OriginalJob *job = new OriginalJob(mDB->file(), action, files, target);
+	startJob(job, [this, job, action, done] {
+		QStringList problems = job->problems();
+		const QList<OriginalJob::File> left = job->withoutTrash();
+		if(!problems.isEmpty()) {
+			const qsizetype count = problems.size();
+			for(QString &problem : problems) problem = plain(problem);
+			if(count > most) problems = problems.mid(0, most) << tr("... and %1 more").arg(count - most);
+			QMessageBox::warning(this, job->title(), tr("%n file(s) could not be changed:", nullptr, static_cast<int>(count)) + "\n\n" + problems.join('\n'));
+		}
+		if((action == OriginalJob::Copy) && (job->done() > 0)) statusBar()->showMessage(tr("%n file(s) copied", nullptr, job->done()), 8000);
+		if(done && !left.isEmpty() && (job->result() == Job::Succeeded)) done(left);
+	});
+}
+
+void MainWin::renameOriginal()
+{
+	const QList<OriginalJob::File> files = selectedOriginals();
+	if(files.size() != 1) return;
+
+	const QString before = files.constFirst().ref.name;
+	QInputDialog  dialog(this);
+	dialog.setWindowTitle(tr("Rename original"));
+	dialog.setLabelText(tr("New name of the original file:"));
+	dialog.setTextValue(before);
+	dialog.resize(480, dialog.sizeHint().height());
+	QLineEdit	   *edit = dialog.findChild<QLineEdit *>();
+	const qsizetype dot	 = before.lastIndexOf('.');
+	if((edit != nullptr) && (dot > 0)) QTimer::singleShot(0, edit, [edit, dot] { edit->setSelection(0, static_cast<int>(dot)); });
+
+	while(dialog.exec() == QDialog::Accepted) {
+		const QString name	  = dialog.textValue();
+		const QString problem = OriginalFile::nameProblem(name);
+		if(name == before) return;
+		if(!problem.isEmpty()) {
+			QMessageBox::warning(this, dialog.windowTitle(), problem);
+			continue;
+		}
+		if((FileType::suffix(name) != FileType::suffix(before))
+		   && (QMessageBox::question(this, dialog.windowTitle(), tr("The new name has another file extension. Programs may no longer open the file, and it has to be read again. Rename it anyway?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)) continue;
+		changeOriginals(OriginalJob::Rename, files, name);
+		return;
+	}
+}
+
+void MainWin::copyOriginals()
+{
+	const QList<OriginalJob::File> files = selectedOriginals();
+	if(files.isEmpty()) return;
+
+	const QString folder = QFileDialog::getExistingDirectory(this, tr("Copy originals to"));
+	if(!folder.isEmpty()) changeOriginals(OriginalJob::Copy, files, folder);
+}
+
+bool MainWin::confirmDelete(const QString &question, const QString &info, const QString &button, const QList<OriginalJob::File> &files)
+{
+	const int	most = 10;
+	QStringList names;
+	for(const OriginalJob::File &file : files.mid(0, most)) names << plain(file.ref.name);
+	if(files.size() > most) names << tr("... and %1 more").arg(files.size() - most);
+
+	QMessageBox box(QMessageBox::Warning, tr("Delete originals"), question, QMessageBox::Cancel, this);
+	box.setInformativeText(names.join('\n') + "\n\n" + info);
+	QPushButton *yes = box.addButton(button, QMessageBox::DestructiveRole);
+	box.setDefaultButton(QMessageBox::Cancel);
+	box.exec();
+	return box.clickedButton() == yes;
+}
+
+void MainWin::deleteOriginals()
+{
+	const QList<OriginalJob::File> files = selectedOriginals();
+	if(files.isEmpty()) return;
+
+	if(!confirmDelete(tr("Move %n original file(s) to the recycle bin?", nullptr, static_cast<int>(files.size())), tr("They also disappear from the catalog, with their previews and the details you entered."), tr("Move to recycle bin"), files)) return;
+	changeOriginals(OriginalJob::Trash, files, QString(), [this](const QList<OriginalJob::File> &left) {
+		if(mJob != nullptr) return;
+		if(!confirmDelete(tr("%n file(s) could not be moved to a recycle bin. Delete for good?", nullptr, static_cast<int>(left.size())), tr("There is no way to get them back."), tr("Delete for good"), left)) return;
+		if(mGodMode->isChecked()) changeOriginals(OriginalJob::Delete, left);
+	});
 }
 
 // What people know about a file

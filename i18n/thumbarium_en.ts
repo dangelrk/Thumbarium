@@ -619,6 +619,22 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Change &amp;originals (god mode)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Rena&amp;me original ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&amp;Copy originals ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>De&amp;lete originals ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>&amp;Descending</source>
             <translation type="unfinished"></translation>
         </message>
@@ -731,11 +747,19 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>God mode: the original files can be renamed, copied and deleted. &lt;a href=&quot;off&quot; style=&quot;color: white&quot;&gt;Turn off&lt;/a&gt;</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Descending</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>Ascending</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Not while something else is running, e.g. a medium is being read</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -838,6 +862,90 @@
         </message>
         <message>
             <source>Remove picture</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>God mode</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>From now on you can rename, copy and delete the original files on a connected medium, not only their entries in the catalog.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Thumbarium asks before it deletes anything. This stays on until you turn it off or quit.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Turn on</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>... and %1 more</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) could not be changed:</source>
+            <translation>
+                <numerusform>%n file could not be changed:</numerusform>
+                <numerusform>%n files could not be changed:</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) copied</source>
+            <translation>
+                <numerusform>%n file copied</numerusform>
+                <numerusform>%n files copied</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Rename original</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>New name of the original file:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The new name has another file extension. Programs may no longer open the file, and it has to be read again. Rename it anyway?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Copy originals to</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Delete originals</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>Move %n original file(s) to the recycle bin?</source>
+            <translation>
+                <numerusform>Move %n original file to the recycle bin?</numerusform>
+                <numerusform>Move %n original files to the recycle bin?</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>They also disappear from the catalog, with their previews and the details you entered.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Move to recycle bin</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) could not be moved to a recycle bin. Delete for good?</source>
+            <translation>
+                <numerusform>%n file could not be moved to a recycle bin. Delete it for good?</numerusform>
+                <numerusform>%n files could not be moved to a recycle bin. Delete them for good?</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>There is no way to get them back.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Delete for good</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1295,6 +1403,104 @@
                 <numerusform>%n file</numerusform>
                 <numerusform>%n files</numerusform>
             </translation>
+        </message>
+    </context>
+    <context>
+        <name>OriginalFile</name>
+        <message>
+            <source>The name is empty.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>A name cannot contain any of these characters: %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>A name cannot end with a dot or a space.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Windows does not allow this name.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The name is too long.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is already a file with this name.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The file could not be read to the end.</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>OriginalJob</name>
+        <message>
+            <source>Renaming original</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Copying originals</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Deleting originals</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>its medium is not connected</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>it is not certain that this is its medium, the drive has no serial number</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>its medium is there several times, please disconnect the copies</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>the catalog cannot be read</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>the catalog has changed in the meantime</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>the catalog does not know where its medium is, please refresh it once</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>it no longer exists on the medium</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>it has changed since it was read, please refresh the medium first</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>the catalog cannot be written, nothing was changed</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>the catalog already has a file of this name, if it no longer exists please refresh the medium</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>it is now called &quot;%1&quot;, but the catalog cannot be written. Please refresh the medium.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>the system did not delete it</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>it is deleted, but the catalog cannot be written. Please refresh the medium.</source>
+            <translation type="unfinished"></translation>
         </message>
     </context>
     <context>

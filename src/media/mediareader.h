@@ -18,7 +18,8 @@
 class QIODevice;
 
 // What the catalog stores of a file. Everything in src/media only ever opens
-// the originals with QIODevice::ReadOnly; nothing writes next to them.
+// the originals with QIODevice::ReadOnly; nothing writes next to them. Only
+// OriginalJob changes originals, and only if the user has asked for exactly that.
 
 struct MediaSettings {
 	int thumbSize	   = 256;	// longest side of the overview thumbnail

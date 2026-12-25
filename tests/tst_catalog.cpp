@@ -9,6 +9,8 @@
 #include "entrydetail.h"
 #include "entrymeta.h"
 #include "entryrecord.h"
+#include "originalfile.h"
+#include "originaljob.h"
 #include "scanjob.h"
 #include "cipher.h"
 #include "testfiles.h"
@@ -18,6 +20,7 @@
 #include <QDirIterator>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <QtTest>
 
 #include <thread>
@@ -46,6 +49,13 @@ class TestCatalog : public QObject
 		void settingsByType();
 		void otherSettings();
 		void nothingByDefault();
+		void fileNames();
+		void neverReplaces();
+		void renameOriginal();
+		void copyOriginals();
+		void deleteOriginals();
+		void trashOriginal();
+		void onlyTheRightOriginal();
 		void editedFrames();
 		void framesEditedWhileReading();
 		void framesInSecret();
@@ -756,6 +766,203 @@ void TestCatalog::framesInSecret()
 	QByteArray thumb;
 	framesOf(&db, entry.id, nullptr, &thumb);
 	QVERIFY(!QImage::fromData(thumb).isNull());
+}
+
+void TestCatalog::fileNames()
+{
+	for(const char *name : {"a.jpg", "Bild (2).jpg", "\xc3\x9c" "bung.txt", ".hidden", "com10.txt", "console.txt", "a..b"}) QVERIFY2(OriginalFile::nameProblem(QString::fromUtf8(name)).isEmpty(), name);
+	for(const char *name : {"", "  ", ".", "..", "a/b", "a\\b", "a:b", "a?", "a*", "a\"b", "a<b", "a|b", "a\nb", "a.", "a ", "con", "CON.txt", "nul .x", "Lpt1.jpg"}) QVERIFY2(!OriginalFile::nameProblem(QString::fromUtf8(name)).isEmpty(), name);
+	QVERIFY(!OriginalFile::nameProblem(QString(256, 'a')).isEmpty());
+	QVERIFY(!OriginalFile::nameProblem(QString(200, QChar(0xe4))).isEmpty());		// 400 bytes
+}
+
+void TestCatalog::neverReplaces()
+{
+	const QString a = mSource.filePath("a.txt"), b = mSource.filePath("b.txt");
+	QVERIFY(TestFiles::write(a, "a"));
+	QVERIFY(TestFiles::write(b, "b"));
+	QString error;
+	QVERIFY(!OriginalFile::rename(a, b, error));
+	QVERIFY(!error.isEmpty());
+	QVERIFY(mSource.mkdir("folder"));
+	QVERIFY(!OriginalFile::rename(a, mSource.filePath("folder"), error));
+	QVERIFY(!OriginalFile::rename(mSource.filePath("none"), mSource.filePath("new"), error));
+	QVERIFY(OriginalFile::rename(a, mSource.filePath("A.TXT"), error));		// only the spelling
+	QVERIFY(mSource.entryList(QDir::Files).contains("A.TXT"));
+	QCOMPARE(mSource.entryList(QDir::Files).size(), 2);
+}
+
+static QList<OriginalJob::File> originals(DataBase *db, const QString &where = "1")
+{
+	QList<OriginalJob::File> result;
+	QSqlQuery				 query = db->newQuery();
+
+	if(query.exec("SELECT id, folder, filename, filesize, mtime FROM Entry WHERE " + where + " ORDER BY filename")) {
+		while(query.next()) result << OriginalJob::File{{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()}, query.value(3).toLongLong(), query.value(4).toLongLong()};
+	}
+	return result;
+}
+
+void TestCatalog::renameOriginal()
+{
+	if(!knownVolume()) QSKIP("this volume has no number");
+	addPhoto("Urlaub/a.jpg");
+	addPhoto("Urlaub/b.jpg");
+	const DataBase::Id medium = scanSource();
+	const int previews = count("SELECT count(*) FROM Preview");
+	const auto rename = [this](const QString &from, const QString &to) {
+		OriginalJob job(mFile, OriginalJob::Rename, originals(mDB, "filename = '" + from + "'"), to);
+		const Job::Result result = run(job);
+		return (result == Job::Succeeded) ? job.problems() : QStringList("failed " + job.errorText());
+	};
+
+	QCOMPARE(rename("a.jpg", "Strand.jpg"), QStringList());
+	QVERIFY(mSource.exists("Urlaub/Strand.jpg") && !mSource.exists("Urlaub/a.jpg"));
+	QCOMPARE(text("SELECT group_concat(filename) FROM (SELECT filename FROM Entry ORDER BY filename)"), QString("Strand.jpg,b.jpg"));
+	QCOMPARE(count("SELECT count(*) FROM Preview"), previews);
+	QCOMPARE(rename("Strand.jpg", "strand.jpg"), QStringList());
+	QVERIFY(QDir(mSource.filePath("Urlaub")).entryList(QDir::Files).contains("strand.jpg"));
+
+	// taken, on the disk or only in the catalog
+	QVERIFY(!rename("strand.jpg", "b.jpg").isEmpty());
+	QVERIFY(TestFiles::write(mSource.filePath("Urlaub/c.jpg"), "c"));
+	QVERIFY(!rename("strand.jpg", "c.jpg").isEmpty());
+	QVERIFY(QFile::remove(mSource.filePath("Urlaub/b.jpg")));
+	QVERIFY(!rename("strand.jpg", "b.jpg").isEmpty());
+	QVERIFY(!rename("strand.jpg", "a/b.jpg").isEmpty());
+	QVERIFY(mSource.exists("Urlaub/strand.jpg"));
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename = 'strand.jpg'"), 1);
+	QFile c(mSource.filePath("Urlaub/c.jpg"));
+	QVERIFY(c.open(QIODevice::ReadOnly));
+	QCOMPARE(c.readAll(), QByteArray("c"));
+	c.close();
+
+	// another suffix: read again, or not at all
+	QCOMPARE(rename("strand.jpg", "strand.jpeg"), QStringList());
+	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'strand.jpeg'"), 5);
+	QCOMPARE(rename("strand.jpeg", "strand.qqq"), QStringList());
+	QCOMPARE(count("SELECT status + generictype FROM Entry WHERE filename = 'strand.qqq'"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Preview p JOIN Entry e ON e.id = p.entry WHERE e.filename = 'strand.qqq'"), 0);
+	QCOMPARE(rename("strand.qqq", "strand.jpg"), QStringList());
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Preview p JOIN Entry e ON e.id = p.entry WHERE e.filename = 'strand.jpg'"), 2);
+}
+
+void TestCatalog::copyOriginals()
+{
+	if(!knownVolume()) QSKIP("this volume has no number");
+	addPhoto("a.jpg");
+	QVERIFY(TestFiles::write(mSource.filePath("b.txt"), QByteArray(3000000, 'b')));
+	QVERIFY(TestFiles::write(mSource.filePath("leer.txt"), ""));
+	{
+		QFile file(mSource.filePath("a.jpg"));
+		QVERIFY(file.open(QIODevice::ReadWrite));
+		QVERIFY(file.setFileTime(QDateTime(QDate(2011, 2, 3), QTime(4, 5, 6)), QFileDevice::FileModificationTime));
+	}
+	QVERIFY(scanSource() != 0);
+	const QStringList before = state();
+	QTemporaryDir	  target;
+	const QDir		  to(target.path());
+	QVERIFY(TestFiles::write(to.filePath("a.jpg"), "mine"));
+
+	OriginalJob job(mFile, OriginalJob::Copy, originals(mDB), target.path());
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(job.problems(), QStringList());
+	QCOMPARE(job.done(), 3);
+	QCOMPARE(to.entryList(QDir::Files | QDir::Hidden, QDir::Name), QStringList({"a (2).jpg", "a.jpg", "b.txt", "leer.txt"}));
+	QCOMPARE(QFileInfo(to.filePath("a.jpg")).size(), 4);
+	QCOMPARE(QFileInfo(to.filePath("a (2).jpg")).lastModified(), QDateTime(QDate(2011, 2, 3), QTime(4, 5, 6)));
+	QCOMPARE(QFileInfo(to.filePath("b.txt")).size(), 3000000);
+	QCOMPARE(state(), before);
+
+	// stopped in the middle: nothing half is left
+	QString error;
+	int		calls = 0;
+	QVERIFY(OriginalFile::copy(mSource.filePath("b.txt"), target.path(), [&calls] { return ++calls > 2; }, [](qint64) {}, error).isEmpty());
+	QVERIFY(error.isEmpty());
+	QCOMPARE(to.entryList(QDir::Files | QDir::Hidden).size(), 4);
+
+	OriginalJob nowhere(mFile, OriginalJob::Copy, originals(mDB), to.filePath("none"));
+	QCOMPARE(run(nowhere), Job::Succeeded);
+	QCOMPARE(nowhere.problems().size(), 3);
+}
+
+void TestCatalog::deleteOriginals()
+{
+	if(!knownVolume()) QSKIP("this volume has no number");
+	for(const char *name : {"a.jpg", "b.jpg", "c.jpg"}) addPhoto(name);
+	QVERIFY(scanSource() != 0);
+	count("INSERT INTO Meta (entry, position, name, value) SELECT id, 0, 'x', 'y' FROM Entry");
+
+	OriginalJob job(mFile, OriginalJob::Delete, originals(mDB, "filename <> 'b.jpg'"));
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(job.problems(), QStringList());
+	QCOMPARE(mSource.entryList(QDir::Files), QStringList("b.jpg"));
+	QCOMPARE(text("SELECT group_concat(filename) FROM Entry"), QString("b.jpg"));
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 1);
+	QCOMPARE(count("SELECT count(*) FROM Meta"), 1);
+}
+
+// The only test that uses the bin of the system; it takes its file out again
+void TestCatalog::trashOriginal()
+{
+	const QString name = "thumbarium-test-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".txt";
+	const QString path = mSource.filePath(name);
+	QVERIFY(TestFiles::write(path, "x"));
+	if(!OriginalFile::hasTrash(path, 1)) QSKIP("no recycle bin here");
+	QVERIFY(!OriginalFile::hasTrash(path, Q_INT64_C(1) << 60) || (QSysInfo::productType() != "windows"));		// larger than the bin
+	QString where;
+	if(!QFile::moveToTrash(path, &where)) QSKIP("no recycle bin here");
+	QVERIFY(!QFileInfo::exists(path));
+	if(where.isEmpty()) return;
+	QVERIFY(QFileInfo::exists(where));
+	QVERIFY(QFile::remove(where));
+	const QFileInfo info(where);		// and what Windows and Linux note about it
+	if(info.fileName().startsWith("$R")) QFile::remove(info.dir().filePath("$I" + info.fileName().mid(2)));
+	else if(info.dir().dirName() == "files") QFile::remove(QFileInfo(info.path()).dir().filePath("info/" + info.fileName() + ".trashinfo"));
+}
+
+void TestCatalog::onlyTheRightOriginal()
+{
+	if(!knownVolume()) QSKIP("this volume has no number");
+	for(const char *name : {"a.jpg", "b.jpg", "c.jpg"}) addPhoto(name);
+	QVERIFY(scanSource() != 0);
+	const auto left = [this](const QList<OriginalJob::File> &files) {
+		for(OriginalJob::Action action : {OriginalJob::Delete, OriginalJob::Trash, OriginalJob::Rename}) {
+			OriginalJob job(mFile, action, files, "neu.jpg");
+			if((run(job) != Job::Succeeded) || (job.problems().size() != files.size()) || (job.done() != 0) || !job.withoutTrash().isEmpty()) return false;
+		}
+		return mSource.entryList(QDir::Files).size() == 3;
+	};
+
+	// another file has the number now
+	QList<OriginalJob::File> wrong = originals(mDB, "filename = 'a.jpg'");
+	wrong[0].ref.id = originals(mDB, "filename = 'b.jpg'").constFirst().ref.id;
+	QVERIFY(left(wrong));
+	wrong = originals(mDB, "filename = 'a.jpg'");
+	wrong[0].size++;
+	QVERIFY(left(wrong));
+
+	// it has changed on the disk
+	QVERIFY(TestFiles::write(mSource.filePath("c.jpg"), "something new"));
+	QVERIFY(left(originals(mDB, "filename = 'c.jpg'")));
+
+	// the medium is another one, has no number, or is not known
+	const QString serial = QStringList({"serialwindows", "serialmacos", "seriallinux"}).at(MediumRecord::thisSystem());
+	const QString real	 = text("SELECT " + serial + " FROM Medium");
+	count("UPDATE Medium SET " + serial + " = '1234ABCD'");
+	QVERIFY(left(originals(mDB, "filename = 'a.jpg'")));
+	count("UPDATE Medium SET " + serial + " = ''");
+	QVERIFY(left(originals(mDB, "filename = 'a.jpg'")));
+	count("UPDATE Medium SET " + serial + " = '" + real + "'");
+	OriginalJob job(mFile, OriginalJob::Delete, originals(mDB, "filename = 'a.jpg'"));
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(job.done(), 1);
+	count("DELETE FROM Medium");
+	OriginalJob unknown(mFile, OriginalJob::Delete, originals(mDB, "filename = 'b.jpg'"));
+	QCOMPARE(run(unknown), Job::Succeeded);
+	QCOMPARE(unknown.problems().size(), 1);
+	QVERIFY(mSource.exists("b.jpg"));
 }
 
 void TestCatalog::nothingByDefault()

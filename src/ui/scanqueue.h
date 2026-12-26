@@ -27,7 +27,7 @@ struct ScanOrder {
 	QString			path;
 	MediumRecord	volume;				// what was there when the user chose it
 	DataBase::Id	medium = 0;			// 0: not in the catalog yet
-	QString			token;				// of the medium, as numbers are given again
+	QString			token;				// of the medium, as numbers are given again; a new one gets it at the start
 	FolderRecord::Type			 type	= FolderRecord::FR_UNKNOWN;		// these for new ones only
 	std::optional<TypeSelection> selection;
 	ScanJob::Photos	photos		= ScanJob::Automatic;

@@ -118,6 +118,7 @@ class TestUi : public QObject
 		void exclusiveComesFirst();
 		void oneMediumWithoutList();
 		void failedIsRemembered();
+		void crashWhileEntering();
 		void selectionStays();
 		void selectionOfRemoved();
 		void selectionInBatches();
@@ -2136,6 +2137,58 @@ void TestUi::oneMediumWithoutList()
 	win.findChild<QToolButton *>("job")->click();
 	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
 	QVERIFY(win.findChild<JobsWin *>() == nullptr);
+}
+
+// The medium is in the catalog, but the program was gone before its order knew that
+void TestUi::crashWhileEntering()
+{
+	const QString file = mDir.filePath("crash.thumbarium"), source = mDir.filePath("crash");
+	QVERIFY(pictures(source, 3));
+	{
+		MainWin win;
+		show(win);
+		QVERIFY(create(win, file));
+	}
+	ScanOrder order = orderFor(source, "Eins");
+	{
+		ScanQueue queue;
+		queue.open(file, false);
+		order.token = "entered";
+		queue.add(order);
+		order.name	= "Zwei";		// this one is not in the catalog, its name is taken
+		order.token = "other";
+		queue.add(order);
+	}
+	{
+		DataBase db;
+		db.setFile(file);
+		QVERIFY(db.init() && db.open());
+		QSqlQuery query = db.newQuery();
+		QVERIFY(query.exec(QString("INSERT INTO Folder (name, type, token) VALUES ('Eins', %1, 'entered'), ('Zwei', %1, 'foreign')").arg(static_cast<int>(FolderRecord::FR_FOLDER))));
+		QVERIFY(query.exec("SELECT id FROM Folder WHERE token = 'entered'") && query.next());
+		order.volume.folder = query.value(0).toLongLong();
+		query.finish();
+		QVERIFY(order.volume.save(&db));
+	}
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+	QVERIFY(win.queue()->orders().at(0).medium != 0);
+	QCOMPARE(win.queue()->orders().at(1).medium, 0);
+	win.showJobs();
+	win.findChild<JobsWin *>()->findChild<QPushButton *>("continueAll")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 20000);
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(1).state, ScanOrder::Failed, 20000);
+
+	DataBase db;
+	db.setFile(file);
+	QVERIFY(db.init() && db.open());
+	QSqlQuery query = db.newQuery();
+	QVERIFY(query.exec("SELECT count(*), sum(status <> 0), (SELECT count(*) FROM Folder) FROM Entry") && query.next());
+	QCOMPARE(query.value(0).toInt(), 3);
+	QCOMPARE(query.value(1).toInt(), 0);
+	QCOMPARE(query.value(2).toInt(), 2);
+	win.findChild<JobsWin *>()->findChild<QPushButton *>("clear")->click();
 }
 
 void TestUi::failedIsRemembered()

@@ -101,7 +101,7 @@ Umgekehrt kann die Version 0.1 neue Kataloge nicht öffnen.
 
 Version 0.2 ist das erste richtige Release. Ändert sich das Format in einem späteren,
 bringt Thumbarium einen Konverter mit, der Kataloge des vorigen Release übernimmt.
-Kataloge der Version 0.2 öffnet die Version 0.3 unverändert.
+Kataloge der Versionen 0.2 und 0.3 öffnet die Version 0.4 unverändert.
 
 ## Bauen
 

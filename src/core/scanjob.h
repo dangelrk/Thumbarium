@@ -113,6 +113,9 @@ class ScanJob final : public Job
 			mName		   = name;
 		}
 
+		// New medium: what it will be known by, if somebody has to find it after a crash
+		void setNewToken(const QString &token) { mToken = token; }
+
 		// How many files are worked on at once, 0: as it suits the drive. From any thread,
 		// also while it runs. A CD always has one reader.
 		void setThreads(int threads) { mThreads = threads; }

@@ -158,6 +158,7 @@ class MainWin : public QMainWindow
 		bool	   mFullReload = false;		// a job is done, what it removed is to disappear
 		void startNext();
 		void startOrder(const ScanOrder &order);
+		void findEntered();
 		void findDisks(const ScanOrder &order);
 		void shareProcessor();
 		void run(const Active &active);

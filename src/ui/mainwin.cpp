@@ -66,6 +66,7 @@
 #include <QToolButton>
 #include <QTreeView>
 #include <QUrl>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -709,6 +710,7 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	setWindowTitle((mDB->cipher().isActive() ? tr("%1 (encrypted)").arg(name) : name) + " - Thumbarium");
 	AppSettings().setValue("lastCatalog", QFileInfo(fileName).absoluteFilePath());
 	mQueue->open(fileName, create);
+	findEntered();
 	loadFolders(true);
 	loadFileTypes();
 	loadUnfinished();
@@ -2058,15 +2060,40 @@ void MainWin::askNext()
 	mAsking = false;
 }
 
+// After a crash a new medium may be in the catalog already, but its order does not know
+// it yet. It would be taken for another one with the same name.
+void MainWin::findEntered()
+{
+	const QList<ScanOrder> orders = mQueue->orders();		// it changes meanwhile
+
+	for(const ScanOrder &order : orders) {
+		if((order.medium != 0) || order.token.isEmpty() || (order.state == ScanOrder::Running)) continue;
+		QSqlQuery query = mDB->newQuery();
+		query.prepare("SELECT id, name FROM Folder WHERE parent IS NULL AND token = ?");
+		query.addBindValue(order.token);
+		if(!query.exec() || !query.next()) continue;
+		const DataBase::Id medium = query.value(0).toLongLong();
+		const QString	   name	  = query.value(1).toString();
+		query.finish();
+		if(mQueue->ofMedium(medium) != nullptr) continue;
+		mQueue->change(order.number, [medium, name](ScanOrder &changed) {
+			changed.medium = medium;
+			changed.name   = name;
+		});
+	}
+}
+
 void MainWin::startOrder(const ScanOrder &order)
 {
 	const quint64	number = order.number;
 	const QString	name   = order.name;
+	const QString	token  = order.token.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : order.token;
 	ScanJob		   *job	   = nullptr;
 	const auto		choose = std::make_shared<bool>(false);		// the user wants another folder than this
 	if(order.medium == 0) {
 		job = new ScanJob(mDB->file(), order.path, name, order.type);
 		job->setSelection(order.selection);
+		job->setNewToken(token);
 	} else {
 		const auto cancelled = std::make_shared<const Job *>(nullptr);		// the job below
 		// Not a blocking connection: if the window goes away, nobody answers
@@ -2133,7 +2160,8 @@ void MainWin::startOrder(const ScanOrder &order)
 		startNext();		// another one may use the drive
 	});
 
-	mQueue->change(number, [](ScanOrder &changed) {
+	mQueue->change(number, [isNew = (order.medium == 0), token](ScanOrder &changed) {
+		if(isNew) changed.token = token;		// remembered before it is in the catalog
 		changed.state = ScanOrder::Running;
 		changed.text.clear();
 		changed.fraction = -1.0;
@@ -2226,6 +2254,7 @@ void MainWin::pauseOrder(quint64 number)
 
 void MainWin::continueOrder(quint64 number)
 {
+	findEntered();
 	const ScanOrder *order = mQueue->find(number);
 
 	if(number == 0) {

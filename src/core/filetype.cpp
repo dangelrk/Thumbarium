@@ -17,10 +17,11 @@ static const QHash<int, QStringList> &lists()
 		add(FileType::GT_VIDEO, "mkv avi mp4 m4v mov wmv asf mpg mpeg m2v vob ts m2ts mts webm flv f4v 3gp 3g2 ogv ogm divx rm rmvb dv mxf anim");
 		add(FileType::GT_AUDIO, "mp3 flac wav ogg oga opus m4a aac wma aif aiff ape wv mka 8svx svx 16sv maud mod");
 		add(FileType::GT_DOCUMENT, "pdf");
+		add(FileType::GT_COMIC, "cbr cbz");
 		// no source code and the like: there are too many of them, and nothing to see
 		add(FileType::GT_TEXT, "txt md nfo log srt cue m3u m3u8 pls");
 		add(FileType::GT_OFFICE, "docx xlsx pptx odt ods odp epub");
-		add(FileType::GT_ARCHIVE, "zip cbz tar");
+		add(FileType::GT_ARCHIVE, "zip tar");
 		add(FileType::GT_FONT, "ttf otf ttc otc woff");
 
 		return res;
@@ -31,7 +32,7 @@ static const QHash<int, QStringList> &lists()
 
 const QList<FileType::Generic> &FileType::groups()
 {
-	static const QList<Generic> list = {GT_IMAGE, GT_RAWIMAGE, GT_VIDEO, GT_AUDIO, GT_DOCUMENT, GT_OFFICE, GT_TEXT, GT_ARCHIVE, GT_FONT};
+	static const QList<Generic> list = {GT_IMAGE, GT_RAWIMAGE, GT_VIDEO, GT_AUDIO, GT_DOCUMENT, GT_COMIC, GT_OFFICE, GT_TEXT, GT_ARCHIVE, GT_FONT};
 
 	return list;
 }
@@ -52,6 +53,7 @@ QString FileType::name(Generic group)
 		case GT_VIDEO:	  return QCoreApplication::translate("FileType", "Films");
 		case GT_AUDIO:	  return QCoreApplication::translate("FileType", "Music");
 		case GT_DOCUMENT: return QCoreApplication::translate("FileType", "PDF");
+		case GT_COMIC:	  return QCoreApplication::translate("FileType", "Comics");
 		case GT_TEXT:	  return QCoreApplication::translate("FileType", "Texts");
 		case GT_OFFICE:	  return QCoreApplication::translate("FileType", "Office documents and e-books");
 		case GT_ARCHIVE:  return QCoreApplication::translate("FileType", "Archives");

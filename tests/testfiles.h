@@ -353,6 +353,49 @@ namespace TestFiles
 		return data + list + "PK\5\6" + QByteArray(4, '\0') + word(count) + word(count) + number(static_cast<quint32>(list.size())) + number(static_cast<quint32>(data.size())) + word(0);
 	}
 
+	inline quint32 crc32(const QByteArray &data)
+	{
+		quint32 crc = 0xffffffff;
+		for(const char c : data) {
+			crc ^= static_cast<uchar>(c);
+			for(int i = 0; i < 8; i++) crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+		}
+		return ~crc;
+	}
+
+	// RAR 4, not compressed. "flags" are for all files behind the first one (0x10: solid) or,
+	// if they are for a password (0x04), for all.
+	inline QByteArray rar4(const QList<QPair<QByteArray, QByteArray>> &files, quint16 flags = 0)
+	{
+		const auto block = [](const QByteArray &rest) { return word(static_cast<quint16>(crc32(rest) & 0xffff)) + rest; };
+		QByteArray data	 = QByteArray("Rar!\x1a\x07\0", 7) + block(QByteArray(1, 0x73) + word((flags & 0x10) ? 8 : 0) + word(13) + QByteArray(6, '\0'));
+		bool	   first = true;
+		for(const auto &file : files) {
+			const quint32 size = static_cast<quint32>(file.second.size());
+			data += block(QByteArray(1, 0x74) + word(0x8000 | ((first && !(flags & 0x04)) ? 0 : flags)) + word(static_cast<quint16>(32 + file.first.size())) + number(size) + number(size) + QByteArray(1, 2)
+						  + number(crc32(file.second)) + number(0x5a215000) + QByteArray(1, 20) + QByteArray(1, 0x30) + word(static_cast<quint16>(file.first.size())) + number(0x20) + file.first) + file.second;
+			first = false;
+		}
+		return data + block(QByteArray(1, 0x7b) + word(0x4000) + word(7));
+	}
+
+	// RAR 5, not compressed
+	inline QByteArray rar5(const QList<QPair<QByteArray, QByteArray>> &files)
+	{
+		const auto vint = [](quint64 value) {
+			QByteArray data;
+			for(; value > 127; value >>= 7) data += static_cast<char>(0x80 | (value & 0x7f));
+			return data + static_cast<char>(value);
+		};
+		const auto block = [&vint](const QByteArray &rest) { const QByteArray whole = vint(static_cast<quint64>(rest.size())) + rest; return number(crc32(whole)) + whole; };
+		QByteArray data	 = QByteArray("Rar!\x1a\x07\1\0", 8) + block(vint(1) + vint(0) + vint(0));
+		for(const auto &file : files) {
+			const quint64 size = static_cast<quint64>(file.second.size());
+			data += block(vint(2) + vint(2) + vint(size) + vint(4) + vint(size) + vint(0x20) + number(crc32(file.second)) + vint(0) + vint(0) + vint(static_cast<quint64>(file.first.size())) + file.first) + file.second;
+		}
+		return data + block(vint(5) + vint(0) + vint(0));
+	}
+
 	// RAW photo without an embedded preview, turned to portrait
 	inline QByteArray dng(quint16 width, quint16 height)
 	{

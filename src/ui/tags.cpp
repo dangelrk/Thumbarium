@@ -182,7 +182,7 @@ QList<Tag> Tags::common()
 {
 	QList<Tag> result;
 
-	for(const char *name : {"MKV", "MP4", "AVI", "MOV", "WMV", "MPG", "VOB", "TS", "M2TS", "WEBM", "FLV", "JPG", "PNG", "GIF", "TIFF", "WEBP", "HEIC", "CR2", "NEF", "ARW", "DNG", "MP3", "FLAC", "PDF"}) result << Tag{Tag::Type, name};
+	for(const char *name : {"MKV", "MP4", "AVI", "MOV", "WMV", "MPG", "VOB", "TS", "M2TS", "WEBM", "FLV", "JPG", "PNG", "GIF", "TIFF", "WEBP", "HEIC", "CR2", "NEF", "ARW", "DNG", "MP3", "FLAC", "PDF", "CBR", "CBZ"}) result << Tag{Tag::Type, name};
 	for(const char *name : {"H.264", "H.265", "AV1", "VP9", "VP8", "MPEG-4", "DivX 3", "MPEG-2", "MPEG-1", "WMV 9", "VC-1", "MJPEG", "RAW"}) result << Tag{Tag::Codec, name};
 	for(const char *name : {"SD", "720p", "1080p", "1440p", "4K", "8K"}) result << Tag{Tag::Resolution, name};
 	for(const char *name : {"AC3", "E-AC3", "DTS", "TrueHD", "AAC", "MP3", "MP2", "FLAC", "Opus", "Vorbis", "PCM", "WMA"}) result << Tag{Tag::Audio, name};
@@ -197,7 +197,7 @@ QColor Tags::defaultColor(const Tag &tag)
 		{"codec-H.264", QColor(QRgb(0x2f6fc0))}, {"codec-H.265", QColor(QRgb(0x5a4fc4))}, {"codec-AV1", QColor(QRgb(0x9242b5))}, {"codec-VP9", QColor(QRgb(0xb03f86))}, {"codec-VP8", QColor(QRgb(0xa85a80))},
 		{"codec-MPEG-4", QColor(QRgb(0xb5651d))}, {"codec-DivX 3", QColor(QRgb(0xa0522d))}, {"codec-MPEG-2", QColor(QRgb(0x8a6d3b))}, {"codec-MPEG-1", QColor(QRgb(0x75685a))}, {"codec-RAW", QColor(QRgb(0x9c4a3c))},
 		{"audio-AC3", QColor(QRgb(0x4a6a8a))}, {"audio-E-AC3", QColor(QRgb(0x2d7d8f))}, {"audio-DTS", QColor(QRgb(0xa8553a))}, {"audio-TrueHD", QColor(QRgb(0x7d4a94))}, {"audio-AAC", QColor(QRgb(0x4f7a4a))}, {"audio-MP3", QColor(QRgb(0x80703a))}, {"audio-FLAC", QColor(QRgb(0x94476a))},
-		{"type-MKV", QColor(QRgb(0x3d5a80))}, {"type-MP4", QColor(QRgb(0x2a7f9e))}, {"type-AVI", QColor(QRgb(0x6b7a2f))}, {"type-MOV", QColor(QRgb(0x55677a))}, {"type-WMV", QColor(QRgb(0x4b6cb7))}, {"type-JPG", QColor(QRgb(0x3f7d4e))}, {"type-PNG", QColor(QRgb(0x2e8b8b))}, {"type-HEIC", QColor(QRgb(0x8a5a9e))}, {"type-PDF", QColor(QRgb(0xa8423a))}
+		{"type-MKV", QColor(QRgb(0x3d5a80))}, {"type-MP4", QColor(QRgb(0x2a7f9e))}, {"type-AVI", QColor(QRgb(0x6b7a2f))}, {"type-MOV", QColor(QRgb(0x55677a))}, {"type-WMV", QColor(QRgb(0x4b6cb7))}, {"type-JPG", QColor(QRgb(0x3f7d4e))}, {"type-PNG", QColor(QRgb(0x2e8b8b))}, {"type-HEIC", QColor(QRgb(0x8a5a9e))}, {"type-PDF", QColor(QRgb(0xa8423a))}, {"type-CBR", QColor(QRgb(0x9a5b1f))}, {"type-CBZ", QColor(QRgb(0x2f7a72))}
 	};
 	const QString name	= key(tag);
 	const auto	  found = colors.constFind(name);

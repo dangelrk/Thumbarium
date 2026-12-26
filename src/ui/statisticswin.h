@@ -35,7 +35,7 @@ class StatisticsWin : public QDialog
 		};
 		struct Data {
 			bool	   ok = false;
-			Sum		   all, photos, films, music, documents, archives, fonts, other;
+			Sum		   all, photos, films, music, documents, comics, archives, fonts, other;
 			qint64	   media = 0, folders = 0, unreadable = 0, pending = 0;
 			qint64	   previews = 0, previewBytes = 0, fileSize = 0;
 			double	   progress = 0.0;	// 0..1

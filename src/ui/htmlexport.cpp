@@ -307,7 +307,8 @@ QString HtmlExport::tile(const File &file, bool place) const
 	QString		  result = mOptions.pages ? "<a class=\"file\" href=\"files/" + part(item.id) + ".html\">" : QString("<div class=\"file\">");
 
 	result += "<span class=\"pic\">" + ((file.picture != 0) ? image(file.picture) : html(suffix.isEmpty() ? QString("?") : suffix));
-	if((item.duration > 0) && (file.picture != 0)) result += "<i>" + EntryDelegate::formatDuration(item.duration) + "</i>";
+	const QString badge = EntryDelegate::badge(item);
+	if(!badge.isEmpty() && (file.picture != 0)) result += "<i>" + html(badge) + "</i>";
 	result += "</span><span class=\"name\">" + html(item.name) + "</span><span class=\"tags\">" + tags(item) + "</span><span class=\"size\">" + html(sized(item.size)) + "</span><span class=\"date\">"
 			  + ((item.time > 0) ? html(QLocale().toString(QDateTime::fromSecsSinceEpoch(item.time).date(), QLocale::ShortFormat)) : QString()) + "</span>";
 	if(place) result += "<span class=\"place\">" + html(pathOf(mIndex.value(item.folder))) + "</span>";
@@ -355,6 +356,7 @@ bool HtmlExport::writeFile(DataBase &db, int number, int before, int next, QStri
 		item.width	  = detail.width;
 		item.height	  = detail.height;
 		item.duration = detail.durationMs;
+		item.pages	  = detail.pages;
 		item.cover	  = (detail.cover != item.id) ? detail.cover : 0;
 		const EntryMeta::Values values = detail.values(item.type == FileType::GT_AUDIO);
 		for(const EntryMeta::Value &value : values) if(EntryDetail::isSearched(value.name)) names << value.value;

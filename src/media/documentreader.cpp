@@ -3,6 +3,7 @@
 
 #include "documentreader.h"
 
+#include "comicreader.h"
 #include "fontsheet.h"
 
 #include <QCoreApplication>
@@ -39,7 +40,8 @@ namespace
 {
 	enum Kind {
 		Document,
-		Font
+		Font,
+		Comic
 	};
 
 	// Plain data only: MuPDF reports errors with longjmp(), which would skip
@@ -268,7 +270,14 @@ int DocumentReader::help()
 	Page				   page;
 	QList<QImage>		   images;
 	QMap<QString, QString> details;
+	ComicReader::Unpacked  comic;
 	const std::unique_ptr<QThread> thread(QThread::create([&] {
+		if(kind == Comic) {
+			comic		= ComicReader::unpackRar(data);
+			page.count	= comic.pages;
+			page.locked = comic.locked;
+			return;
+		}
 		if(kind == Font) {
 			const bool web = data.startsWith("wOFF");
 			data	= FontSheet::unpacked(data);
@@ -289,7 +298,7 @@ int DocumentReader::help()
 	QByteArray	output;
 	QDataStream stream(&output, QIODevice::WriteOnly);
 	stream.setVersion(QDataStream::Qt_6_0);
-	stream << Magic << qint32(page.count) << page.width << page.height << page.locked << QByteArray(page.title) << QByteArray(page.author) << QByteArray(page.error) << details << qint32(images.size());
+	stream << Magic << qint32(page.count) << page.width << page.height << page.locked << QByteArray(page.title) << QByteArray(page.author) << ((kind == Comic) ? comic.error : QByteArray(page.error)) << details << comic.first << qint32(images.size());
 	for(const QImage &image : std::as_const(images)) {
 		stream << qint32(image.width()) << qint32(image.height());
 		for(int y = 0; y < image.height(); y++) stream.writeRawData(reinterpret_cast<const char *>(image.constScanLine(y)), image.width() * 3);
@@ -299,7 +308,7 @@ int DocumentReader::help()
 }
 
 // What the helper has written; no images and an error if there are none
-static QList<QImage> parse(const QByteArray &answer, Kind kind, MediaResult &result, QMap<QString, QString> &details)
+static QList<QImage> parse(const QByteArray &answer, Kind kind, MediaResult &result, QMap<QString, QString> &details, QByteArray &file)
 {
 	QDataStream stream(answer);
 	quint32		magic = 0;
@@ -308,13 +317,15 @@ static QList<QImage> parse(const QByteArray &answer, Kind kind, MediaResult &res
 	bool		locked = false;
 	QByteArray	title, author, error;
 	const auto	damaged = [&result, kind](const QString &reason) {
-		 result.error = (kind == Font) ? QCoreApplication::translate("MediaReader", "The font is damaged or of an unknown kind") : QCoreApplication::translate("MediaReader", "The PDF is damaged or too complex");
+		 result.error = (kind == Font) ? QCoreApplication::translate("MediaReader", "The font is damaged or of an unknown kind")
+						: (kind == Comic) ? QCoreApplication::translate("MediaReader", "The comic is damaged or of a kind that cannot be read")
+						: QCoreApplication::translate("MediaReader", "The PDF is damaged or too complex");
 		 if(!reason.isEmpty()) result.error += " (" + reason + ")";
 		 return QList<QImage>();
 	};
 
 	stream.setVersion(QDataStream::Qt_6_0);
-	stream >> magic >> count >> pageWidth >> pageHeight >> locked >> title >> author >> error >> details >> pictures;
+	stream >> magic >> count >> pageWidth >> pageHeight >> locked >> title >> author >> error >> details >> file >> pictures;
 	if((stream.status() != QDataStream::Ok) || (magic != Magic)) return damaged(QString());
 
 	result.pages	  = count;
@@ -323,10 +334,14 @@ static QList<QImage> parse(const QByteArray &answer, Kind kind, MediaResult &res
 	result.title	  = QString::fromUtf8(title).simplified();
 	result.author	  = QString::fromUtf8(author).simplified();
 	if(locked) {
-		result.error = QCoreApplication::translate("MediaReader", "The PDF is protected with a password");
+		result.error = (kind == Comic) ? QCoreApplication::translate("MediaReader", "The comic is protected with a password") : QCoreApplication::translate("MediaReader", "The PDF is protected with a password");
 		return {};
 	}
-	if(!error.isEmpty() || (pictures != ((kind == Font) ? 2 : 1))) return damaged(QString::fromUtf8(error));
+	if((kind == Comic) && error.isEmpty() && (count == 0) && file.isEmpty()) {
+		result.error = QCoreApplication::translate("MediaReader", "There are no pictures in the comic");
+		return {};
+	}
+	if(!error.isEmpty() || (pictures != ((kind == Font) ? 2 : (kind == Comic) ? 0 : 1))) return damaged(QString::fromUtf8(error));
 
 	QList<QImage> images;
 	for(int i = 0; i < pictures; i++) {
@@ -343,7 +358,7 @@ static QList<QImage> parse(const QByteArray &answer, Kind kind, MediaResult &res
 	return images;
 }
 
-static QList<QImage> ask(Kind kind, const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, QMap<QString, QString> &details)
+static QList<QImage> ask(Kind kind, const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, QMap<QString, QString> &details, QByteArray &file)
 {
 	if(stop()) return {};
 
@@ -377,21 +392,33 @@ static QList<QImage> ask(Kind kind, const QByteArray &data, MediaResult &result,
 		return {};
 	}
 
-	return parse(((helper.exitStatus() == QProcess::NormalExit) && (helper.exitCode() == 0)) ? helper.readAllStandardOutput() : QByteArray(), kind, result, details);
+	return parse(((helper.exitStatus() == QProcess::NormalExit) && (helper.exitCode() == 0)) ? helper.readAllStandardOutput() : QByteArray(), kind, result, details, file);
 }
 
 QImage DocumentReader::read(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
 {
 	QMap<QString, QString> none;
+	QByteArray			   file;
 
 	result.codec = "pdf";
-	return ask(Document, data, result, settings, stop, none).value(0);
+	return ask(Document, data, result, settings, stop, none, file).value(0);
+}
+
+QByteArray DocumentReader::readComic(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
+{
+	QMap<QString, QString> none;
+	QByteArray			   file;
+
+	result.codec = "cbr";
+	ask(Comic, data, result, settings, stop, none, file);
+	return result.error.isEmpty() ? file : QByteArray();
 }
 
 void DocumentReader::readFont(const QByteArray &data, MediaResult &result, const MediaSettings &settings, const StopFunction &stop)
 {
 	QMap<QString, QString> details;
-	const QList<QImage>	   images = ask(Font, data, result, settings, stop, details);
+	QByteArray			   file;
+	const QList<QImage>	   images = ask(Font, data, result, settings, stop, details, file);
 
 	result.codec = details.take("format");
 	result.title = details.take("title");

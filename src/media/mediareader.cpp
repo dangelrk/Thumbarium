@@ -5,6 +5,7 @@
 
 #include "folderlisting.h"
 
+#include "comicreader.h"
 #include "contenttype.h"
 #include "documentreader.h"
 #include "officereader.h"
@@ -411,7 +412,8 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 	QByteArray data;
 	QBuffer	   buffer(&data);
 	QIODevice *device = &file;
-	const bool whole = (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT);
+	const bool rar	 = (type == FileType::GT_COMIC) && ComicReader::isRar(file.peek(8));
+	const bool whole = rar || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT);
 	if(whole && (file.size() <= MaxPhotoInMemory)) {
 		// in portions, a CD needs long enough for a large photo to be cancelled
 		data.reserve(file.size());
@@ -453,6 +455,18 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 			if(data.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The file is too large");
 			else			   addPreviews(DocumentReader::read(data, result, settings, stop), result, settings);
 			break;
+		case FileType::GT_COMIC: {
+			if(rar && data.isEmpty()) {
+				result.error = QCoreApplication::translate("MediaReader", "The file is too large");
+				break;
+			}
+			QByteArray page = rar ? DocumentReader::readComic(data, result, settings, stop) : ComicReader::readZip(device, result, stop);
+			turn.release();
+			buffer.close();
+			data = QByteArray();		// the picture may need the room
+			if(!page.isEmpty()) ComicReader::show(page, result, settings, stop, options);
+			break;
+		}
 		case FileType::GT_FONT:
 			if(data.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The file is too large");
 			else			   DocumentReader::readFont(data, result, settings, stop);

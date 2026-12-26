@@ -15,7 +15,8 @@ shows them even when the disk is not connected. Qt 6, for Windows, macOS
 
 Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 
-- Fotos mit Thumbnails, Filme mit Vorschaubildern, PDFs mit ihrer ersten Seite,
+- Fotos mit Thumbnails, Filme mit Vorschaubildern, PDFs und Comics (CBR, CBZ) mit
+  ihrer ersten Seite und der Seitenzahl,
   Musik mit Titel, Interpret, Album und Cover, dazu Office-Dateien, E-Books, Texte,
   Wiedergabelisten und Archive mit einer kurzen Inhaltsangabe
 - auch für volle Platten mit Millionen Dateien: Die Namen sind nach kurzer Zeit
@@ -102,6 +103,11 @@ Umgekehrt kann die Version 0.1 neue Kataloge nicht öffnen.
 Version 0.2 ist das erste richtige Release. Ändert sich das Format in einem späteren,
 bringt Thumbarium einen Konverter mit, der Kataloge des vorigen Release übernimmt.
 Kataloge der Versionen 0.2 und 0.3 öffnet die Version 0.4 unverändert.
+
+Comics (CBR, CBZ) sind seit dem Nachfolger der Version 0.4 eine eigene Gruppe. CBZ-Dateien, die
+schon im Katalog stehen, bekommen ihr Bild beim nächsten Auffrischen des Mediums. CBR muss in
+vorhandenen Katalogen einmal bei den Dateitypen angekreuzt werden, bei Medien mit eigener Auswahl auch dort: Waren solche Dateien bisher über
+„Alle anderen Dateien“ nur mit ihrem Namen dabei, gelten sie ohne das Häkchen als nicht mehr gewünscht.
 
 ## Bauen
 

@@ -40,6 +40,7 @@ class EntryModel : public QAbstractListModel
 			qint64				time	 = 0;		// taken, or else last modified
 			qint64				modified = 0;		// of the file, as the catalog has it
 			qint64				duration = 0;		// ms
+			int					pages	 = 0;
 			int					width	 = 0;
 			int					height	 = 0;
 			QString				codec;
@@ -69,6 +70,7 @@ class EntryModel : public QAbstractListModel
 			Films,
 			Music,
 			Documents,		// also texts and office files
+			Comics,
 			Archives,
 			Fonts,
 			Unreadable

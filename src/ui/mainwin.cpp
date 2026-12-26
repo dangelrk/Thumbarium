@@ -401,7 +401,7 @@ void MainWin::createWidgets()
 	mType->setObjectName("type");
 	mType->setMaxVisibleItems(30);
 	mType->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Documents"), tr("Archives"), tr("Fonts"), tr("Unreadable files")});
+	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Documents"), tr("Comics"), tr("Archives"), tr("Fonts"), tr("Unreadable files")});
 	connect(mType, &QComboBox::currentIndexChanged, this, &MainWin::filterChanged);
 
 	mUseDate = new QCheckBox(tr("Date:"));
@@ -2687,7 +2687,7 @@ void MainWin::about()
 				+ tr("<p>Offline media catalogue.</p>"
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
 					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
-					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).</p>").arg(qVersion()));
+					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD) and icons by Lucide (ISC).</p>").arg(qVersion()));
 	box.setDefaultButton(box.addButton(QMessageBox::Close));
 	QPushButton *qt = box.addButton(tr("About Qt"), QMessageBox::HelpRole);
 	box.exec();

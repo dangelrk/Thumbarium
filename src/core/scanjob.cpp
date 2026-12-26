@@ -3,6 +3,7 @@
 
 #include "scanjob.h"
 
+#include "comicreader.h"
 #include "database.h"
 #include "drive.h"
 #include "entrydetail.h"
@@ -48,10 +49,17 @@ static double effort(FileType::Generic type)
 		case FileType::GT_VIDEO:	return 12.0;
 		case FileType::GT_RAWIMAGE:
 		case FileType::GT_DOCUMENT:
+		case FileType::GT_COMIC:
 		case FileType::GT_FONT:		return 2.0;
 		case FileType::GT_IMAGE:	return 1.0;
 		default:					return SmallEffort;
 	}
+}
+
+// Up to version 0.4 comics were archives, without a picture
+static bool isOldComic(FileType::Generic type, const QString &name)
+{
+	return (type == FileType::GT_ARCHIVE) && (FileType::fromFileName(name) == FileType::GT_COMIC);
 }
 
 // Finds the partner of each name from the disk in the catalog, -1 if there is
@@ -673,11 +681,12 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 		if(!equal) {
 			mSummary.changed++;
 			mChanged << ChangedFile{entry.id, entry.status, file};
-		} else if(entry.status == EntryRecord::ES_OK) {
+		} else if((entry.status == EntryRecord::ES_OK) || ((entry.status == EntryRecord::ES_FAILED) && isOldComic(entry.type, file.name))) {
 			// With a fingerprint its content is known to be nothing that can be shown
 			const bool never = (entry.type == FileType::GT_UNKNOWN) && entry.unread && mSelection.reads(file.name) && (file.size > 0);
-			if(entry.passed || never) {
-				mUnread << Unread{entry.id, (entry.type == FileType::GT_UNKNOWN) ? FileType::fromFileName(file.name) : entry.type, entry.detail ? EntryRecord::ES_OUTDATED : EntryRecord::ES_PENDING};
+			const bool comic = isOldComic(entry.type, file.name) && mSelection.reads(file.name);
+			if(entry.passed || never || comic) {
+				mUnread << Unread{entry.id, ((entry.type == FileType::GT_UNKNOWN) || comic) ? FileType::fromFileName(file.name) : entry.type, entry.detail ? EntryRecord::ES_OUTDATED : EntryRecord::ES_PENDING};
 				mSummary.unfinished++;
 			}
 		}
@@ -1173,7 +1182,8 @@ bool ScanJob::nextTasks(DataBase &db, const QString &where, DataBase::Id &last, 
 				last = query.value(0).toLongLong();
 				const auto path = mPaths.constFind(query.value(1).toLongLong());
 				if((path == mPaths.constEnd()) || !mSelection.contains(query.value(2).toString())) continue;		// of another medium, or not wanted
-				tasks << Task{last, query.value(1).toLongLong(), query.value(2).toString(), *path + query.value(2).toString(), static_cast<FileType::Generic>(query.value(3).toInt()), query.value(4).toInt()};
+				const FileType::Generic type = static_cast<FileType::Generic>(query.value(3).toInt());
+				tasks << Task{last, query.value(1).toLongLong(), query.value(2).toString(), *path + query.value(2).toString(), isOldComic(type, query.value(2).toString()) ? FileType::GT_COMIC : type, query.value(4).toInt()};
 				size += effort(tasks.constLast().type);
 			}
 			if((size < portion) && !isCancelled() && query.lastError().isValid()) return false;
@@ -1608,8 +1618,13 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			const FileType::Generic	 type  = tasks.at(i).type;
 			const QString			 file  = FolderListing::filePath(mPath, tasks.at(i).path);
 			// one without an ending may turn out to be a photo
-			const bool				 whole = (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_UNKNOWN);
-			const qint64			 size  = whole ? QFileInfo(file).size() : 0;
+			const bool				 whole = (type == FileType::GT_DOCUMENT) || (type == FileType::GT_COMIC) || (type == FileType::GT_FONT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_UNKNOWN);
+			qint64					 size  = whole ? QFileInfo(file).size() : 0;
+			// of a comic in a ZIP file only one page; a rotating disk reads one file at a time anyway
+			if((type == FileType::GT_COMIC) && (size > LargeFile) && !mRotating) {
+				QFile comic(file);
+				if(comic.open(QIODevice::ReadOnly) && !ComicReader::isRar(comic.read(8))) size = 0;
+			}
 			const auto				 alone = [&] {
 				while(!turn.owns_lock() && !turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return false;
 				return true;

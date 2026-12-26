@@ -27,7 +27,7 @@ Im Qt-Installer auswählen: unter Qt 6.12.0 „MinGW 15.1.0 64-bit“ und das
 Zusatzmodul „Qt Image Formats“, unter „Build Tools“ „MinGW 15.1.0 64-bit“, CMake
 und Ninja.
 
-Diese Bibliotheken muss niemand von Hand holen. Drei Skripte laden sie einmalig
+Diese Bibliotheken muss niemand von Hand holen. Vier Skripte laden sie einmalig
 herunter, prüfen die Prüfsumme und bauen sie nach `deps/`. Danach braucht der
 Bau kein Internet mehr.
 
@@ -38,6 +38,7 @@ Bau kein Internet mehr.
 | LibRaw | 0.22.3 | RAW-Fotos | [libraw.org](https://www.libraw.org/download) | `build-photolibs.sh` |
 | Exiv2 | 0.28.9 | Aufnahmedaten (EXIF) | [exiv2.org](https://exiv2.org/download.html) | `build-photolibs.sh` |
 | MuPDF | 1.28.7 | erste Seite von PDFs, Muster von Schriften | [mupdf.com](https://mupdf.com/releases) | `build-mupdf.sh` |
+| libarchive | 3.8.12 | Comics in RAR-Dateien (CBR) | [libarchive.org](https://libarchive.org) | `build-libarchive.sh` |
 
 Zum Bauen holt `build-ffmpeg.sh` außerdem [Meson](https://mesonbuild.com) 1.13.1
 und unter Windows [NASM](https://www.nasm.us) 2.16.03. Die direkten Adressen der
@@ -62,6 +63,7 @@ export PATH=/c/Qt/Tools/mingw1510_64/bin:/c/Qt/6.12.0/mingw_64/bin:/c/Qt/Tools/C
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
 sh scripts/build-mupdf.sh
+sh scripts/build-libarchive.sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
@@ -104,6 +106,7 @@ export PATH=~/Qt/6.12.0/macos/bin:~/Qt/Tools/CMake/CMake.app/Contents/bin:~/Qt/T
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
 sh scripts/build-mupdf.sh
+sh scripts/build-libarchive.sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/Qt/6.12.0/macos
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
@@ -134,6 +137,7 @@ sudo apt install build-essential python3 cmake ninja-build nasm curl xz-utils zl
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
 sh scripts/build-mupdf.sh
+sh scripts/build-libarchive.sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure

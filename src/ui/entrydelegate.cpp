@@ -3,9 +3,9 @@
 
 #include "entrydelegate.h"
 
-#include "entrymodel.h"
 #include "icons.h"
 
+#include <QLocale>
 #include <QPainter>
 #include <QPixmapCache>
 
@@ -20,6 +20,13 @@ QString EntryDelegate::formatDuration(qint64 ms)
 
 	if(seconds < 3600) return QString("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, zero);
 	return QString("%1:%2:%3").arg(seconds / 3600).arg(seconds / 60 % 60, 2, 10, zero).arg(seconds % 60, 2, 10, zero);
+}
+
+QString EntryDelegate::badge(const EntryModel::Item &item)
+{
+	if(item.duration > 0) return formatDuration(item.duration);
+	if((item.pages > 0) && ((item.type == FileType::GT_DOCUMENT) || (item.type == FileType::GT_COMIC))) return tr("%1 p.", "number of pages").arg(QLocale().toString(item.pages));
+	return QString();
 }
 
 QFont EntryDelegate::tagFont(const QFont &font)
@@ -118,15 +125,15 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 		painter->setOpacity(1.0);
 	}
 
-	if(item.duration > 0) {
-		const QString label = formatDuration(item.duration);
-		QRect		  badge = option.fontMetrics.boundingRect(label).adjusted(-4, -1, 4, 1);
+	const QString corner = badge(item);
+	if(!corner.isEmpty()) {
+		QRect badge = option.fontMetrics.boundingRect(corner).adjusted(-4, -1, 4, 1);
 		badge.moveBottomRight(picture.bottomRight() - QPoint(3, 3));
 		painter->setPen(Qt::NoPen);
 		painter->setBrush(QColor(0, 0, 0, 170));
 		painter->drawRoundedRect(badge, 3, 3);
 		painter->setPen(Qt::white);
-		painter->drawText(badge, Qt::AlignCenter, label);
+		painter->drawText(badge, Qt::AlignCenter, corner);
 	}
 
 	const QFont small	  = tagFont(option.font);

@@ -51,6 +51,14 @@
             <source>Subject</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>Series</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Illustrator</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>CdCatImporter</name>
@@ -249,6 +257,14 @@
         </message>
         <message>
             <source>not read yet</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>EntryDelegate</name>
+        <message>
+            <source>%1 p.</source>
+            <comment>number of pages</comment>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -466,6 +482,10 @@
         </message>
         <message>
             <source>PDF</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Comics</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1108,6 +1128,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Comics</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Date:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1517,10 +1541,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>Open original</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1724,6 +1744,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>About Qt</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1751,6 +1775,18 @@
         <name>MediaReader</name>
         <message>
             <source>The file is empty</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The comic is damaged or of a kind that cannot be read</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There are no pictures in the comic</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The comic is protected with a password</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2651,6 +2687,10 @@
         </message>
         <message>
             <source>Fonts:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Comics:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Ronny Krueger
 
 #include "catalogsettings.h"
+#include "comicreader.h"
 #include "mediareader.h"
 #include "rawreader.h"
 #include "photometadata.h"
@@ -71,6 +72,11 @@ class TestMedia : public QObject
 		void office();
 		void archives();
 		void damagedArchives();
+		void comics_data();
+		void comics();
+		void comicPages();
+		void comicProblems();
+		void damagedComics();
 
 	private:
 		QTemporaryDir mDir;
@@ -823,6 +829,115 @@ void TestMedia::damagedArchives()
 		read("d.docx", data);
 		read("e.docx", good.left(i));
 	}
+}
+
+void TestMedia::comics_data()
+{
+	QTest::addColumn<QString>("name");
+	QTest::addColumn<QByteArray>("data");
+	QTest::addColumn<QString>("codec");
+
+	// page 1 is not the first one in the file, and has a shape of its own
+	const QByteArray first = TestFiles::encoded(TestFiles::picture(300, 450), "JPG"), other = TestFiles::encoded(TestFiles::picture(450, 300), "PNG");
+	const QList<QPair<QByteArray, QByteArray>> files = {{"__MACOSX/._page1.jpg", "x"}, {"ComicInfo.xml", "<x/>"}, {"page10.png", other}, {"Page2.jpg", first}, {"page 1000.png", other}, {"page03.png", other}};
+	QList<QPair<QByteArray, QByteArray>>	   pages = files;
+	pages.removeAt(4);
+
+	QTest::newRow("zip") << "a.cbz" << TestFiles::zip(pages) << "cbz";
+	QTest::newRow("rar 4") << "a.cbr" << TestFiles::rar4(pages) << "cbr";
+	QTest::newRow("rar 5") << "b.cbr" << TestFiles::rar5(pages) << "cbr";
+	QTest::newRow("zip with the wrong name") << "c.cbr" << TestFiles::zip(pages) << "cbz";
+	QTest::newRow("rar with the wrong name") << "c.cbz" << TestFiles::rar5(pages) << "cbr";
+	// the first one of a solid file can be read alone, all pages have to be counted
+	QTest::newRow("solid") << "d.cbr" << TestFiles::rar4({{"1.jpg", first}, {"2.png", other}, {"3.png", other}}, 0x10) << "cbr";
+}
+
+void TestMedia::comics()
+{
+	QFETCH(QString, name);
+	QFETCH(QByteArray, data);
+	QFETCH(QString, codec);
+
+	const MediaResult result = read(name, data);
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.type, FileType::GT_COMIC);
+	QCOMPARE(result.codec, codec);
+	QCOMPARE(result.pages, 3);
+	QCOMPARE(result.width, 0);
+	QCOMPARE(result.previews.size(), 2);
+	QCOMPARE(result.previews.at(0).kind, MediaPreview::Thumb);
+	QCOMPARE(result.previews.at(1).size, QSize(300, 450));
+	QVERIFY(!result.fingerprint.isEmpty());
+}
+
+void TestMedia::comicPages()
+{
+	const auto first = [](const QStringList &names) { return names.value(ComicReader::pages(names).first); };
+
+	QCOMPARE(first({"10.jpg", "9.jpg", "009a.jpg"}), QString("9.jpg"));
+	QCOMPARE(first({"b/1.jpg", "a/2.jpg", "A/1.JPG"}), QString("A/1.JPG"));
+	QCOMPARE(first({"x 2/1.jpg", "x/7.jpg"}), QString("x/7.jpg"));
+	QCOMPARE(first({"x\\2.jpg", "x\\1.jpg"}), QString("x\\1.jpg"));
+	QCOMPARE(first({"99999999999999999999999.jpg", "100000000000000000000000.jpg"}), QString("99999999999999999999999.jpg"));
+	QCOMPARE(ComicReader::pages({"a.txt", ".b.jpg", "", "c.webp", "x/__MACOSX/d.jpg"}).count, 1);
+	QCOMPARE(ComicReader::pages({}).first, -1);
+}
+
+void TestMedia::comicProblems()
+{
+	const QByteArray picture = TestFiles::encoded(TestFiles::picture(300, 450), "JPG");
+
+	for(const QByteArray &data : {TestFiles::zip({{"a.txt", "x"}}), TestFiles::rar4({{"a.txt", "x"}}), TestFiles::rar5({{"a.txt", "x"}})}) {
+		const MediaResult result = read("none.cbr", data);
+		QVERIFY(!result.ok);
+		QVERIFY2(result.error.contains("no pictures"), qPrintable(result.error));
+	}
+
+	QByteArray locked = TestFiles::zip({{"a.jpg", picture}});
+	locked[locked.indexOf("PK\1\2") + 8] = 1;
+	for(const QByteArray &data : {locked, TestFiles::rar4({{"a.jpg", picture}}, 0x04)}) {
+		const MediaResult result = read("locked.cbr", data);
+		QVERIFY(!result.ok);
+		QVERIFY2(result.error.contains("password"), qPrintable(result.error));
+	}
+
+	QVERIFY(!read("none.cbz", "nothing").ok);
+	QVERIFY(!read("broken.cbz", TestFiles::zip({{"a.jpg", "no picture"}})).ok);
+	QVERIFY(!read("cut.cbz", TestFiles::zip({{"a.jpg", picture}}).chopped(200)).ok);
+	// page 1 is there, but nobody knows how many there were
+	const MediaResult cut = read("cut.cbr", TestFiles::rar5({{"a.jpg", picture}, {"b.jpg", picture}}).chopped(200));
+	QVERIFY2(cut.ok, qPrintable(cut.error));
+	QCOMPARE(cut.pages, 0);
+
+	// cancelled: no error and no picture
+	const QString path = mDir.filePath("stop.cbr");
+	QVERIFY(TestFiles::write(path, TestFiles::rar5({{"a.jpg", picture}})));
+	QVERIFY(!MediaReader::read(path, FileType::GT_COMIC, fixed(), [] { return true; }).ok);
+}
+
+// Without the helper process, that would take too long
+void TestMedia::damagedComics()
+{
+	const QList<QPair<QByteArray, QByteArray>> files = {{"1.jpg", "abc"}, {"2.jpg", "def"}};
+
+	for(const QByteArray &good : {TestFiles::rar4(files), TestFiles::rar4(files, 0x10), TestFiles::rar5(files)}) {
+		QCOMPARE(ComicReader::unpackRar(good).pages, 2);
+		QCOMPARE(ComicReader::unpackRar(good).first, QByteArray("abc"));
+		for(qsizetype i = 0; i < good.size(); i++) {
+			QByteArray data = good;
+			data[i] = '\xff';
+			ComicReader::unpackRar(data);
+			ComicReader::unpackRar(good.left(i));
+		}
+	}
+
+	// a length that is 0 again beyond 64 bits must not go on for ever
+	QByteArray	  endless = TestFiles::rar4({{"1.jpg", "abc"}, {"12345678.jpg", "def"}}, 0x110);
+	const quint32 at	  = static_cast<quint32>(endless.indexOf("12345678")) - 32;
+	endless.replace(at + 7, 4, TestFiles::number(0u - (32 + 12)));
+	endless.replace(at + 32, 4, TestFiles::number(0xffffffff));
+	endless.replace(at + 26, 2, TestFiles::word(4));
+	QCOMPARE(ComicReader::unpackRar(endless).pages, 1);
 }
 
 void TestMedia::transportStream()

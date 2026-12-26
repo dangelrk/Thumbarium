@@ -20,6 +20,7 @@ int CatalogSettings::uses(FileType::Generic group)
 		case FileType::GT_IMAGE:
 		case FileType::GT_RAWIMAGE:
 		case FileType::GT_DOCUMENT:
+		case FileType::GT_COMIC:
 		case FileType::GT_FONT:
 		case FileType::GT_AUDIO:	return Thumb | Preview | Quality;		// music has covers
 		case FileType::GT_VIDEO:	return Thumb | Frames | Quality;
@@ -109,6 +110,7 @@ void CatalogSettings::fillIn()
 	set(FileType::GT_VIDEO, {tr("Actors"), tr("Director"), tr("Year of production"), tr("Genre")});
 	set(FileType::GT_AUDIO, {tr("Artist"), tr("Composer"), tr("Year"), tr("Genre")});
 	set(FileType::GT_DOCUMENT, {tr("Author"), tr("Subject")});
+	set(FileType::GT_COMIC, {tr("Series"), tr("Author"), tr("Illustrator")});
 	set(FileType::GT_OFFICE, {tr("Author"), tr("Subject")});
 }
 
@@ -122,7 +124,7 @@ MediaSettings CatalogSettings::defaults(FileType::Generic group)
 {
 	MediaSettings settings;
 
-	if(group == FileType::GT_DOCUMENT) settings.previewSize = 1280;		// or the text could not be read
+	if((group == FileType::GT_DOCUMENT) || (group == FileType::GT_COMIC)) settings.previewSize = 1280;		// or the text could not be read
 	return settings;
 }
 

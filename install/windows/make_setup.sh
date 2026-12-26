@@ -54,6 +54,7 @@ cp deps/libraw/LICENSE.LGPL "$L/LibRaw-LICENSE.LGPL.txt"
 cp deps/exiv2/COPYING "$L/Exiv2-COPYING.txt"
 cp deps/mupdf/licenses/*.txt "$L/"
 [ -f "$L/MuPDF-other-notices.txt" ] || { echo "Lizenztexte von MuPDF fehlen, bitte scripts/build-mupdf.sh noch einmal ausführen" >&2; exit 1; }
+cp deps/libarchive/COPYING "$L/libarchive-COPYING.txt"
 cp thirdparty/monocypher/LICENCE.md "$L/Monocypher-LICENCE.txt"
 cp "$MINGW/licenses/zlib/copying.txt" "$L/zlib-copying.txt"
 cp "$MINGW/licenses/gcc/COPYING3" "$L/GCC-COPYING3.txt"

@@ -27,7 +27,7 @@ static const int NextBatch	= 300;			// ms
 static const int MostThumbs = 400;			// asked for at once
 static const int LaterThumbs = 2000;		// a large screen shows this many small ones
 
-static const char *Columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken, d.width, d.height, d.codec, d.cover, d.audio";
+static const char *Columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken, d.width, d.height, d.codec, d.cover, d.audio, d.pages";
 
 // What is searched, and how far it got. Used by one task at a time, so nothing is locked.
 struct EntrySearch {
@@ -98,6 +98,7 @@ QString EntrySearch::condition(const DataBase &db) const
 		case EntryModel::Films:			 result = " AND e.generictype = 3"; break;
 		case EntryModel::Music:			 result = " AND e.generictype = 4"; break;
 		case EntryModel::Documents:		 result = " AND e.generictype IN (5, 6, 7)"; break;
+		case EntryModel::Comics:		 result = " AND e.generictype = 10"; break;
 		case EntryModel::Archives:		 result = " AND e.generictype = 8"; break;
 		case EntryModel::Fonts:			 result = " AND e.generictype = 9"; break;
 		case EntryModel::Unreadable:	 result = " AND e.status = 3"; break;
@@ -151,6 +152,7 @@ EntryModel::Item EntrySearch::item(const QSqlQuery &query)
 	item.width	  = query.value(9).toInt();
 	item.height	  = query.value(10).toInt();
 	item.cover	  = query.value(12).toLongLong();
+	item.pages	  = query.value(14).toInt();
 
 	const QString codec = query.value(11).toString();
 	item.codec = *texts.insert(codec, texts.value(codec, codec));
@@ -188,6 +190,9 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 		case EntryModel::Documents:
 			if((item.type != FileType::GT_DOCUMENT) && (item.type != FileType::GT_OFFICE) && (item.type != FileType::GT_TEXT)) return false;
 			break;
+		case EntryModel::Comics:
+			if(item.type != FileType::GT_COMIC) return false;
+			break;
 		case EntryModel::Archives:
 			if(item.type != FileType::GT_ARCHIVE) return false;
 			break;
@@ -218,17 +223,17 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 	if(fits(item.name)) return true;
 
 	// title, author or artist, album
-	for(int column : {14, 15, 16}) if(!query.isNull(column) && fits(query.value(column).toString())) return true;
-	if(!query.isNull(19)) {
-		const QStringList more = EntryDetail::unpack(query.value(19).toString());
+	for(int column : {15, 16, 17}) if(!query.isNull(column) && fits(query.value(column).toString())) return true;
+	if(!query.isNull(20)) {
+		const QStringList more = EntryDetail::unpack(query.value(20).toString());
 		if(std::any_of(more.cbegin(), more.cend(), fits)) return true;
 	}
-	if(query.value(18).toBool()) {
+	if(query.value(19).toBool()) {
 		EntryMeta::Values details;
 		if(EntryMeta::load(&db, item.id, details) && std::any_of(details.cbegin(), details.cend(), [&fits](const EntryMeta::Value &detail) { return fits(detail.value); })) return true;
 	}
-	if(query.isNull(17) || !db.cipher().isActive()) return false;
-	const QStringList names = EntryDetail::names(&db, item.id, query.value(17).toByteArray());
+	if(query.isNull(18) || !db.cipher().isActive()) return false;
+	const QStringList names = EntryDetail::names(&db, item.id, query.value(18).toByteArray());
 	return std::any_of(names.cbegin(), names.cend(), [&fits](const QString &name) { return !name.isEmpty() && fits(name); });
 }
 

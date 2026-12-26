@@ -84,6 +84,7 @@ class TestCatalog : public QObject
 		void twoCatalogsFromOneFolder();
 		void typesOfMedium();
 		void unwantedFiles();
+		void comicsWereArchives();
 		void keptAndChosenAgain();
 		void scanRefusesCatalogInside();
 		void scanRefusesDuplicateName();
@@ -1462,6 +1463,40 @@ void TestCatalog::typesOfMedium()
 	QCOMPARE(summary.added, 2);
 	QVERIFY(!summary.doubtful);		// the new ones are no surprise
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 3);
+}
+
+void TestCatalog::comicsWereArchives()
+{
+	QVERIFY(TestFiles::write(mSource.filePath("a.cbz"), TestFiles::zip({{"1.jpg", TestFiles::encoded(TestFiles::picture(300, 450), "JPG")}})));
+	QVERIFY(TestFiles::write(mSource.filePath("b.zip"), TestFiles::zip({{"1.txt", "x"}})));
+	const DataBase::Id medium = scanSource();
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'a.cbz'"), 10);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+
+	// as version 0.4 has left it
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("UPDATE Entry SET generictype = 8"));
+	QVERIFY(query.exec("DELETE FROM Preview"));
+	query.finish();
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.unfinished, 1);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'a.cbz'"), 10);
+	QCOMPARE(count("SELECT generictype FROM Entry WHERE filename = 'b.zip'"), 8);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+	QCOMPARE(count("SELECT pages FROM Detail d JOIN Entry e ON e.id = d.entry WHERE filename = 'a.cbz'"), 1);
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.unfinished, 0);
+
+	// could not be read as an archive, or the program had not come to it
+	for(const char *status : {"3, fingerprint = x'01'", "1, fingerprint = NULL"}) {
+		QVERIFY(query.exec(QString("UPDATE Entry SET generictype = 8, status = %1 WHERE filename = 'a.cbz'").arg(status)));
+		QVERIFY(query.exec("DELETE FROM Preview"));
+		query.finish();
+		QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+		QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename = 'a.cbz' AND generictype = 10 AND status = 0"), 1);
+		QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+	}
 }
 
 void TestCatalog::unwantedFiles()

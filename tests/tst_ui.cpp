@@ -5,6 +5,7 @@
 #include "appsettings.h"
 #include "catalogjobs.h"
 #include "detailpanel.h"
+#include "entrydelegate.h"
 #include "entrydetail.h"
 #include "entrymeta.h"
 #include "exportwin.h"
@@ -878,6 +879,8 @@ void TestUi::documents()
 	QVERIFY(source.mkpath("."));
 	QVERIFY(TestFiles::write(source.filePath("Rechnung.pdf"), TestFiles::pdf(12, 595, 842)));
 	QVERIFY(TestFiles::write(source.filePath("Bild.jpg"), TestFiles::encoded(TestFiles::picture(400, 300), "JPG")));
+	const QByteArray page = TestFiles::encoded(TestFiles::picture(600, 900), "JPG");
+	QVERIFY(TestFiles::write(source.filePath("Heft.cbr"), TestFiles::rar5({{"1.jpg", page}, {"2.jpg", page}})));
 
 	MainWin win;
 	show(win);
@@ -888,10 +891,23 @@ void TestUi::documents()
 	QTreeView *tree = win.findChild<QTreeView *>();
 	QVERIFY(ready(win));
 	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
-	QTRY_COMPARE(win.entries()->rowCount(), 2);
+	QTRY_COMPARE(win.entries()->rowCount(), 3);
 
 	QComboBox *type = win.findChild<QComboBox *>("type");
 	QTRY_VERIFY(type->findData("PDF") > 0);
+	QTest::qWait(300);
+	shot(&win, "19-pages");
+	type->setCurrentIndex(EntryModel::Comics);
+	QCOMPARE(type->currentText(), QString("Comics"));
+	QTRY_COMPARE(win.entries()->rowCount(), 1);
+	QCOMPARE(win.entries()->item(0).name, QString("Heft.cbr"));
+	QCOMPARE(EntryDelegate::badge(win.entries()->item(0)), QString("2 p."));
+	// the title, and only then the type
+	type->setCurrentIndex(EntryModel::AllFiles);
+	win.findChild<QLineEdit *>("search")->setText("Ein Titel");
+	QTRY_VERIFY((win.entries()->rowCount() == 1) && (win.entries()->item(0).name == "Rechnung.pdf"));
+	QCOMPARE(EntryDelegate::badge(win.entries()->item(0)), QString("12 p."));
+	win.findChild<QLineEdit *>("search")->clear();
 	type->setCurrentIndex(EntryModel::Documents);
 	QTRY_COMPARE(win.entries()->rowCount(), 1);
 	QCOMPARE(win.entries()->item(0).name, QString("Rechnung.pdf"));
@@ -909,6 +925,24 @@ void TestUi::documents()
 	db.setFile(file);
 	QVERIFY(db.open());
 	QCOMPARE(StatisticsWin::collect(&db).documents.files, 1);
+	QCOMPARE(StatisticsWin::collect(&db).comics.files, 1);
+	db.close();
+
+	HtmlExport::Options options;
+	options.folder = mDir.path();
+	options.title  = "Papierseiten";
+	HtmlExport job(file, options);
+	job.start();
+	job.wait();
+	QString all;
+	QDirIterator it(QFileInfo(job.startPage()).path(), {"folder*.html"}, QDir::Files, QDirIterator::Subdirectories);
+	while(it.hasNext()) {
+		QFile html(it.next());
+		QVERIFY(html.open(QIODevice::ReadOnly));
+		all += QString::fromUtf8(html.readAll());
+	}
+	QVERIFY(all.contains("<i>12 p.</i>"));
+	QVERIFY(all.contains("<i>2 p.</i>"));
 }
 
 void TestUi::password()

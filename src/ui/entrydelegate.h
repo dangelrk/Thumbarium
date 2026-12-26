@@ -5,9 +5,10 @@
 
 #include <QStyledItemDelegate>
 
+#include "entrymodel.h"
 #include "tags.h"
 
-// Draws a file as thumbnail with name and tags; films show their length
+// Draws a file as thumbnail with name and tags; films show their length, PDFs and comics the number of their pages
 class EntryDelegate : public QStyledItemDelegate
 {
 	Q_OBJECT
@@ -25,6 +26,7 @@ class EntryDelegate : public QStyledItemDelegate
 		QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 
 		static QString formatDuration(qint64 ms);
+		static QString badge(const EntryModel::Item &item);		// in the corner of the picture, may be empty
 
 	private:
 		int	 mSize	   = 160;

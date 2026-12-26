@@ -51,6 +51,14 @@
             <source>Subject</source>
             <translation>Thema</translation>
         </message>
+        <message>
+            <source>Series</source>
+            <translation>Serie</translation>
+        </message>
+        <message>
+            <source>Illustrator</source>
+            <translation>Zeichner</translation>
+        </message>
     </context>
     <context>
         <name>CdCatImporter</name>
@@ -250,6 +258,14 @@
         <message>
             <source>not read yet</source>
             <translation>noch nicht gelesen</translation>
+        </message>
+    </context>
+    <context>
+        <name>EntryDelegate</name>
+        <message>
+            <source>%1 p.</source>
+            <comment>number of pages</comment>
+            <translation>%1 S.</translation>
         </message>
     </context>
     <context>
@@ -467,6 +483,10 @@
         <message>
             <source>PDF</source>
             <translation>PDF</translation>
+        </message>
+        <message>
+            <source>Comics</source>
+            <translation>Comics</translation>
         </message>
         <message>
             <source>Texts</source>
@@ -1108,6 +1128,10 @@
             <translation>Schriften</translation>
         </message>
         <message>
+            <source>Comics</source>
+            <translation>Comics</translation>
+        </message>
+        <message>
             <source>Date:</source>
             <translation>Datum:</translation>
         </message>
@@ -1517,10 +1541,6 @@
             <translation>Im Browser öffnen</translation>
         </message>
         <message>
-            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
-            <translation>&lt;p&gt;Offline-Medienkatalog.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), Monocypher (BSD) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
-        </message>
-        <message>
             <source>Open original</source>
             <translation>Original öffnen</translation>
         </message>
@@ -1724,6 +1744,10 @@
             <translation>Über Thumbarium</translation>
         </message>
         <message>
+            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <translation>&lt;p&gt;Offline-Medienkatalog.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
+        </message>
+        <message>
             <source>About Qt</source>
             <translation>Über Qt</translation>
         </message>
@@ -1752,6 +1776,18 @@
         <message>
             <source>The file is empty</source>
             <translation>Die Datei ist leer</translation>
+        </message>
+        <message>
+            <source>The comic is damaged or of a kind that cannot be read</source>
+            <translation>Der Comic ist beschädigt oder von einer Art, die nicht gelesen werden kann</translation>
+        </message>
+        <message>
+            <source>There are no pictures in the comic</source>
+            <translation>In dem Comic sind keine Bilder</translation>
+        </message>
+        <message>
+            <source>The comic is protected with a password</source>
+            <translation>Der Comic ist mit einem Passwort geschützt</translation>
         </message>
         <message>
             <source>The file is too large</source>
@@ -2652,6 +2688,10 @@
         <message>
             <source>Fonts:</source>
             <translation>Schriften:</translation>
+        </message>
+        <message>
+            <source>Comics:</source>
+            <translation>Comics:</translation>
         </message>
         <message>
             <source>Overview</source>

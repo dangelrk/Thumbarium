@@ -20,6 +20,7 @@ or later (see `LICENSE`). This file lists what comes from someone else.
 | LibRaw 0.22.3 (LibRaw LLC, based on dcraw by Dave Coffin), unmodified, built by `scripts/build-photolibs.sh` | LGPL-2.1 or CDDL-1.0, used here under LGPL-2.1 |
 | Exiv2 0.28.9, unmodified, built by `scripts/build-photolibs.sh` | GPL-2.0-or-later |
 | MuPDF 1.28.7 (Artifex Software), unmodified, built by `scripts/build-mupdf.sh` for PDF only | AGPL-3.0 |
+| libarchive 3.8.12 (Tim Kientzle and others), unmodified, built by `scripts/build-libarchive.sh` | BSD-2-Clause, small parts BSD-3-Clause or public domain, BLAKE2 under CC0-1.0; see its `COPYING` |
 | zlib | zlib |
 
 Parts of these libraries come from others:
@@ -70,11 +71,12 @@ kostenlos zu bekommen, alles unverändert:
 | LibRaw 0.22.3 | <https://www.libraw.org/data/LibRaw-0.22.3.tar.gz> |
 | Exiv2 0.28.9 | <https://github.com/Exiv2/exiv2/archive/refs/tags/v0.28.9.tar.gz> |
 | MuPDF 1.28.7 | <https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz> |
+| libarchive 3.8.12 | <https://github.com/libarchive/libarchive/releases/download/v3.8.12/libarchive-3.8.12.tar.xz> |
 
 `docs/BUILD.md` in the Thumbarium source explains how to build everything. The
-scripts there download FFmpeg, dav1d, LibRaw, Exiv2 and MuPDF by themselves and check
+scripts there download FFmpeg, dav1d, LibRaw, Exiv2, MuPDF and libarchive by themselves and check
 their SHA-256; Qt comes from the Qt installer or from the archives above.
 
 So baut man selbst: siehe `docs/BUILD.md`. Die Skripte dort laden FFmpeg, dav1d,
-LibRaw, Exiv2 und MuPDF selbst herunter und prüfen die Prüfsummen; Qt kommt aus dem
+LibRaw, Exiv2, MuPDF und libarchive selbst herunter und prüfen die Prüfsummen; Qt kommt aus dem
 Qt-Installer oder aus den Archiven oben.

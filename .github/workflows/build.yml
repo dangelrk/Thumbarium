@@ -23,9 +23,10 @@ jobs:
             deps/libraw
             deps/exiv2
             deps/mupdf
+            deps/libarchive
           key: deps-${{ runner.os }}-${{ hashFiles('scripts/**') }}
       - if: steps.deps.outputs.cache-hit != 'true'
-        run: sh scripts/build-ffmpeg.sh && sh scripts/build-photolibs.sh && sh scripts/build-mupdf.sh
+        run: sh scripts/build-ffmpeg.sh && sh scripts/build-photolibs.sh && sh scripts/build-mupdf.sh && sh scripts/build-libarchive.sh
       # at once, a failing test must not cost this time again
       - if: steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -36,6 +37,7 @@ jobs:
             deps/libraw
             deps/exiv2
             deps/mupdf
+            deps/libarchive
           key: ${{ steps.deps.outputs.cache-primary-key }}
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build

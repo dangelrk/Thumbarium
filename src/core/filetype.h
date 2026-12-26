@@ -22,7 +22,8 @@ class FileType
 			GT_TEXT		= 6,		// also playlists
 			GT_OFFICE	= 7,		// text, table, slides, e-book
 			GT_ARCHIVE	= 8,
-			GT_FONT		= 9
+			GT_FONT		= 9,
+			GT_COMIC	= 10		// pictures in a ZIP or RAR file
 		};
 
 		static Generic fromFileName(const QString &filename);

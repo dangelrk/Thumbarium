@@ -387,7 +387,7 @@ void TestCatalog::filmRecords()
 	QCOMPARE(count("SELECT marks FROM Film WHERE key = 'alien'"), static_cast<int>(FilmTitle::OpenMatte));
 
 	// a catalog of an older version
-	for(const char *sql : {"DROP TABLE Film", "DROP TRIGGER FilmRenamed", "DROP INDEX FilmContent"}) {
+	for(const char *sql : {"DROP TABLE FilmApart", "DROP TABLE Film", "DROP TRIGGER FilmRenamed", "DROP INDEX FilmContent"}) {
 		QSqlQuery query = mDB->newQuery();
 		QVERIFY(query.exec(sql));
 	}
@@ -408,8 +408,26 @@ void TestCatalog::filmRecords()
 	QVERIFY(FilmRecord::fill(mDB));
 	QCOMPARE(count("SELECT count(*) FROM Film WHERE key = 'x'"), 0);
 	QCOMPARE(count("SELECT count(*) FROM Film"), 2);
+
+	// marked as different, in whatever order; one that was renamed meanwhile is another file
+	QList<EntryRef> films;
+	QSqlQuery		query = mDB->newQuery();
+	QVERIFY(query.exec("SELECT id, folder, filename FROM Entry ORDER BY id"));
+	while(query.next()) films << EntryRef{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()};
+	query.finish();
+	QCOMPARE(films.size(), 2);
+	EntryRef other = films.at(1);
+	other.name = "x.mkv";
+	QVERIFY(FilmRecord::setApart(mDB, {{films.at(0), other}}, true));
+	QCOMPARE(count("SELECT count(*) FROM FilmApart"), 0);
+	QVERIFY(FilmRecord::setApart(mDB, {{films.at(0), films.at(1)}, {films.at(1), films.at(0)}}, true));
+	QCOMPARE(count("SELECT count(*) FROM FilmApart"), 1);
+	QVERIFY(FilmRecord::setApart(mDB, {{films.at(1), films.at(0)}}, false));
+	QCOMPARE(count("SELECT count(*) FROM FilmApart"), 0);
+	QVERIFY(FilmRecord::setApart(mDB, {{films.at(0), films.at(1)}}, true));
 	count("DELETE FROM Entry");
 	QCOMPARE(count("SELECT count(*) FROM Film"), 0);
+	QCOMPARE(count("SELECT count(*) FROM FilmApart"), 0);
 }
 
 // There is no way to take over a catalog of an older version, and it stays as it is

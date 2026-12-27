@@ -301,6 +301,14 @@
                 <numerusform>%n films are compared</numerusform>
             </translation>
         </message>
+        <message>
+            <source>Also show what was marked as &amp;no duplicate</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Then the menu can take that back for the selected files</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>EntryDelegate</name>
@@ -437,6 +445,10 @@
         </message>
         <message>
             <source>The medium is not connected</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Marked as no duplicate</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1895,6 +1907,18 @@
                 <numerusform>Attention: no copy of %n film would be left, or only one that may be another film:</numerusform>
                 <numerusform>Attention: no copy of %n films would be left, or only one that may be another film:</numerusform>
             </translation>
+        </message>
+        <message>
+            <source>&amp;No duplicate</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>A duplicate after a&amp;ll</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The selected files are other films than the rest of their group. If the whole group is selected, all of them are different.</source>
+            <translation type="unfinished"></translation>
         </message>
     </context>
     <context>

@@ -1175,8 +1175,36 @@ void TestUi::duplicateFilms()
 	QCOMPARE(win.entries()->hits().size(), 2);
 	shot(&win, "13-duplicates");
 
+	// no duplicate, and taken back
+	const auto pick = [&](const QList<int> &rows, const char *action) {
+		win.findChild<QListView *>("files")->selectionModel()->clearSelection();
+		for(int row : rows) win.findChild<QListView *>("files")->selectionModel()->select(win.entries()->index(row), QItemSelectionModel::Select);
+		win.findChild<QAction *>(action)->trigger();
+	};
+	pick({0}, "apart");		// the best one
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Alien AC3 720p*|Alien Open|Alien|Heat (1995)|Heat 720p*|Zulu 720p|Zulu UNCUT*"), 5000);
+	QVERIFY(ready(win));
+	pick({5, 6}, "apart");		// the whole group
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 5, 5000);
+	QVERIFY(ready(win));
+	const auto choice = [&](bool all) {
+		DuplicateChoice one = win.entries()->choice();
+		one.apart = all;
+		win.entries()->setChoice(one);
+		win.findChild<QLineEdit *>("search")->setText(all ? "mkv" : "");
+		return QTest::qWaitFor([&] { return !win.isLoading() && (win.entries()->rowCount() == 8); }, 5000);
+	};
+	QVERIFY(choice(true));
+	QCOMPARE(win.entries()->surplus({}).size(), 1);		// only Heat is certain
+	QVERIFY(win.entries()->item(0).apart && win.entries()->item(1).apart && !win.entries()->item(4).apart);
+	shot(&win, "16-apart");
+	pick({0, 6}, "togetherAgain");
+	QTRY_VERIFY_WITH_TIMEOUT(!win.isLoading() && !win.entries()->item(0).apart && !win.entries()->item(6).apart, 5000);
+	QVERIFY(choice(false));
+
 	// what may be another version is not selected by itself
 	QListView *list = win.findChild<QListView *>("files");
+	list->clearSelection();
 	win.findChild<QAction *>("selectSurplus")->trigger();
 	QCOMPARE(list->selectionModel()->selectedIndexes().size(), 4);
 	list->selectionModel()->select(win.entries()->index(5), QItemSelectionModel::ClearAndSelect);

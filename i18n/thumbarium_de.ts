@@ -301,6 +301,14 @@
                 <numerusform>%n Filme werden verglichen</numerusform>
             </translation>
         </message>
+        <message>
+            <source>Also show what was marked as &amp;no duplicate</source>
+            <translation>Auch zeigen, was als „&amp;kein Duplikat“ markiert ist</translation>
+        </message>
+        <message>
+            <source>Then the menu can take that back for the selected files</source>
+            <translation>Im Menü lässt sich das dann für die ausgewählten Dateien zurücknehmen</translation>
+        </message>
     </context>
     <context>
         <name>EntryDelegate</name>
@@ -438,6 +446,10 @@
         <message>
             <source>The medium is not connected</source>
             <translation>Das Medium ist nicht angeschlossen</translation>
+        </message>
+        <message>
+            <source>Marked as no duplicate</source>
+            <translation>Als „kein Duplikat“ markiert</translation>
         </message>
     </context>
     <context>
@@ -1895,6 +1907,18 @@
                 <numerusform>Achtung: Von %n Film bliebe keine Kopie übrig, oder nur eine, die ein anderer Film sein kann:</numerusform>
                 <numerusform>Achtung: Von %n Filmen bliebe keine Kopie übrig, oder nur eine, die ein anderer Film sein kann:</numerusform>
             </translation>
+        </message>
+        <message>
+            <source>&amp;No duplicate</source>
+            <translation>&amp;Kein Duplikat</translation>
+        </message>
+        <message>
+            <source>A duplicate after a&amp;ll</source>
+            <translation>Doch ein &amp;Duplikat</translation>
+        </message>
+        <message>
+            <source>The selected files are other films than the rest of their group. If the whole group is selected, all of them are different.</source>
+            <translation>Die ausgewählten Dateien sind andere Filme als der Rest ihrer Gruppe. Ist die ganze Gruppe ausgewählt, sind alle verschieden.</translation>
         </message>
     </context>
     <context>

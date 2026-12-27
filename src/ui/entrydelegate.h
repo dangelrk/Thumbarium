@@ -34,7 +34,7 @@ class EntryDelegate : public QStyledItemDelegate
 		bool mShowPath = false;
 
 		static QFont tagFont(const QFont &font);
-		static void	 paintMark(QPainter *painter, const QFont &font, const QRect &box, bool best);
+		static void	 paintMark(QPainter *painter, const QFont &font, const QRect &box, const QString &text);		// empty: a star
 		int			 tagLines(const QFontMetrics &metrics) const;
 		void		 paintTags(QPainter *painter, const QFont &font, QRect line, const QList<Tag> &tags) const;
 };

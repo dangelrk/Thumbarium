@@ -22,7 +22,7 @@ typedef std::array<qint64, 13> Rank;
 class Sets
 {
 	public:
-		explicit Sets(qsizetype count) : mParents(count) { std::iota(mParents.begin(), mParents.end(), 0); }
+		Sets(qsizetype count, const Duplicates::Pairs &apart) : mParents(count), mApart(apart) { std::iota(mParents.begin(), mParents.end(), 0); }
 
 		qsizetype find(qsizetype i)
 		{
@@ -33,11 +33,14 @@ class Sets
 		{
 			a = find(a);
 			b = find(b);
+			// a third one must not bring them together again
+			if((a == b) || std::any_of(mApart.cbegin(), mApart.cend(), [&](const auto &pair) { return std::minmax({find(pair.first), find(pair.second)}) == std::minmax({a, b}); })) return;
 			mParents[qMax(a, b)] = qMin(a, b);
 		}
 
 	private:
 		QList<qsizetype> mParents;
+		const Duplicates::Pairs &mApart;
 };
 
 } // namespace
@@ -148,12 +151,12 @@ QSet<QString> Duplicates::alike(const QStringList &keys, const std::function<boo
 	return result;
 }
 
-QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar, const std::function<bool()> &stop)
+QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar, const Pairs &apart, const std::function<bool()> &stop)
 {
 	QList<Rank>									   ranks;
 	QMap<QString, QList<qsizetype>>				   titles;		// in a fixed order
 	QHash<std::pair<QByteArray, qint64>, qsizetype> files;
-	Sets										   sets(films.size());
+	Sets										   sets(films.size(), apart);
 
 	ranks.reserve(films.size());
 	for(qsizetype i = 0; i < films.size(); i++) {

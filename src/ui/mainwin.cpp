@@ -196,6 +196,13 @@ void MainWin::createActions()
 	mSelectSurplus->setObjectName("selectSurplus");
 	mSelectSurplus->setToolTip(tr("Of the selected films, or of all if none is selected. What may be another film or version is left out."));
 	connect(mSelectSurplus, &QAction::triggered, this, &MainWin::selectSurplus);
+	mApart = new QAction(tr("&No duplicate"), this);
+	mApart->setObjectName("apart");
+	mApart->setToolTip(tr("The selected files are other films than the rest of their group. If the whole group is selected, all of them are different."));
+	connect(mApart, &QAction::triggered, this, [this] { markApart(true); });
+	mTogetherAgain = new QAction(tr("A duplicate after a&ll"), this);
+	mTogetherAgain->setObjectName("togetherAgain");
+	connect(mTogetherAgain, &QAction::triggered, this, [this] { markApart(false); });
 
 	mUp = action(tr("One folder &up"), QKeySequence("Alt+Up"), &MainWin::goUp);
 	mDescending = new QAction(tr("&Descending"), this);
@@ -244,7 +251,7 @@ void MainWin::createActions()
 	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
 	mediumMenu->addActions({mAdd, mRefresh, mRetry, mJobs, mEdit, mMediumStatistics, mRemove});
 	mediumMenu->addSeparator();
-	mediumMenu->addActions({mEditMode, mSelectSurplus, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
+	mediumMenu->addActions({mEditMode, mSelectSurplus, mApart, mTogetherAgain, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mediumMenu->setToolTipsVisible(true);
 	QMenu *view = menuBar()->addMenu(tr("&View"));
 	QAction *duplicates = new QAction(tr("&Find duplicate films"), this);
@@ -368,7 +375,7 @@ void MainWin::createWidgets()
 	mList->setMouseTracking(true);
 	mList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 	mList->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder, mSelectSurplus, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
+	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder, mSelectSurplus, mApart, mTogetherAgain, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateCount);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateActions);
@@ -636,6 +643,12 @@ void MainWin::updateActions()
 	mChooseFolders->setEnabled(open);
 	mSelectSurplus->setVisible(open && mEntries->isDuplicates());
 	mSelectSurplus->setEnabled(open && mEntries->isDuplicates() && (mEntries->fileCount() > 0));
+
+	const QModelIndexList selected = mEntries->isDuplicates() ? mList->selectionModel()->selectedIndexes() : QModelIndexList();
+	mApart->setVisible(open && mEntries->isDuplicates());
+	mApart->setEnabled(open && !selected.isEmpty());
+	mTogetherAgain->setVisible(open && mEntries->isDuplicates() && mEntries->choice().apart);
+	mTogetherAgain->setEnabled(open && std::any_of(selected.cbegin(), selected.cend(), [this](const QModelIndex &index) { return mEntries->item(index.row()).apart; }));
 
 	const bool		editing = mEditMode->isChecked();
 	const qsizetype files = (editing && open && idle) ? selectedFiles().size() : 0;
@@ -1460,6 +1473,21 @@ void MainWin::selectSurplus()
 	}
 	mList->selectionModel()->select(files, QItemSelectionModel::ClearAndSelect);
 	statusBar()->showMessage(rows.isEmpty() ? tr("There is nothing to select: the other copies may be another film or version.") : tr("%n file(s) selected", nullptr, static_cast<int>(rows.size())), 8000);
+}
+
+// Only the catalog knows, the files stay as they are
+void MainWin::markApart(bool apart)
+{
+	QSet<DataBase::Id> files;
+
+	const QList<EntryModel::Item> chosen = selectedFiles();
+	for(const EntryModel::Item &item : chosen) files << item.id;
+	const auto pairs = mEntries->pairs(files);
+	if(pairs.isEmpty()) return;
+	write([pairs, apart](DataBase &db) { return FilmRecord::setApart(&db, pairs, apart); }, [this](bool ok) {
+		if(!ok) QMessageBox::warning(this, tr("Duplicate films"), tr("The catalog cannot be written."));
+		else if(mEntries->isDuplicates()) loadEntries(Quiet);
+	});
 }
 
 // In the background, a server that is gone answers late

@@ -17,6 +17,7 @@ struct DuplicateChoice {
 	Folders		folders;			// only where it changes
 	QStringList exceptions;			// names of folders that are left out wherever they are
 	bool		similar = false;	// also titles with typing errors
+	bool		apart	= false;	// also those that were marked as different, to take that back
 
 	DuplicateChoice();				// the default: all but series
 
@@ -30,5 +31,5 @@ struct DuplicateChoice {
 	// "ticked" for this folder and all below, except for the names that are left out
 	void choose(const FolderTree &tree, DataBase::Id folder, bool ticked);
 
-	bool operator==(const DuplicateChoice &other) const { return (folders == other.folders) && (exceptions == other.exceptions) && (similar == other.similar); }
+	bool operator==(const DuplicateChoice &other) const { return (folders == other.folders) && (exceptions == other.exceptions) && (similar == other.similar) && (apart == other.apart); }
 };

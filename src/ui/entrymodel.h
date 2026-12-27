@@ -58,6 +58,7 @@ class EntryModel : public QAbstractListModel
 			int					group  = 0;			// the same for all copies, 0: none
 			Duplicates::Level	level  = Duplicates::Different;		// compared with the best copy
 			bool				best   = false;
+			bool				apart  = false;		// somebody has marked it as different
 			bool				shaded = false;		// every other group, as they are sorted
 
 			EntryRef ref() const { return {id, folder, name}; }
@@ -155,6 +156,8 @@ class EntryModel : public QAbstractListModel
 		DuplicateSum duplicateSum() const;
 		// Films of which nothing certain would be left without these files
 		QStringList	 lostWithout(const QSet<DataBase::Id> &files) const;
+		// Each of these files with all others of its group, or with each other if it is the whole group
+		QList<std::pair<EntryRef, EntryRef>> pairs(const QSet<DataBase::Id> &files) const;
 		// Rows of all copies but the best, of these groups or of all; none that may be another film
 		QList<int>	 surplus(const QSet<int> &groups) const;
 

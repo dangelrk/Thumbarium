@@ -186,12 +186,19 @@ void TestDuplicates::groups()
 	QVERIFY(find(episodes).isEmpty());
 	QCOMPARE(find({in("300.mkv", "a"), in("Alien.mkv", "a"), in("300 720p.mkv", "b"), in("1984.mkv", "b")}).size(), 1);
 	QVERIFY(find({}).isEmpty());
-	QVERIFY(find(films, true, [] { return true; }).isEmpty());
+	QVERIFY(find(films, true, {}, [] { return true; }).isEmpty());
 }
 
 // Any three of four are gone
 void TestDuplicates::lastOneDisappears()
 {
+	// marked as different: also a third one does not bring them together
+	const QList<Film> draculas = {film("Dracula.mkv"), film("Dracula AC3.mkv"), film("Dracula 720p.mkv")};
+	QCOMPARE(find(draculas).constFirst().copies.size(), 3);
+	QCOMPARE(find(draculas, false, {{0, 1}}).size(), 1);
+	QCOMPARE(find(draculas, false, {{0, 1}}).constFirst().copies.size(), 2);
+	QVERIFY(find(draculas, false, {{0, 1}, {1, 2}, {0, 2}}).isEmpty());
+
 	const QList<Film> four = {film("Alien.mkv", 117), film("Alien 720p.mkv", 117), film("Alien 1080p.mkv", 117), film("Alien.avi", 117)};
 	QCOMPARE(find(four).constFirst().copies.size(), 4);
 	for(qsizetype i = 0; i < four.size(); i++) QVERIFY(find({four.at(i)}).isEmpty());

@@ -43,6 +43,7 @@ DuplicateChoice DuplicateChoice::load(const QString &catalog, const FolderTree &
 
 	if(stored.isEmpty()) return result;
 	result.similar = stored.value("similar").toBool();
+	result.apart = stored.value("apart").toBool();
 	result.exceptions.clear();
 	const QJsonArray names = stored.value("exceptions").toArray();
 	for(const QJsonValue &name : names) result.exceptions << name.toString();
@@ -94,7 +95,7 @@ void DuplicateChoice::save(const QString &catalog, const FolderTree &tree) const
 		if(!path.isEmpty()) path.removeFirst();		// the medium itself
 		list << QJsonObject{{"medium", (node == 0) ? QString() : nameOf(tree, nodes.at(medium).id)}, {"path", QJsonArray::fromStringList(path)}, {"ticked", it.value()}};
 	}
-	AppSettings().setValue(keyOf(catalog), QString::fromUtf8(QJsonDocument(QJsonObject{{"folders", list}, {"exceptions", QJsonArray::fromStringList(exceptions)}, {"similar", similar}}).toJson(QJsonDocument::Compact)));
+	AppSettings().setValue(keyOf(catalog), QString::fromUtf8(QJsonDocument(QJsonObject{{"folders", list}, {"exceptions", QJsonArray::fromStringList(exceptions)}, {"similar", similar}, {"apart", apart}}).toJson(QJsonDocument::Compact)));
 }
 
 // What is nearest to the folder decides

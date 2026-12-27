@@ -5,6 +5,7 @@
 
 #include "filetype.h"
 
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
 
@@ -15,6 +16,7 @@ static const int Rules = 3;
 
 const char *const FilmRecord::Columns = "f.marks, f.key, f.year, f.part, f.lines, f.codec, f.audio";
 
+static const char *ApartFields = "other INTEGER NOT NULL%1, PRIMARY KEY (one, other)) WITHOUT ROWID";		// "one" is the smaller number
 static const char *Fields = "key TEXT NOT NULL, year INTEGER NOT NULL, part INTEGER NOT NULL, marks INTEGER NOT NULL, lines INTEGER NOT NULL, codec TEXT, audio TEXT, rules INTEGER NOT NULL)";
 
 QStringList FilmRecord::tableDefinitions()
@@ -23,10 +25,19 @@ QStringList FilmRecord::tableDefinitions()
 	return {QString("CREATE TABLE IF NOT EXISTS Film (entry INTEGER PRIMARY KEY REFERENCES Entry (id) ON DELETE CASCADE, ") + Fields,
 			"CREATE INDEX IF NOT EXISTS FilmKey ON Film (key)",
 			QString("CREATE INDEX IF NOT EXISTS FilmContent ON Entry (filesize, fingerprint) WHERE generictype = %1").arg(FileType::GT_VIDEO),
-			"CREATE TRIGGER IF NOT EXISTS FilmRenamed AFTER UPDATE OF filename ON Entry WHEN old.filename <> new.filename BEGIN DELETE FROM Film WHERE entry = new.id; END"};
+			"CREATE TRIGGER IF NOT EXISTS FilmRenamed AFTER UPDATE OF filename ON Entry WHEN old.filename <> new.filename BEGIN DELETE FROM Film WHERE entry = new.id; END",
+			"CREATE TABLE IF NOT EXISTS FilmApart (one INTEGER NOT NULL REFERENCES Entry (id) ON DELETE CASCADE, " + QString(ApartFields).arg(" REFERENCES Entry (id) ON DELETE CASCADE"),
+			"CREATE INDEX IF NOT EXISTS FilmApartOther ON FilmApart (other)"};		// or removing a file would look at all of them
 }
 
-bool FilmRecord::addTable(DataBase *db)
+bool FilmRecord::hasTables(DataBase *db)
+{
+	QSqlQuery query = db->newQuery();
+
+	return query.exec("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('Film', 'FilmApart')") && query.next() && (query.value(0).toInt() == 2);
+}
+
+bool FilmRecord::addTables(DataBase *db)
 {
 	QSqlQuery query = db->newQuery();
 
@@ -37,7 +48,44 @@ bool FilmRecord::addTable(DataBase *db)
 		if(made && db->commit()) return true;
 		db->rollback();
 	}
-	return query.exec(QString("CREATE TEMP TABLE Film (entry INTEGER PRIMARY KEY, ") + Fields);
+	return query.exec(QString("CREATE TEMP TABLE Film (entry INTEGER PRIMARY KEY, ") + Fields) && query.exec("CREATE TEMP TABLE FilmApart (one INTEGER NOT NULL, " + QString(ApartFields).arg(QString()));
+}
+
+bool FilmRecord::setApart(DataBase *db, const QList<std::pair<EntryRef, EntryRef>> &films, bool apart)
+{
+	const qsizetype portion = 500;		// a scan may be waiting
+
+	for(qsizetype i = 0; i < films.size(); i += portion) {
+		if(!db->beginTransaction()) return false;
+		QSqlQuery query = db->newQuery();
+		bool	  ok	= query.prepare(apart ? "INSERT OR IGNORE INTO FilmApart (one, other) VALUES (?, ?)" : "DELETE FROM FilmApart WHERE one = ? AND other = ?");
+		for(qsizetype k = i; ok && (k < qMin(films.size(), i + portion)); k++) {
+			const auto &[a, b] = films.at(k);
+			bool first = false, second = false;
+			ok = a.check(db, first) && b.check(db, second);
+			if(!ok || !first || !second || (a.id == b.id)) continue;
+			query.bindValue(0, qMin(a.id, b.id));
+			query.bindValue(1, qMax(a.id, b.id));
+			ok = query.exec();
+		}
+		query.finish();
+		if(!ok || !db->commit()) {
+			db->rollback();
+			return false;
+		}
+	}
+	return true;
+}
+
+bool FilmRecord::loadApart(DataBase *db, QList<Pair> &films)
+{
+	QSqlQuery query = db->newQuery();
+
+	films.clear();
+	query.setForwardOnly(true);
+	if(!query.exec("SELECT one, other FROM FilmApart")) return false;
+	while(query.next()) films << Pair(query.value(0).toLongLong(), query.value(1).toLongLong());
+	return !query.lastError().isValid();
 }
 
 static bool prepareStore(QSqlQuery &query)

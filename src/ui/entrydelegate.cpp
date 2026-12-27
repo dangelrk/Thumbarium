@@ -77,9 +77,11 @@ void EntryDelegate::paintTags(QPainter *painter, const QFont &font, QRect line, 
 	}
 }
 
-// A star for the best copy, a question mark if it may be another film
-void EntryDelegate::paintMark(QPainter *painter, const QFont &font, const QRect &box, bool best)
+// A star for the best copy, a question mark if it may be another film, "not equal" if somebody says so
+void EntryDelegate::paintMark(QPainter *painter, const QFont &font, const QRect &box, const QString &text)
 {
+	const bool best = text.isEmpty();
+
 	painter->setPen(Qt::NoPen);
 	painter->setBrush(best ? QColor(0x1f, 0x8a, 0x5b) : QColor(0xb3, 0x6b, 0x00));
 	painter->drawRoundedRect(box, 4, 4);
@@ -96,7 +98,7 @@ void EntryDelegate::paintMark(QPainter *painter, const QFont &font, const QRect 
 		bold.setBold(true);
 		painter->setFont(bold);
 		painter->setPen(Qt::white);
-		painter->drawText(box, Qt::AlignCenter, "?");
+		painter->drawText(box, Qt::AlignCenter, text);
 		painter->setFont(font);
 	}
 }
@@ -174,7 +176,7 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 		painter->drawText(badge, Qt::AlignCenter, corner);
 	}
 
-	if(item.best || (item.level == Duplicates::Possible)) paintMark(painter, option.font, QRect(picture.topLeft() + QPoint(3, 3), QSize(20, 20)), item.best);
+	if(item.best || (item.level == Duplicates::Possible)) paintMark(painter, option.font, QRect(picture.topLeft() + QPoint(3, 3), QSize(20, 20)), item.apart ? QString(QChar(0x2260)) : item.best ? QString() : QString("?"));
 
 	const QFont small	  = tagFont(option.font);
 	const int	tagHeight = QFontMetrics(small).height() + 2;

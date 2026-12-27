@@ -65,6 +65,12 @@ DuplicatesWin::DuplicatesWin(const FolderTreePointer &tree, const DuplicateChoic
 	mSimilar->setToolTip(tr("Also finds films that only sound alike. They get a question mark."));
 	connect(mSimilar, &QCheckBox::toggled, this, [this](bool on) { mChoice.similar = on; });
 
+	mApart = new QCheckBox(tr("Also show what was marked as &no duplicate"));
+	mApart->setObjectName("apart");
+	mApart->setChecked(mChoice.apart);
+	mApart->setToolTip(tr("Then the menu can take that back for the selected files"));
+	connect(mApart, &QCheckBox::toggled, this, [this](bool on) { mChoice.apart = on; });
+
 	mCount = new QLabel;
 	mCount->setObjectName("count");
 
@@ -74,6 +80,7 @@ DuplicatesWin::DuplicatesWin(const FolderTreePointer &tree, const DuplicateChoic
 	connect(usual, &QPushButton::clicked, this, [this] {
 		mChoice.folders.clear();
 		mSimilar->setChecked(false);
+		mApart->setChecked(false);
 		mExceptions->setPlainText(Duplicates::usualExceptions().join('\n'));
 		refresh();
 	});
@@ -86,6 +93,7 @@ DuplicatesWin::DuplicatesWin(const FolderTreePointer &tree, const DuplicateChoic
 	layout->addWidget(names);
 	layout->addWidget(mExceptions);
 	layout->addWidget(mSimilar);
+	layout->addWidget(mApart);
 	layout->addWidget(mCount);
 	layout->addWidget(buttons);
 	refresh();

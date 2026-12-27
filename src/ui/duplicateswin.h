@@ -35,6 +35,7 @@ class DuplicatesWin : public QDialog
 		QTreeWidget	   *mFolders;
 		QPlainTextEdit *mExceptions;
 		QCheckBox	   *mSimilar;
+		QCheckBox	   *mApart;
 		QLabel		   *mCount;
 
 		void addChildren(QTreeWidgetItem *item, int node);

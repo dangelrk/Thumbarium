@@ -54,7 +54,9 @@ namespace Duplicates
 	// Those of these titles that are like another one, to load only their films
 	QSet<QString> alike(const QStringList &keys, const std::function<bool()> &stop = [] { return false; });
 
-	QList<Group> find(const QList<Film> &films, bool similar = false, const std::function<bool()> &stop = [] { return false; });
+	// "apart": places of two that are never in the same group
+	typedef QList<std::pair<qsizetype, qsizetype>> Pairs;
+	QList<Group> find(const QList<Film> &films, bool similar = false, const Pairs &apart = {}, const std::function<bool()> &stop = [] { return false; });
 
 	// Names of folders with series, whose files are called the same everywhere
 	QStringList usualExceptions();

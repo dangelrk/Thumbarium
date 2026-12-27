@@ -187,9 +187,8 @@ bool DataBase::open(const QString &password)
 		resetSettings();
 		if((result == Cipher::Ready) && mSettings->load(this)) {
 			QSqlQuery  query(mHandle);
-			const bool films = query.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Film'") && query.next();
-			query.finish();
-			if(query.exec("COMMIT") && prepareConnection(query) && (films || FilmRecord::addTable(this))) return true;
+			const bool films = FilmRecord::hasTables(this);
+			if(query.exec("COMMIT") && prepareConnection(query) && (films || FilmRecord::addTables(this))) return true;
 			mError = query.lastError().text();
 			mBusy  = isBusyCode(query.lastError().nativeErrorCode());
 			query.clear();

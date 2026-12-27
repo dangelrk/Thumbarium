@@ -136,6 +136,14 @@ Fernsehen (HDTV, TVRIP), Fassung
 mkv vor mp4 vor avi. Auflösung, Codec und Ton kommen aus der Datei. Nur wo sie noch nicht gelesen
 ist, zählt der Name.
 
+### Kein Duplikat
+
+„Kein Duplikat“ trennt die ausgewählten Dateien vom Rest ihrer Gruppe. Ist die ganze Gruppe
+ausgewählt, sind alle voneinander verschieden. Das steht im Katalog (Tabelle `FilmApart`, Paare von
+Dateien), zieht also mit ihm um. Eine dritte Kopie bringt zwei getrennte nicht wieder zusammen. Mit
+„Auch zeigen, was als ‚kein Duplikat‘ markiert ist“ im Fenster „Ordner wählen“ erscheinen sie wieder,
+mit dem Zeichen ≠, und „Doch ein Duplikat“ nimmt es zurück.
+
 ## 6. Umsetzung
 
 - `src/core/filmtitle`: Name zu Titel, Jahr, Fassung und Zahlen, ohne
@@ -171,8 +179,6 @@ ist, zählt der Name.
 
 ## Später
 
-- „Kein Duplikat“ merken, wie die Ignorierliste. In den Einstellungen bliebe das Format gleich,
-  aber beim Umzug des Katalogs ginge es verloren. Im Katalog bräuchte es ein neues Format.
 - Eigenes Namensschema je Auswahl, etwa `{Titel} ({Jahr}) {Rest}`, mit Vorschau an echten Dateien.
   Was nicht passt, erkennt weiter das Programm. Dazu eigene Wörter, die nicht zum Titel gehören.
 - Doppelte Serien, siehe unten.

@@ -862,7 +862,15 @@ void EntryModel::startDuplicates(bool quietly)
 		Hits		hits;
 		bool		more = false;
 		if(!search.tooComplex) {
-			const QList<Duplicates::Group> groups = Duplicates::find(films, choice.similar, [&reading] { return reading.isStopped(); });
+			QList<FilmRecord::Pair> apart;
+			if(!FilmRecord::loadApart(&reading.db, apart)) return false;
+			QHash<DataBase::Id, qsizetype> places;
+			for(const auto &pair : std::as_const(apart)) for(DataBase::Id id : {pair.first, pair.second}) places.insert(id, -1);
+			for(qsizetype i = 0; !places.isEmpty() && (i < items.size()); i++) if(places.contains(items.at(i).id)) places[items.at(i).id] = i;
+			Duplicates::Pairs different;
+			for(const auto &pair : std::as_const(apart)) if((places.value(pair.first) >= 0) && (places.value(pair.second) >= 0)) different << std::pair(places.value(pair.first), places.value(pair.second));
+
+			const QList<Duplicates::Group> groups = Duplicates::find(films, choice.similar, choice.apart ? Duplicates::Pairs() : different, [&reading] { return reading.isStopped(); });
 			if(reading.isStopped()) return false;
 			int number = 0;
 			for(const Duplicates::Group &group : groups) {
@@ -878,6 +886,11 @@ void EntryModel::startDuplicates(bool quietly)
 					item.group = number;
 					item.level = copy.level;
 					item.best  = (copy.film == group.copies.constFirst().film);
+					item.apart = choice.apart && std::any_of(different.cbegin(), different.cend(), [&](const auto &pair) {
+						const qsizetype other = (pair.first == copy.film) ? pair.second : (pair.second == copy.film) ? pair.first : -1;
+						return (other >= 0) && std::any_of(group.copies.cbegin(), group.copies.cend(), [other](const Duplicates::Copy &one) { return one.film == other; });
+					});
+					if(item.apart && !item.best) item.level = Duplicates::Possible;
 					result << item;
 				}
 			}
@@ -936,6 +949,21 @@ QStringList EntryModel::lostWithout(const QSet<DataBase::Id> &files) const
 		else if(item.level != Duplicates::Possible) left.certain = true;
 	}
 	for(const Left &left : std::as_const(groups)) if(left.touched && !left.certain) result << left.name;
+	return result;
+}
+
+QList<std::pair<EntryRef, EntryRef>> EntryModel::pairs(const QSet<DataBase::Id> &files) const
+{
+	QMap<int, std::pair<QList<EntryRef>, QList<EntryRef>>> groups;		// chosen ones and the rest
+	QList<std::pair<EntryRef, EntryRef>>				   result;
+
+	for(const Item &item : mItems) if(item.group != 0) (files.contains(item.id) ? groups[item.group].first : groups[item.group].second) << item.ref();
+	for(const auto &[chosen, rest] : std::as_const(groups)) {
+		for(qsizetype i = 0; i < chosen.size(); i++) {
+			if(rest.isEmpty()) for(qsizetype k = i + 1; k < chosen.size(); k++) result << std::pair(chosen.at(i), chosen.at(k));
+			else			   for(const EntryRef &other : rest) result << std::pair(chosen.at(i), other);
+		}
+	}
 	return result;
 }
 
@@ -1052,6 +1080,7 @@ void EntryModel::refresh(int first, int last)
 				shown.group	 = before.group;
 				shown.level	 = before.level;
 				shown.best	 = before.best;
+				shown.apart	 = before.apart;
 				shown.shaded = before.shaded;
 				emit dataChanged(index(row), index(row));
 				emit itemRefreshed(item.id);
@@ -1107,7 +1136,7 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 		case Qt::ToolTipRole: {
 			// a name may look like HTML
 			const QString path = isSearch() ? mTree->path(entry.folder) : QString();
-			const QString note = entry.best ? tr("Probably the best copy") : (entry.level == Duplicates::Possible) ? tr("Perhaps another film or another version") : QString();
+			const QString note = entry.apart ? tr("Marked as no duplicate") : entry.best ? tr("Probably the best copy") : (entry.level == Duplicates::Possible) ? tr("Perhaps another film or another version") : QString();
 			const QString away = data(index, OfflineRole).toBool() ? tr("The medium is not connected") : QString();
 			return "<span>" + entry.name.toHtmlEscaped() + (path.isEmpty() ? QString() : "<br>" + path.toHtmlEscaped()) + (note.isEmpty() ? QString() : "<br><i>" + note.toHtmlEscaped() + "</i>") + (away.isEmpty() ? QString() : "<br><i>" + away.toHtmlEscaped() + "</i>") + "</span>";
 		}

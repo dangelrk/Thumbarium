@@ -98,6 +98,7 @@ class MainWin : public QMainWindow
 		void showPreview();
 		void chooseDuplicates();		// which folders
 		void selectSurplus();
+		void markApart(bool apart);
 		void lookForMedia();			// which of the duplicate films can be deleted now
 		void goUp();
 		void openOriginal();
@@ -215,7 +216,7 @@ class MainWin : public QMainWindow
 
 		QMenu	*mStart;
 		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
-		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mChooseFolders, *mSelectSurplus, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
+		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mChooseFolders, *mSelectSurplus, *mApart, *mTogetherAgain, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
 		void		 createActions();

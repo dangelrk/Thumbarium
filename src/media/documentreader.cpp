@@ -12,6 +12,7 @@
 #include <QProcess>
 #include <QThread>
 
+#include <clocale>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -256,6 +257,12 @@ int DocumentReader::help()
 	_setmode(_fileno(stdin), _O_BINARY);
 	_setmode(_fileno(stdout), _O_BINARY);
 	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);		// no window if it crashes
+#endif
+
+#ifndef Q_OS_WIN
+	// libarchive gives no name at all to a file whose name does not fit into the character
+	// set of the system, and before QApplication that is plain ASCII
+	for(const char *name : {"C.UTF-8", "en_US.UTF-8", "UTF-8"}) if(std::setlocale(LC_CTYPE, name) != nullptr) break;
 #endif
 
 	// the file may be large: directly to its place, without a second copy

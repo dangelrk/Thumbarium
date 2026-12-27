@@ -848,6 +848,12 @@ void TestMedia::comics_data()
 	QTest::newRow("rar 5") << "b.cbr" << TestFiles::rar5(pages) << "cbr";
 	QTest::newRow("zip with the wrong name") << "c.cbr" << TestFiles::zip(pages) << "cbz";
 	QTest::newRow("rar with the wrong name") << "c.cbz" << TestFiles::rar5(pages) << "cbr";
+	// names that are not only English, whatever language the system has
+	const QString chapter = QString::fromUtf8("\u7b2c\u4e00\u8a71/"), bear = QString::fromUtf8("B\u00e4r ");
+	QTest::newRow("rar 4, Japanese") << "e.cbr" << TestFiles::rar4({{TestFiles::rarName(chapter + "3.png"), other}, {TestFiles::rarName(chapter + "1.jpg"), first}, {TestFiles::rarName(chapter + "2.png"), other}}, 0x200) << "cbr";
+	QTest::newRow("rar 4, umlauts") << "f.cbr" << TestFiles::rar4({{TestFiles::rarName(bear + "3.png"), other}, {TestFiles::rarName(bear + "1.jpg"), first}, {TestFiles::rarName(bear + "2.png"), other}}, 0x200) << "cbr";
+	QTest::newRow("rar 4, old umlauts") << "g.cbr" << TestFiles::rar4({{"B\x84r 3.png", other}, {"B\x84r 1.jpg", first}, {"B\x84r 2.png", other}}) << "cbr";
+	QTest::newRow("rar 5, Japanese") << "h.cbr" << TestFiles::rar5({{(chapter + "3.png").toUtf8(), other}, {(chapter + "1.jpg").toUtf8(), first}, {(chapter + "2.png").toUtf8(), other}}) << "cbr";
 	// the first one of a solid file can be read alone, all pages have to be counted
 	QTest::newRow("solid") << "d.cbr" << TestFiles::rar4({{"1.jpg", first}, {"2.png", other}, {"3.png", other}}, 0x10) << "cbr";
 }

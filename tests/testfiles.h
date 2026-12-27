@@ -363,8 +363,21 @@ namespace TestFiles
 		return ~crc;
 	}
 
-	// RAR 4, not compressed. "flags" are for all files behind the first one (0x10: solid) or,
-	// if they are for a password (0x04), for all.
+	// The name of a file in RAR 4 (flag 0x200): something for old programs, and behind a zero Unicode
+	inline QByteArray rarName(const QString &name)
+	{
+		QByteArray plain, data(1, '\0');
+		for(qsizetype i = 0; i < name.size(); i++) {
+			const ushort code = name.at(i).unicode();
+			plain += (code < 0x80) ? static_cast<char>(code) : '_';
+			if(i % 4 == 0) data += '\xaa';		// the next four have two bytes each
+			data += word(code);
+		}
+		return plain + '\0' + data;
+	}
+
+	// RAR 4, not compressed. "flags" are for all files, 0x10 (solid) and 0x100 only for those
+	// behind the first one.
 	inline QByteArray rar4(const QList<QPair<QByteArray, QByteArray>> &files, quint16 flags = 0)
 	{
 		const auto block = [](const QByteArray &rest) { return word(static_cast<quint16>(crc32(rest) & 0xffff)) + rest; };
@@ -372,7 +385,7 @@ namespace TestFiles
 		bool	   first = true;
 		for(const auto &file : files) {
 			const quint32 size = static_cast<quint32>(file.second.size());
-			data += block(QByteArray(1, 0x74) + word(0x8000 | ((first && !(flags & 0x04)) ? 0 : flags)) + word(static_cast<quint16>(32 + file.first.size())) + number(size) + number(size) + QByteArray(1, 2)
+			data += block(QByteArray(1, 0x74) + word(0x8000 | (first ? (flags & ~0x110) : flags)) + word(static_cast<quint16>(32 + file.first.size())) + number(size) + number(size) + QByteArray(1, 2)
 						  + number(crc32(file.second)) + number(0x5a215000) + QByteArray(1, 20) + QByteArray(1, 0x30) + word(static_cast<quint16>(file.first.size())) + number(0x20) + file.first) + file.second;
 			first = false;
 		}

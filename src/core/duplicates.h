@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#pragma once
+
+#include <QByteArray>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <functional>
+
+// Finds films that are there more than once. Nothing is stored: whoever has lost its last
+// partner is no longer found the next time.
+namespace Duplicates
+{
+	struct Film {
+		QString	   name;
+		QString	   folder;			// "Video 1/Movies/A", with its medium
+		QByteArray fingerprint;		// may be empty, as all below may be unknown
+		qint64	   size		= 0;
+		qint64	   duration = 0;	// ms
+		int		   width	= 0;
+		int		   height	= 0;
+		QString	   codec;			// as FFmpeg calls it
+		QString	   audio;			// codec of the track that counts
+		bool	   failed	= false;	// cannot be read
+	};
+
+	enum Level {
+		Different,
+		Possible,		// a similar title, or another length or year
+		Likely,			// the length or the year of one is unknown
+		Certain,		// title, year and length
+		Same			// the same file, whatever it is called
+	};
+
+	struct Copy {
+		qsizetype film	= 0;		// its place in the list
+		Level	  level = Same;		// compared with the best one, never Different
+	};
+	struct Group {
+		QString		title;
+		QList<Copy> copies;			// the best one first, at least two
+		Level		level = Same;	// the lowest one
+	};
+
+	// "similar": also titles with typing errors, always Possible
+	QList<Group> find(const QList<Film> &films, bool similar = false, const std::function<bool()> &stop = [] { return false; });
+
+	// Folders with series, whose files all have the same names. "folder" as in Film.
+	QStringList usualExceptions();
+	bool		isExcepted(const QString &folder, const QStringList &names);
+}

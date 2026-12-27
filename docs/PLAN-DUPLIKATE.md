@@ -1,6 +1,6 @@
 # Plan: doppelte Filme finden
 
-Stand: Dezember 2026. Schritt 1 ist umgesetzt.
+Stand: Dezember 2026. Schritt 1 und 2 sind umgesetzt.
 
 Eine Ansicht zeigt alle Filme, die es mehrfach gibt, mit Vorschaubildern und über alle Medien
 hinweg. Im Bearbeitungsmodus lassen sie sich dort löschen. Wer keinen Partner mehr hat,
@@ -16,15 +16,16 @@ Verglichen werden nur Videos (`GT_VIDEO`), über alle Medien des Katalogs hinweg
 dazugehören, legt der Benutzer fest, siehe Abschnitt 2. Dort gilt jedes Video als Film.
 
 Besteht ein Name nur aus einer Folgennummer (`S01E02.mkv`, `1x02.mkv`), hat er keinen Titel und
-wird nur über den Fingerabdruck verglichen. Das betrifft Platten ohne Serienordner, etwa mit Dokus
-und Shows.
+wird nur über den Fingerabdruck verglichen. Dasselbe gilt für `101.mkv`, wenn die meisten Dateien
+im Ordner so heißen; ein einzelner Film darf `300` heißen. Das betrifft Platten ohne Serienordner,
+etwa mit Dokus und Shows.
 
 | Stufe | Bedingung |
 |---|---|
 | gleiche Datei | Größe und Fingerabdruck gleich, auch bei anderem Namen |
 | sicher | gleicher Titel, Jahr gleich oder überall ohne, Länge passt |
 | wahrscheinlich | gleicher Titel, aber Jahr nur bei einem Teil oder Länge unbekannt |
-| möglich | ähnlicher Titel (Tippfehler), oder gleicher Titel bei anderer Länge oder anderem Jahr |
+| möglich | ähnlicher Titel (Tippfehler), oder gleicher Titel bei anderer Länge, oder anderes Jahr bei gleicher Länge |
 
 - Titel wie in DupeMovies: ohne Auflösung, Codec, Ton, Fassung und Quelle, Umlaute
   vereinheitlicht, römische Zahlen, Jahr getrennt. `Alien 3` bleibt etwas anderes als `Alien`.
@@ -33,7 +34,8 @@ und Shows.
 - Eine längere Fassung (Extended, Director's Cut) ist ein Duplikat, aber nur „möglich“. Meist ist
   sie die, die man behalten will, deshalb steht sie bei der Bewertung vor der Auflösung.
 - `CD1` und `CD2` desselben Films sind keine Partner.
-- 2D und 3D sind verschiedene Filme.
+- 2D und 3D sind verschiedene Filme, ebenso Neuverfilmungen (anderes Jahr und andere oder unbekannte
+  Länge). Eine Kopie ohne Jahr kann zwei davon in eine Gruppe bringen, dann als „möglich“.
 
 ### Anders als in DupeMovies
 
@@ -116,7 +118,8 @@ Größe und Datum. Dazu kommt:
 
 ### Welche ist die beste?
 
-Der Reihe nach: lesbar, vollständig, nicht in einem Ordner `preview`, kein Line Dubbed, Fassung
+Der Reihe nach: lesbar, vollständig, nicht in einem Ordner `preview`, kein Line Dubbed, nicht aus dem
+Fernsehen (HDTV, TVRIP), Fassung
 (Uncut, Extended ... vor ohne Angabe vor Cut), Auflösung, H.265 oder AV1 vor H.264 vor älteren, Ton,
 mkv vor mp4 vor avi. Auflösung, Codec und Ton kommen aus der Datei. Nur wo sie noch nicht gelesen
 ist, zählt der Name.
@@ -140,6 +143,7 @@ ist, zählt der Name.
 
 1. Sortieren nach Auflösung, Ton und Codec, nützt sofort überall (erledigt)
 2. `filmtitle` und `duplicates` mit Tests, Vergleich mit DupeMovies an den echten Listen
+   (erledigt)
 3. Ansicht mit Gruppen, Marke, Statuszeile und Verschwinden nach dem Löschen, vorerst mit den
    vorgeschlagenen Ordnernamen
 4. Fenster „Ordner wählen“

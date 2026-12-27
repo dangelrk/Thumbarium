@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Ronny Krueger
+
+#include "duplicates.h"
+#include "filmtitle.h"
+
+#include <QtTest>
+
+using namespace Duplicates;
+
+class TestDuplicates : public QObject
+{
+	Q_OBJECT
+
+	private slots:
+		void titles_data();
+		void titles();
+		void copies();
+		void similarity();
+		void levels();
+		void groups();
+		void lastOneDisappears();
+		void bestCopy();
+		void similarTitles();
+		void exceptions();
+};
+
+static Film film(const QString &name, int minutes = 0, const QString &folder = "Movies")
+{
+	Film result;
+	result.name		= name;
+	result.folder	= folder;
+	result.duration = minutes * 60000LL;
+	return result;
+}
+
+static QStringList namesOf(const QList<Film> &films, const Group &group)
+{
+	QStringList result;
+	for(const Copy &copy : group.copies) result << films.at(copy.film).name;
+	return result;
+}
+
+void TestDuplicates::titles_data()
+{
+	QTest::addColumn<QString>("name");
+	QTest::addColumn<QString>("key");
+	QTest::addColumn<int>("year");
+
+	QTest::newRow("tags") << "Alien AC3 1080p x265.mkv" << "alien" << 0;
+	QTest::newRow("sequel") << "Alien 3 AC3 1080p.mkv" << "alien 3" << 0;
+	QTest::newRow("and") << "Fast & Furious 8.mkv" << "fast und furious 8" << 0;
+	QTest::newRow("and 2") << "Fast and Furious 8 AC3.mkv" << "fast und furious 8" << 0;
+	QTest::newRow("roman") << "Rocky II AC3.avi" << "rocky 2" << 0;
+	QTest::newRow("first") << "Arthur 1 - Kein Kind.mkv" << "arthur kein kind" << 0;
+	QTest::newRow("umlaut") << QString::fromUtf8("Gl\u00e4ubige.mkv") << "glaeubige" << 0;
+	QTest::newRow("umlaut, macOS") << QString::fromUtf8("Gla\u0308ubige.mkv") << "glaeubige" << 0;
+	QTest::newRow("part of a word") << QString::fromUtf8("Der J\u00e4ger AC3.mkv") << "der jaeger" << 0;
+	QTest::newRow("year") << QString::fromUtf8("3 Engel f\u00fcr Charlie (2019) AC3 1080p.mkv") << "3 engel fuer charlie" << 2019;
+	QTest::newRow("year alone") << "1984 AC3 1080p.mkv" << "1984" << 0;
+	QTest::newRow("year in front") << "2001 Maniacs UNCUT AC3 1080p.mkv" << "2001 maniacs" << 0;
+	QTest::newRow("future") << "Blade Runner 2049 AC3.mkv" << "blade runner 2049" << 0;
+	QTest::newRow("DC") << "DC League of Super-Pets AC3 1080p.mkv" << "dc league of super pets" << 0;
+	QTest::newRow("scene") << "Der.Film.2018.German.DL.1080p.BluRay.x265-WHO.mkv" << "der film" << 2018;
+	QTest::newRow("hyphen") << "The.X-Men.mkv" << "the 10 men" << 0;
+	QTest::newRow("only tags") << "AI AC3 1080p.mkv" << "ai ac3 1080p" << 0;
+	QTest::newRow("episode") << "S01E02.mkv" << "" << 0;
+	QTest::newRow("episode 2") << "1x02 720p.mkv" << "" << 0;
+	QTest::newRow("episode 3") << "title01.mkv" << "" << 0;
+	QTest::newRow("half") << "Der Film - Teil 1 AC3.mkv" << "der film teil 1" << 0;
+	QTest::newRow("without p") << "The lost Future AC3 720.mkv" << "the lost future" << 0;
+	QTest::newRow("one letter") << "X AC3 1080p.mkv" << "x" << 0;
+	QTest::newRow("Japanese") << QString::fromUtf8("\u304c\u3093 1080p.mkv") << QString::fromUtf8("\u304c\u3093").normalized(QString::NormalizationForm_KD) << 0;
+	QTest::newRow("nothing") << ".mkv" << "mkv" << 0;
+}
+
+void TestDuplicates::titles()
+{
+	QFETCH(QString, name);
+	QFETCH(QString, key);
+	QFETCH(int, year);
+
+	const FilmTitle title = FilmTitle::of(name);
+	QCOMPARE(title.key, key);
+	QCOMPARE(title.year, year);
+}
+
+void TestDuplicates::copies()
+{
+	QVERIFY(!FilmTitle::of("DC League of Super-Pets AC3.mkv").edition);
+	QVERIFY(FilmTitle::of("Terminator 2 DC AC3 720p.mkv").edition);
+	QVERIFY(FilmTitle::of("Asterix 3DHSBS AC3 1080p.mkv").threeD);
+	QVERIFY(FilmTitle::of("Sully LD 720p.mkv").lineDubbed);
+	QVERIFY(FilmTitle::of("X TVRIP AC3.mkv").recorded);
+	QVERIFY(!FilmTitle::of("A Trip to the Moon AC3.mkv").recorded);
+	QVERIFY(FilmTitle::of("Der Pate CD2.avi").part == 2);
+	QCOMPARE(FilmTitle::of("Der Pate CD2.avi").key, QString("der pate"));
+	QCOMPARE(FilmTitle::of("X DTS 720p x265.mkv").audio, QString("dts"));
+	QCOMPARE(FilmTitle::of("X DTS 720p x265.mkv").codec, QString("hevc"));
+	QCOMPARE(FilmTitle::of("X DTS 720p x265.mkv").lines, 720);
+}
+
+void TestDuplicates::similarity()
+{
+	QCOMPARE(FilmTitle::similarity("alien", "alien"), 1.0);
+	QVERIFY(FilmTitle::similarity("schweigen der laemmer", "schweigen der lemmer") > 0.9);
+	QCOMPARE(FilmTitle::similarity("rocky 2", "rocky 3"), 0.0);
+	QCOMPARE(FilmTitle::similarity("nonstop nonsens t01", "nonstop nonsens t02"), 0.0);
+	QCOMPARE(FilmTitle::similarity("ranch s01e02", "ranch s02e01"), 0.0);
+	QCOMPARE(FilmTitle::similarity("", "a"), 0.0);
+}
+
+void TestDuplicates::levels()
+{
+	const auto level = [](const Film &a, const Film &b) {
+		const QList<Group> groups = find({a, b});
+		return groups.isEmpty() ? Different : groups.constFirst().level;
+	};
+
+	QCOMPARE(level(film("Alien.mkv", 117), film("Alien 720p.avi", 116)), Certain);
+	QCOMPARE(level(film("Alien.mkv", 117), film("Alien.avi", 112)), Certain);			// PAL
+	QCOMPARE(level(film("Alien.mkv", 117), film("Alien DC.mkv", 137)), Possible);
+	QCOMPARE(level(film("Alien.mkv", 117), film("Alien.avi")), Likely);
+	QCOMPARE(level(film("Alien (1979).mkv", 117), film("Alien.avi", 117)), Likely);
+	QCOMPARE(level(film("Kin 2018.mkv", 100), film("Kin 1999.avi", 80)), Different);
+	QCOMPARE(level(film("Kin 2018.mkv", 100), film("Kin 2019.avi", 100)), Possible);
+	QCOMPARE(level(film("Alien.mkv", 117), film("Alien 3.mkv", 117)), Different);
+	QCOMPARE(level(film("Asterix.mkv", 90), film("Asterix 3D.mkv", 90)), Different);
+	QCOMPARE(level(film("Der Pate CD1.avi", 80), film("Der Pate CD2.avi", 80)), Different);
+	QCOMPARE(level(film("S01E01.mkv", 45), film("S01E01.mkv", 45)), Different);
+
+	Film a = film("Alien.mkv", 117), b = film("unknown.mkv", 117);
+	a.fingerprint = b.fingerprint = "x";
+	a.size = b.size = 1000;
+	QCOMPARE(level(a, b), Same);
+	b.size = 1001;
+	QCOMPARE(level(a, b), Different);
+}
+
+void TestDuplicates::groups()
+{
+	const QList<Film>  films  = {film("Alien AC3 720p.mkv", 117), film("Alien 3.mkv", 114), film("Der Pate CD1.avi", 80), film("Alien UNCUT AC3 1080p x265.mkv", 117), film("Der Pate CD2.avi", 90), film("Der Pate.mkv", 170), film("Allein.mkv", 90)};
+	const QList<Group> groups = find(films);
+	QCOMPARE(groups.size(), 2);
+	QCOMPARE(namesOf(films, groups.at(0)), QStringList({"Alien UNCUT AC3 1080p x265.mkv", "Alien AC3 720p.mkv"}));
+	QCOMPARE(groups.at(0).title, QString("Alien"));
+	QCOMPARE(groups.at(1).copies.size(), 3);		// both halves belong to the whole one
+	QCOMPARE(groups.at(1).level, Possible);
+	// numbered files of two series, but a film may have a number for a name
+	const auto in = [](const QString &name, const QString &folder) { return film(name, 45, folder); };
+	QVERIFY(find({in("101.mkv", "a"), in("102.mkv", "a"), in("103.mkv", "a"), in("101.mkv", "b"), in("102.mkv", "b"), in("103.mkv", "b")}).isEmpty());
+	QCOMPARE(find({in("300.mkv", "a"), in("Alien.mkv", "a"), in("300 720p.mkv", "b"), in("1984.mkv", "b")}).size(), 1);
+	QVERIFY(find({}).isEmpty());
+	QVERIFY(find(films, true, [] { return true; }).isEmpty());
+}
+
+// Any three of four are gone
+void TestDuplicates::lastOneDisappears()
+{
+	const QList<Film> four = {film("Alien.mkv", 117), film("Alien 720p.mkv", 117), film("Alien 1080p.mkv", 117), film("Alien.avi", 117)};
+	QCOMPARE(find(four).constFirst().copies.size(), 4);
+	for(qsizetype i = 0; i < four.size(); i++) QVERIFY(find({four.at(i)}).isEmpty());
+	QCOMPARE(find(four.mid(2)).constFirst().copies.size(), 2);
+}
+
+void TestDuplicates::bestCopy()
+{
+	// the first one is better
+	const QList<std::pair<QString, QString>> pairs = {{"X AC3 1080p x265.mkv", "X AC3 1080p.mkv"}, {"X AC3 1080p.mkv", "X AC3 720p.mkv"}, {"X AC3 720p.mkv", "X AC3.mkv"}, {"X AC3 1080p.mkv", "X MP3 1080p.mkv"},
+		{"X AAC 1080p.mkv", "X MP3 1080p.mkv"}, {"X UNCUT AC3 720p.mkv", "X AC3 1080p.mkv"}, {"X RM AC3 1080p.mkv", "X AC3 1080p.mkv"}, {"X AC3 720p.mkv", "X LD 1080p x265.mkv"}, {"X AC3 1080p.mkv", "X CUT AC3 1080p.mkv"},
+		{"X AC3 720p.mkv", "X HDTV AC3 1080p x265.mkv"}, {"X AC3.mkv", "X TVRIP AC3 1080p.mkv"}, {"X AC3 720p.mkv", "X DVD AC3.mkv"}, {"X AC3.mkv", "X AC3.mp4"}, {"X AC3.mp4", "X AC3.avi"}, {"X AC3.mkv", "X AC3 1080p (incomplete).mkv"}};
+	for(const auto &pair : pairs) {
+		const QList<Film> films = {film(pair.second), film(pair.first)};
+		const QList<Group> groups = find(films);
+		QVERIFY2(groups.size() == 1, qPrintable(pair.first));
+		QVERIFY2(groups.constFirst().copies.constFirst().film == 1, qPrintable(pair.first + " / " + pair.second));
+	}
+
+	// what is in the file counts more than its name
+	Film a = film("X 1080p.mkv"), b = film("X 720p.mkv");
+	a.width = 1280;	a.height = 536;
+	b.width = 1920;	b.height = 800;
+	QCOMPARE(find({a, b}).constFirst().copies.constFirst().film, 1);
+	QCOMPARE(find({film("X 1080p.mkv", 0, "preview"), film("X.mkv")}).constFirst().copies.constFirst().film, 1);
+	a.failed = false;
+	b.failed = true;
+	QCOMPARE(find({a, b}).constFirst().copies.constFirst().film, 0);
+}
+
+void TestDuplicates::similarTitles()
+{
+	const QList<Film> films = {film(QString::fromUtf8("Das Schweigen der L\u00e4mmer.mkv"), 118), film("Das Schweigen der Lemmer.avi", 118)};
+	QVERIFY(find(films).isEmpty());
+	QCOMPARE(find(films, true).size(), 1);
+	QCOMPARE(find(films, true).constFirst().level, Possible);
+
+	// each is like the next one, but the first is not like the last
+	const QList<Film> chain = {film("Film abcdefghijkl.mkv"), film("Film abcdefghijky.mkv"), film("Film abcdefghijzy.mkv")};
+	const QList<Group> groups = find(chain, true);
+	QCOMPARE(groups.size(), 1);
+	QCOMPARE(groups.constFirst().copies.size(), 2);
+
+	QList<Film> episodes;
+	for(int i = 0; i < 28; i++) episodes << film(QString("Nonstop Nonsens t%1.mkv").arg(i, 2, 10, QChar('0')));
+	QVERIFY(find(episodes, true).isEmpty());
+}
+
+void TestDuplicates::exceptions()
+{
+	QVERIFY(isExcepted("Series/Airwolf/S1", usualExceptions()));
+	QVERIFY(isExcepted("x/series TO check/Airwolf", usualExceptions()));
+	QVERIFY(!isExcepted("Movies/Series of Dreams", usualExceptions()));
+	QVERIFY(!isExcepted("", usualExceptions()));
+}
+
+QTEST_GUILESS_MAIN(TestDuplicates)
+#include "tst_duplicates.moc"

@@ -1,6 +1,6 @@
 # Plan: doppelte Filme finden
 
-Stand: Dezember 2026. Begonnen mit Schritt 1.
+Stand: Dezember 2026. Schritt 1 ist umgesetzt.
 
 Eine Ansicht zeigt alle Filme, die es mehrfach gibt, mit Vorschaubildern und über alle Medien
 hinweg. Im Bearbeitungsmodus lassen sie sich dort löschen. Wer keinen Partner mehr hat,
@@ -12,9 +12,8 @@ Listen: echte Auflösung, Codec, Tonspuren, Länge, Größe und Fingerabdruck.
 
 ## 1. Was gilt als doppelt?
 
-Verglichen werden nur Filme (`GT_VIDEO`) im ganzen Katalog. Als Film gilt jedes Video, das nicht
-unterhalb eines Serienordners liegt: `Series`, `Series to check`, `Series to watch`, `Serien`,
-ohne Rücksicht auf Groß- und Kleinschreibung und an jeder Stelle im Pfad. Mehr wird nicht geraten.
+Verglichen werden nur Videos (`GT_VIDEO`), über alle Medien des Katalogs hinweg. Welche Ordner
+dazugehören, legt der Benutzer fest, siehe Abschnitt 2. Dort gilt jedes Video als Film.
 
 Besteht ein Name nur aus einer Folgennummer (`S01E02.mkv`, `1x02.mkv`), hat er keinen Titel und
 wird nur über den Fingerabdruck verglichen. Das betrifft Platten ohne Serienordner, etwa mit Dokus
@@ -49,7 +48,27 @@ Platten. Die drei größten sind Fehltreffer: 28 Folgen „Nonstop Nonsens t00, 
 Ähnliche Titel sind anfangs ausgeschaltet („Auch ähnliche Titel“). Gleiche Titel allein
 liefern dort 866 Gruppen.
 
-## 2. Die Ansicht
+## 2. Was wird verglichen?
+
+Jeder ordnet seine Platten anders, feste Ordnernamen im Programm passen nur zufällig. Deshalb
+öffnet „Doppelte Filme“ beim ersten Mal ein Fenster, später ist es über „Ordner wählen“ erreichbar:
+
+- Ein Baum aller Medien und Ordner mit Häkchen. Ein Häkchen gilt für alles darunter, einzelne
+  Unterordner lassen sich wieder ausnehmen.
+- Eine Liste von Ordnernamen, die überall ausgenommen sind, auch auf Medien, die erst später
+  dazukommen. Groß- und Kleinschreibung zählt nicht. Vorgeschlagen werden `Series`,
+  `Series to check`, `Series to watch` und `Serien`.
+- Ohne eigene Auswahl ist alles angekreuzt außer diesen Namen. Wer nichts einstellt, bekommt also
+  trotzdem ein brauchbares Ergebnis.
+- Darunter steht, wie viele Filme das sind.
+
+Gemerkt wird die Auswahl in den Einstellungen des Programms, je Katalog wie die Aufträge. Medien
+werden dort über `Folder.token` und den Pfad darin festgehalten, denn Nummern werden wieder vergeben.
+
+Ein eigenes Namensschema kommt später, siehe unten. Die Ordner lösen den größten Teil des Problems,
+und die eingebaute Erkennung ist bei Filmen schon brauchbar.
+
+## 3. Die Ansicht
 
 - Neuer Eintrag „Doppelte Filme“ in der Liste der Dateitypen, dazu ein Menüpunkt. Es ist also eine
   Suche wie jede andere, mit denselben Kacheln, Vorschaubildern und Details.
@@ -68,7 +87,7 @@ Umbenennen oder Auffrischen geschieht das neu. Von vier gleichen Filmen drei gel
 hat keinen Partner mehr und fehlt. Was sich nicht löschen ließ (Platte nicht angeschlossen),
 bleibt mit seiner Gruppe stehen. Die Stelle in der Liste bleibt erhalten.
 
-## 3. Sortieren
+## 4. Sortieren
 
 Neu in jeder Ansicht: „Nach Auflösung“, „Nach Ton“ und „Nach Codec“, neben Name, Datum, Größe,
 Typ und Länge.
@@ -84,7 +103,7 @@ Bei doppelten Filmen bleiben die Gruppen zusammen: Der Schlüssel ordnet die Kop
 und die Gruppen richten sich nach ihrer ersten Kopie. „Gruppen zusammenhalten“ lässt sich
 abschalten, dann ist es eine einfache Liste, in der trotzdem nur Duplikate stehen.
 
-## 4. Löschen
+## 5. Löschen
 
 Alles bleibt, wie es ist: Bearbeitungsmodus, Rückfrage, Papierkorb, `OriginalJob` prüft Medium,
 Größe und Datum. Dazu kommt:
@@ -102,9 +121,9 @@ Der Reihe nach: lesbar, vollständig, nicht in einem Ordner `preview`, kein Line
 mkv vor mp4 vor avi. Auflösung, Codec und Ton kommen aus der Datei. Nur wo sie noch nicht gelesen
 ist, zählt der Name.
 
-## 5. Umsetzung
+## 6. Umsetzung
 
-- `src/core/filmtitle`: Name zu Titel, Jahr, Fassung und Zahlen, dazu Serienordner ja oder nein. Ohne
+- `src/core/filmtitle`: Name zu Titel, Jahr, Fassung und Zahlen, ohne
   Datenbank und Oberfläche, daher leicht zu testen. Die Beispiele aus den Tests von DupeMovies
   kommen mit.
 - `src/core/duplicates`: Gruppen, Stufe und beste Kopie aus einer Liste von Filmen.
@@ -119,16 +138,20 @@ ist, zählt der Name.
 
 ## Reihenfolge
 
-1. Sortieren nach Auflösung, Ton und Codec, nützt sofort überall
+1. Sortieren nach Auflösung, Ton und Codec, nützt sofort überall (erledigt)
 2. `filmtitle` und `duplicates` mit Tests, Vergleich mit DupeMovies an den echten Listen
-3. Ansicht mit Gruppen, Marke, Statuszeile und Verschwinden nach dem Löschen
-4. Warnung vor dem Löschen aller Kopien, „Alle außer der besten auswählen“, blasse Kacheln
-5. Ähnliche Titel als Schalter
+3. Ansicht mit Gruppen, Marke, Statuszeile und Verschwinden nach dem Löschen, vorerst mit den
+   vorgeschlagenen Ordnernamen
+4. Fenster „Ordner wählen“
+5. Warnung vor dem Löschen aller Kopien, „Alle außer der besten auswählen“, blasse Kacheln
+6. Ähnliche Titel als Schalter
 
 ## Später
 
 - „Kein Duplikat“ merken, wie die Ignorierliste. In den Einstellungen bliebe das Format gleich,
   aber beim Umzug des Katalogs ginge es verloren. Im Katalog bräuchte es ein neues Format.
+- Eigenes Namensschema je Auswahl, etwa `{Titel} ({Jahr}) {Rest}`, mit Vorschau an echten Dateien.
+  Was nicht passt, erkennt weiter das Programm. Dazu eigene Wörter, die nicht zum Titel gehören.
 - Doppelte Serien, siehe unten.
 - Listen „Originale“ und „Schrott“.
 - Fotos über den Fingerabdruck.
@@ -138,7 +161,8 @@ ist, zählt der Name.
 Hier sind nicht die Dateien doppelt, sondern Ordner. Dateinamen und Staffelordner (`S1`,
 `Staffel 2`) sind überall gleich und sagen nichts.
 
-- Serien: Der Ordner direkt unter dem Serienordner ist die Serie. Verglichen wird nur sein Name,
+- Welche Ordner Serien oder Musik enthalten, wird wie bei den Filmen ausgewählt.
+- Serien: Der Ordner direkt unter dem gewählten Ordner ist die Serie. Verglichen wird nur sein Name,
   bereinigt wie ein Filmtitel. `Series/Airwolf 720p` und `Series to check/Airwolf` sind Partner.
 - Musik: ebenso der Name des Ordners mit den Stücken, also des Albums. Scheiben (`CD1`, `CD2`)
   zählen zum Ordner darüber. Namen wie `Greatest Hits` brauchen zusätzlich den Interpreten.
@@ -150,4 +174,5 @@ Hier sind nicht die Dateien doppelt, sondern Ordner. Dateinamen und Staffelordne
 
 1. Gruppen bleiben beim Sortieren zusammen, abschaltbar.
 2. Die längere Fassung ist ein Duplikat, als „möglich“ und nie automatisch ausgewählt.
-3. Zuerst nur Filme. Alles außerhalb der Serienordner ist ein Film.
+3. Zuerst nur Filme. Alles in den gewählten Ordnern ist ein Film, Serienordner sind ausgenommen.
+4. Der Benutzer wählt die Ordner selbst. Ein eigenes Namensschema kommt erst danach.

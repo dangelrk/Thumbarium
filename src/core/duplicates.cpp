@@ -108,7 +108,7 @@ static Duplicates::Level compare(const Duplicates::Film &a, const FilmTitle &x, 
 }
 
 // Pairs of titles that look alike, the best first. Only those with a word in common are compared.
-static QList<std::pair<QString, QString>> alike(const QStringList &keys, const std::function<bool()> &stop)
+static QList<std::pair<QString, QString>> similarPairs(const QStringList &keys, const std::function<bool()> &stop)
 {
 	static const QSet<QString> small = {"der", "die", "das", "the", "a", "an", "ein", "eine", "le", "la", "les", "el", "und", "of", "von"};
 	QHash<QString, QStringList> blocks;
@@ -136,6 +136,15 @@ static QList<std::pair<QString, QString>> alike(const QStringList &keys, const s
 	}
 	QList<std::pair<QString, QString>> result = found.keys();
 	std::stable_sort(result.begin(), result.end(), [&found](const auto &a, const auto &b) { return found.value(a) > found.value(b); });
+	return result;
+}
+
+QSet<QString> Duplicates::alike(const QStringList &keys, const std::function<bool()> &stop)
+{
+	QSet<QString> result;
+
+	const QList<std::pair<QString, QString>> pairs = similarPairs(keys, stop);
+	for(const auto &pair : pairs) result << pair.first << pair.second;
 	return result;
 }
 
@@ -172,7 +181,7 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 			families.insert(*it, {*it});
 			familyOf.insert(*it, *it);
 		}
-		const QList<std::pair<QString, QString>> pairs = alike(titles.keys(), stop);
+		const QList<std::pair<QString, QString>> pairs = similarPairs(titles.keys(), stop);
 		for(const auto &pair : pairs) {
 			if(stop()) return {};
 			const QString a = familyOf.value(pair.first), b = familyOf.value(pair.second);
@@ -210,11 +219,4 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 QStringList Duplicates::usualExceptions()
 {
 	return {"Series", "Series to check", "Series to watch", "Serien"};
-}
-
-bool Duplicates::isExcepted(const QString &folder, const QStringList &names)
-{
-	const QStringList parts = folder.split('/', Qt::SkipEmptyParts);
-
-	return std::any_of(parts.cbegin(), parts.cend(), [&names](const QString &part) { return names.contains(part, Qt::CaseInsensitive); });
 }

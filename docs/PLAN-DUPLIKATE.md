@@ -1,6 +1,6 @@
 # Plan: doppelte Filme finden
 
-Stand: Dezember 2026. Schritt 1 bis 3 sind umgesetzt.
+Stand: Dezember 2026. Schritt 1 bis 6 sind umgesetzt, offen ist nur, was unter „Später“ steht.
 
 Eine Ansicht zeigt alle Filme, die es mehrfach gibt, mit Vorschaubildern und über alle Medien
 hinweg. Im Bearbeitungsmodus lassen sie sich dort löschen. Wer keinen Partner mehr hat,
@@ -34,6 +34,9 @@ etwa mit Dokus und Shows.
 - Fassungen (Extended, Director's Cut, Open Matte, IMAX ...) sind feste Kennzeichen, egal wie sie
   geschrieben sind. Sie stehen als Tags an den Kacheln, und die Suche nach `open matte` findet auch
   `Open.Matte`. Nennt nur eine Kopie eine andere Fassung, müssen die Längen auf 0,5 % passen.
+- Kürzel wie `UC`, `KF`, `OM` und `SE` gelten nur in Großbuchstaben. Was sonst in Großbuchstaben vor
+  `CUT`, `FASSUNG`, `EDITION` oder `VERSION` steht (`JAPAN FASSUNG`), ist „Other version“. `DOKU`
+  gehört zum Titel, denn das ist ein anderer Film.
 - Eine längere Fassung (Extended, Director's Cut) ist ein Duplikat, aber nur „möglich“. Meist ist
   sie die, die man behalten will, deshalb steht sie bei der Bewertung vor der Auflösung.
 - `CD1` und `CD2` desselben Films sind keine Partner.
@@ -55,8 +58,9 @@ liefern dort 866 Gruppen.
 
 ## 2. Was wird verglichen?
 
-Jeder ordnet seine Platten anders, feste Ordnernamen im Programm passen nur zufällig. Deshalb
-öffnet „Doppelte Filme“ beim ersten Mal ein Fenster, später ist es über „Ordner wählen“ erreichbar:
+Jeder ordnet seine Platten anders, feste Ordnernamen im Programm passen nur zufällig. Deshalb gibt
+es das Fenster „Ordner wählen“, erreichbar im Menü „Ansicht“ und in der Zeile unter der Liste. Von
+selbst öffnet es sich nicht, denn die Voreinstellung liefert schon ein Ergebnis:
 
 - Ein Baum aller Medien und Ordner mit Häkchen. Ein Häkchen gilt für alles darunter, einzelne
   Unterordner lassen sich wieder ausnehmen.
@@ -117,6 +121,8 @@ Alles bleibt, wie es ist: Bearbeitungsmodus, Rückfrage, Papierkorb, `OriginalJo
 Größe und Datum. Dazu kommt:
 
 - Sind alle Kopien eines Films ausgewählt, sagt die Rückfrage das deutlich und nennt die Titel.
+  Ebenso, wenn nur eine übrig bliebe, die ein anderer Film sein kann. Das gilt in der Ansicht
+  „Doppelte Filme“, anderswo sind die Gruppen nicht bekannt.
 - „Alle außer der besten auswählen“ wählt nur aus, für die ausgewählten Gruppen und nie bei
   „möglich“. Gelöscht wird nichts von selbst.
 - Dateien auf Medien, die nicht angeschlossen sind, sind blasser. Löschen lassen sie sich erst,
@@ -159,9 +165,9 @@ ist, zählt der Name.
    (erledigt)
 3. Ansicht mit Gruppen, Marke, Statuszeile und Verschwinden nach dem Löschen, vorerst mit den
    vorgeschlagenen Ordnernamen (erledigt)
-4. Fenster „Ordner wählen“
-5. Warnung vor dem Löschen aller Kopien, „Alle außer der besten auswählen“, blasse Kacheln
-6. Ähnliche Titel als Schalter
+4. Fenster „Ordner wählen“ (erledigt)
+5. Warnung vor dem Löschen aller Kopien, „Alle außer der besten auswählen“, blasse Kacheln (erledigt)
+6. Ähnliche Titel als Schalter im Fenster „Ordner wählen“ (erledigt)
 
 ## Später
 

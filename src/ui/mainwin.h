@@ -96,6 +96,9 @@ class MainWin : public QMainWindow
 		void entryChanged();
 		void activate();
 		void showPreview();
+		void chooseDuplicates();		// which folders
+		void selectSurplus();
+		void lookForMedia();			// which of the duplicate films can be deleted now
 		void goUp();
 		void openOriginal();
 		void openFolder();
@@ -133,6 +136,7 @@ class MainWin : public QMainWindow
 			CatalogReader writer;	// what the user changed
 		};
 		std::unique_ptr<Readers> mReaders;
+		bool mAskingMedia = false;		// see lookForMedia()
 
 		bool finishWrites();		// before the catalog is closed; false: the user wants to stay
 		int	 mWriting = 0;			// not done yet
@@ -211,7 +215,7 @@ class MainWin : public QMainWindow
 
 		QMenu	*mStart;
 		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
-		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
+		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mChooseFolders, *mSelectSurplus, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
 		void		 createActions();
@@ -287,7 +291,7 @@ class MainWin : public QMainWindow
 		void removeFrames(DataBase::Id entry, const QList<qint64> &before, const QList<qint64> &keep, const std::function<void()> &done = nullptr);
 		// "done" gets those that have no recycle bin
 		void changeOriginals(OriginalJob::Action action, const QList<OriginalJob::File> &files, const QString &target = QString(), const std::function<void(const QList<OriginalJob::File> &)> &done = nullptr);
-		bool confirmDelete(const QString &question, const QString &info, const QString &button, const QList<OriginalJob::File> &files);
+		bool confirmDelete(const QString &question, const QString &info, const QString &button, const QList<OriginalJob::File> &files, const QString &warning);
 		QList<OriginalJob::File> selectedOriginals() const;
 		QList<EntryModel::Item> selectedFiles() const;
 		DataBase::Id currentFolder() const;

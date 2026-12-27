@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 
 #include "catalogreader.h"
+#include "duplicatechoice.h"
 #include "duplicates.h"
 #include "entryrecord.h"
 #include "entryref.h"
@@ -100,7 +101,8 @@ class EntryModel : public QAbstractListModel
 		};
 		enum Role {
 			ItemRole = Qt::UserRole,
-			PathRole			// where a found file is
+			PathRole,			// where a found file is
+			OfflineRole			// its medium is not connected, only known of duplicate films
 		};
 
 		// File types in the whole catalog, by name
@@ -118,6 +120,9 @@ class EntryModel : public QAbstractListModel
 		// use here: call it again before they are deleted.
 		void setReaders(CatalogReader *list, CatalogReader *thumbs, CatalogReader *hits);
 		void setTree(const FolderTreePointer &tree);
+		void setChoice(const DuplicateChoice &choice) { mChoice = choice; }		// for the next load()
+		const DuplicateChoice &choice() const { return mChoice; }
+		void setOffline(const QSet<DataBase::Id> &media);
 
 		// "quietly": what is shown stays until everything new is there
 		void load(DataBase::Id folder, const Filter &filter, bool quietly = false);
@@ -148,6 +153,10 @@ class EntryModel : public QAbstractListModel
 		};
 		bool		 isDuplicates() const { return mFilter.type == DuplicateFilms; }
 		DuplicateSum duplicateSum() const;
+		// Films of which nothing certain would be left without these files
+		QStringList	 lostWithout(const QSet<DataBase::Id> &files) const;
+		// Rows of all copies but the best, of these groups or of all; none that may be another film
+		QList<int>	 surplus(const QSet<int> &groups) const;
 
 		const Item &item(int row) const { return mItems.at(row); }
 		int			rowOf(DataBase::Id file) const;
@@ -188,6 +197,8 @@ class EntryModel : public QAbstractListModel
 		SortKey			   mSortKey	 = SortName;
 		Qt::SortOrder	   mSortOrder = Qt::AscendingOrder;
 		bool			   mTogether  = true;
+		DuplicateChoice	   mChoice;
+		QSet<DataBase::Id> mOffline;		// media
 		int				   mLimit;
 		int				   mShown	= 0;		// files to be shown at most
 		std::shared_ptr<EntrySearch> mSearch;	// may be continued

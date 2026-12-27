@@ -136,13 +136,17 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 
 	const QColor text = option.palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
 
+	const bool offline = index.data(EntryModel::OfflineRole).toBool();		// nothing can be done with it now
+
 	QRect picture = box;
 	if(!thumb.isNull()) {
 		QSize size = thumb.size();
 		if((size.width() > mSize) || (size.height() > mSize)) size.scale(mSize, mSize, Qt::KeepAspectRatio);
 		picture = QRect(QPoint(0, 0), size);
 		picture.moveCenter(box.center());
+		if(offline) painter->setOpacity(0.4);
 		painter->drawPixmap(picture, thumb);
+		painter->setOpacity(1.0);
 	} else {
 		QColor		faded = text;
 		const int	size  = qMin(mSize / 2, 64);
@@ -154,7 +158,7 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 			symbol = Icons::pixmap(name, size, faded, ratio);
 			QPixmapCache::insert(key, symbol);
 		}
-		painter->setOpacity(item.isFolder ? 0.8 : 0.5);
+		painter->setOpacity(item.isFolder ? 0.8 : offline ? 0.2 : 0.5);
 		painter->drawPixmap(box.center() - QPoint(size / 2, size / 2), symbol);
 		painter->setOpacity(1.0);
 	}
@@ -189,6 +193,7 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 
 	// two lines, the end stays visible: that is where names differ
 	const QRect label(box.x(), box.bottom() + Margin + lines * tagHeight, mSize, 2 * option.fontMetrics.height());
+	if(offline) painter->setOpacity(0.55);
 	painter->setPen(text);
 	painter->setFont(option.font);
 	QString name = item.name;

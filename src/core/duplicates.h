@@ -7,6 +7,7 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -50,9 +51,11 @@ namespace Duplicates
 	};
 
 	// "similar": also titles with typing errors, always Possible
+	// Those of these titles that are like another one, to load only their films
+	QSet<QString> alike(const QStringList &keys, const std::function<bool()> &stop = [] { return false; });
+
 	QList<Group> find(const QList<Film> &films, bool similar = false, const std::function<bool()> &stop = [] { return false; });
 
-	// Folders with series, whose files all have the same names. "folder" as in Film.
+	// Names of folders with series, whose files are called the same everywhere
 	QStringList usualExceptions();
-	bool		isExcepted(const QString &folder, const QStringList &names);
 }

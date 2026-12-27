@@ -265,6 +265,44 @@
         </message>
     </context>
     <context>
+        <name>DuplicatesWin</name>
+        <message>
+            <source>Search for duplicate films</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Every film in the ticked folders is compared with all others there. A tick applies to all folders below.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>All media</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&amp;Never search folders with these names, one in each line. For series, where the files have the same names everywhere:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Also &amp;similar titles, for typing errors</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Also finds films that only sound alike. They get a question mark.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n film(s) are compared</source>
+            <translation>
+                <numerusform>%n film is compared</numerusform>
+                <numerusform>%n films are compared</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
         <name>EntryDelegate</name>
         <message>
             <source>%1 p.</source>
@@ -395,6 +433,10 @@
         </message>
         <message>
             <source>Perhaps another film or another version</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The medium is not connected</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1818,6 +1860,40 @@
             <translation>
                 <numerusform>%n film is there more than once. %1 would be free if only the best copy stayed.</numerusform>
                 <numerusform>%n films are there more than once. %1 would be free if only the best copies stayed.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Select all copies but the &amp;best</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Of the selected films, or of all if none is selected. What may be another film or version is left out.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>F&amp;olders for duplicate films ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Choose folders</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is nothing to select: the other copies may be another film or version.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) selected</source>
+            <translation>
+                <numerusform>%n file selected</numerusform>
+                <numerusform>%n files selected</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Attention: no copy of %n film(s) would be left, or only one that may be another film:</source>
+            <translation>
+                <numerusform>Attention: no copy of %n film would be left, or only one that may be another film:</numerusform>
+                <numerusform>Attention: no copy of %n films would be left, or only one that may be another film:</numerusform>
             </translation>
         </message>
     </context>

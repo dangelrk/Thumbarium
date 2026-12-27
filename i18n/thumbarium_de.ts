@@ -265,6 +265,44 @@
         </message>
     </context>
     <context>
+        <name>DuplicatesWin</name>
+        <message>
+            <source>Search for duplicate films</source>
+            <translation>Doppelte Filme suchen</translation>
+        </message>
+        <message>
+            <source>Every film in the ticked folders is compared with all others there. A tick applies to all folders below.</source>
+            <translation>Jeder Film in den angekreuzten Ordnern wird mit allen anderen dort verglichen. Ein Häkchen gilt für alle Ordner darunter.</translation>
+        </message>
+        <message>
+            <source>All media</source>
+            <translation>Alle Medien</translation>
+        </message>
+        <message>
+            <source>&amp;Never search folders with these names, one in each line. For series, where the files have the same names everywhere:</source>
+            <translation>Ordner mit diesen Namen &amp;nie durchsuchen, einer je Zeile. Für Serien, bei denen die Dateien überall gleich heißen:</translation>
+        </message>
+        <message>
+            <source>Also &amp;similar titles, for typing errors</source>
+            <translation>Auch &amp;ähnliche Titel, wegen Tippfehlern</translation>
+        </message>
+        <message>
+            <source>Also finds films that only sound alike. They get a question mark.</source>
+            <translation>Findet auch Filme, die nur ähnlich heißen. Sie bekommen ein Fragezeichen.</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>Standard</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n film(s) are compared</source>
+            <translation>
+                <numerusform>%n Film wird verglichen</numerusform>
+                <numerusform>%n Filme werden verglichen</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
         <name>EntryDelegate</name>
         <message>
             <source>%1 p.</source>
@@ -396,6 +434,10 @@
         <message>
             <source>Perhaps another film or another version</source>
             <translation>Vielleicht ein anderer Film oder eine andere Fassung</translation>
+        </message>
+        <message>
+            <source>The medium is not connected</source>
+            <translation>Das Medium ist nicht angeschlossen</translation>
         </message>
     </context>
     <context>
@@ -1818,6 +1860,40 @@
             <translation>
                 <numerusform>%n Film ist mehrfach vorhanden. Bliebe nur die beste Kopie, würden %1 frei.</numerusform>
                 <numerusform>%n Filme sind mehrfach vorhanden. Blieben nur die besten Kopien, würden %1 frei.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Select all copies but the &amp;best</source>
+            <translation>Alle außer der &amp;besten Kopie auswählen</translation>
+        </message>
+        <message>
+            <source>Of the selected films, or of all if none is selected. What may be another film or version is left out.</source>
+            <translation>Von den ausgewählten Filmen, oder von allen, wenn keiner ausgewählt ist. Was ein anderer Film oder eine andere Fassung sein kann, bleibt außen vor.</translation>
+        </message>
+        <message>
+            <source>F&amp;olders for duplicate films ...</source>
+            <translation>&amp;Ordner für doppelte Filme ...</translation>
+        </message>
+        <message>
+            <source>Choose folders</source>
+            <translation>Ordner wählen</translation>
+        </message>
+        <message>
+            <source>There is nothing to select: the other copies may be another film or version.</source>
+            <translation>Es gibt nichts auszuwählen: Die anderen Kopien können ein anderer Film oder eine andere Fassung sein.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) selected</source>
+            <translation>
+                <numerusform>%n Datei ausgewählt</numerusform>
+                <numerusform>%n Dateien ausgewählt</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Attention: no copy of %n film(s) would be left, or only one that may be another film:</source>
+            <translation>
+                <numerusform>Achtung: Von %n Film bliebe keine Kopie übrig, oder nur eine, die ein anderer Film sein kann:</numerusform>
+                <numerusform>Achtung: Von %n Filmen bliebe keine Kopie übrig, oder nur eine, die ein anderer Film sein kann:</numerusform>
             </translation>
         </message>
     </context>

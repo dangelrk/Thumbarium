@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Ronny Krueger
 
+#include "duplicateswin.h"
 #include "appearance.h"
 #include "appsettings.h"
 #include "catalogjobs.h"
@@ -62,6 +63,7 @@
 #include <QSpinBox>
 #include <QDirIterator>
 #include <QRegularExpression>
+#include <QPlainTextEdit>
 #include <QtTest>
 
 class TestUi : public QObject
@@ -91,6 +93,7 @@ class TestUi : public QObject
 		void sortOrder();
 		void sortByQuality();
 		void duplicateFilms();
+		void deleteDuplicates();
 		void regexSearch();
 		void settingsChoices();
 		void typeChoices();
@@ -1172,6 +1175,60 @@ void TestUi::duplicateFilms()
 	QCOMPARE(win.entries()->hits().size(), 2);
 	shot(&win, "13-duplicates");
 
+	// what may be another version is not selected by itself
+	QListView *list = win.findChild<QListView *>("files");
+	win.findChild<QAction *>("selectSurplus")->trigger();
+	QCOMPARE(list->selectionModel()->selectedIndexes().size(), 4);
+	list->selectionModel()->select(win.entries()->index(5), QItemSelectionModel::ClearAndSelect);
+	win.findChild<QAction *>("selectSurplus")->trigger();
+	QCOMPARE(list->selectionModel()->selectedIndexes().size(), 1);
+	QCOMPARE(list->selectionModel()->selectedIndexes().constFirst().row(), 4);
+
+	// nothing certain would be left of Heat and of Zulu
+	const auto idOf = [&win](int row) { return win.entries()->item(row).id; };
+	QCOMPARE(win.entries()->lostWithout({idOf(0), idOf(1), idOf(2), idOf(4), idOf(6)}), QStringList());
+	QCOMPARE(win.entries()->lostWithout({idOf(4), idOf(5), idOf(7)}), QStringList({"Heat 720p.mkv", "Zulu UNCUT.mkv"}));
+
+	// none of these media has ever been connected
+	QTRY_VERIFY_WITH_TIMEOUT(win.entries()->index(0).data(EntryModel::OfflineRole).toBool(), 5000);
+
+	// other folders
+	const auto choose = [&](const std::function<void(DuplicatesWin *)> &what) {
+		QTimer::singleShot(200, qApp, [what] {
+			DuplicatesWin *dialog = qobject_cast<DuplicatesWin *>(QApplication::activeModalWidget());
+			if(dialog == nullptr) return;
+			what(dialog);
+			dialog->accept();
+		});
+		win.findChild<QAction *>("chooseDuplicates")->trigger();
+		return ready(win);
+	};
+	QVERIFY(choose([this](DuplicatesWin *dialog) {
+		QTreeWidget *folders = dialog->findChild<QTreeWidget *>("folders");
+		QLabel		*count	 = dialog->findChild<QLabel *>("count");
+		QTRY_COMPARE_WITH_TIMEOUT(count->text(), QString("15 film(s) are compared"), 5000);
+		QTreeWidgetItem *disk = folders->topLevelItem(0)->child(0);
+		folders->expandItem(disk);
+		QCOMPARE(disk->checkState(0), Qt::PartiallyChecked);
+		QCOMPARE(disk->child(1)->text(0), QString("Series"));
+		QCOMPARE(disk->child(1)->checkState(0), Qt::Unchecked);
+		shot(dialog, "14-duplicate-folders");
+		disk->child(0)->setCheckState(0, Qt::Unchecked);		// Movies
+		QCOMPARE(count->text(), QString("11 film(s) are compared"));
+	}));
+	QCOMPARE(names(win), QString("Alien 1080p*|Alien Open|Alien"));
+	QVERIFY(open(win, file));		// it is remembered
+	type->setCurrentIndex(EntryModel::DuplicateFilms);
+	QVERIFY(ready(win));
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Alien 1080p*|Alien Open|Alien"), 5000);
+	QVERIFY(choose([](DuplicatesWin *dialog) {
+		dialog->findChild<QTreeWidget *>("folders")->topLevelItem(0)->child(0)->setCheckState(0, Qt::Checked);
+		dialog->findChild<QPlainTextEdit *>("exceptions")->setPlainText("Movies");
+	}));
+	QCOMPARE(names(win), QString("Pilot*|Pilot"));
+	QVERIFY(choose([](DuplicatesWin *dialog) { dialog->findChild<QPlainTextEdit *>("exceptions")->setPlainText("series"); }));
+	QCOMPARE(win.entries()->rowCount(), 8);
+
 	// all copies of what is searched
 	text->setText("1995");
 	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Heat (1995)|Heat 720p*"), 5000);
@@ -1185,6 +1242,74 @@ void TestUi::duplicateFilms()
 	QVERIFY(change(win, "UPDATE Entry SET filename = 'Heat (1986) 720p.mkv' WHERE filename = 'Heat 720p.mkv'"));
 	type->setCurrentIndex(EntryModel::DuplicateFilms);
 	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Zulu 720p|Zulu UNCUT*"), 5000);
+
+	// a typing error, only if it is wanted
+	QVERIFY(change(win, "UPDATE Entry SET filename = 'Das Schweigen der Laemmer.mkv' WHERE filename = 'Zulu 720p.mkv'"));
+	QVERIFY(change(win, "UPDATE Entry SET filename = 'Das Schweigen der Lemmer.mkv' WHERE filename = 'Zulu UNCUT.mkv'"));
+	type->setCurrentIndex(EntryModel::DuplicateFilms);
+	QVERIFY(ready(win));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 0, 5000);
+	QVERIFY(choose([](DuplicatesWin *dialog) { dialog->findChild<QCheckBox *>("similar")->setChecked(true); }));
+	QCOMPARE(win.entries()->rowCount(), 2);
+}
+
+// With real files: who has no partner any more disappears
+void TestUi::deleteDuplicates()
+{
+	const QString file = mDir.filePath("copies.thumbarium");
+	QDir		  source(mDir.filePath("copies"));
+	QVERIFY(source.mkpath("A") && source.mkpath("B"));
+	if(MediumRecord::fromPath(source.path()).serials[MediumRecord::thisSystem()].isEmpty()) QSKIP("this volume has no number");
+	for(const char *name : {"A/Alien.mkv", "B/Alien 720p.mkv", "B/Alien AC3.mkv", "A/Heat.mkv", "B/Heat 720p.mkv"}) QVERIFY(TestFiles::write(source.filePath(name), name));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, source.path(), "Disk", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+	QVERIFY(ready(win));
+	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortName);
+	win.findChild<QComboBox *>("type")->setCurrentIndex(EntryModel::DuplicateFilms);
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 5, 5000);
+	QVERIFY(ready(win));
+	QTest::qWait(300);
+	QVERIFY(!win.entries()->index(0).data(EntryModel::OfflineRole).toBool());
+
+	// all copies: a warning, and nothing happens without an answer
+	QListView *list = win.findChild<QListView *>("files");
+	QAction	  *mode = win.findChild<QAction *>("editMode");
+	QTimer::singleShot(150, qApp, [] {
+		QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+		for(QAbstractButton *one : box->buttons()) if(box->buttonRole(one) != QMessageBox::RejectRole) { one->click(); return; }
+	});
+	mode->setChecked(true);
+	list->selectAll();
+	QString text;
+	QTimer::singleShot(150, qApp, [this, &text] {
+		QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+		if(box == nullptr) return;
+		text = box->informativeText();
+		shot(box, "15-delete-all");
+		box->reject();
+	});
+	win.findChild<QAction *>("deleteOriginals")->trigger();
+	QVERIFY2(text.startsWith("Attention: no copy of 2 film(s)"), qPrintable(text));
+
+	// for good and not to the recycle bin of whoever runs this
+	const auto remove = [&](const QList<int> &rows) {
+		QList<OriginalJob::File> files;
+		for(int row : rows) files << OriginalJob::File{win.entries()->item(row).ref(), win.entries()->item(row).size, win.entries()->item(row).modified};
+		bool over = false;
+		return win.startJob(new OriginalJob(file, OriginalJob::Delete, files, QString()), [&over] { over = true; }) && QTest::qWaitFor([&over] { return over; }, 20000);
+	};
+	QVERIFY(remove({0, 1}));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 2, 10000);
+	QVERIFY(win.entries()->item(0).name.startsWith("Heat"));
+	QCOMPARE(source.entryList({"*"}, QDir::Files).size() + QDir(source.filePath("A")).entryList(QDir::Files).size() + QDir(source.filePath("B")).entryList(QDir::Files).size(), 3);
+	QVERIFY(ready(win));
+	QVERIFY(remove({0}));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 0, 10000);
+	QVERIFY(QDir(source.filePath("A")).exists("Heat.mkv") || QDir(source.filePath("B")).exists("Heat 720p.mkv"));
 }
 
 void TestUi::settingsChoices()

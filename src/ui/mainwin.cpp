@@ -10,6 +10,7 @@
 #include "cdcatimporter.h"
 #include "drive.h"
 #include "entrydetail.h"
+#include "duplicateswin.h"
 #include "exportwin.h"
 #include "filmrecord.h"
 #include "folderlisting.h"
@@ -191,6 +192,10 @@ void MainWin::createActions()
 	mRenameOriginal->setObjectName("renameOriginal");
 	mCopyOriginals->setObjectName("copyOriginals");
 	mDeleteOriginals->setObjectName("deleteOriginals");
+	mSelectSurplus = new QAction(tr("Select all copies but the &best"), this);
+	mSelectSurplus->setObjectName("selectSurplus");
+	mSelectSurplus->setToolTip(tr("Of the selected films, or of all if none is selected. What may be another film or version is left out."));
+	connect(mSelectSurplus, &QAction::triggered, this, &MainWin::selectSurplus);
 
 	mUp = action(tr("One folder &up"), QKeySequence("Alt+Up"), &MainWin::goUp);
 	mDescending = new QAction(tr("&Descending"), this);
@@ -239,12 +244,15 @@ void MainWin::createActions()
 	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
 	mediumMenu->addActions({mAdd, mRefresh, mRetry, mJobs, mEdit, mMediumStatistics, mRemove});
 	mediumMenu->addSeparator();
-	mediumMenu->addActions({mEditMode, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
+	mediumMenu->addActions({mEditMode, mSelectSurplus, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mediumMenu->setToolTipsVisible(true);
 	QMenu *view = menuBar()->addMenu(tr("&View"));
 	QAction *duplicates = new QAction(tr("&Find duplicate films"), this);
+	mChooseFolders = new QAction(tr("F&olders for duplicate films ..."), this);
+	mChooseFolders->setObjectName("chooseDuplicates");
+	connect(mChooseFolders, &QAction::triggered, this, &MainWin::chooseDuplicates);
 	connect(duplicates, &QAction::triggered, this, [this] { mType->setCurrentIndex(EntryModel::DuplicateFilms); });
-	view->addActions({mUp, mDescending, mTogether, duplicates});
+	view->addActions({mUp, mDescending, mTogether, duplicates, mChooseFolders});
 	view->addSeparator();
 	view->addActions({mShowTags, mTagColors, mEnlarge});
 	QMenu		 *sound	 = view->addMenu(tr("&Sound of films in the tags"));
@@ -360,7 +368,7 @@ void MainWin::createWidgets()
 	mList->setMouseTracking(true);
 	mList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 	mList->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
+	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder, mSelectSurplus, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateCount);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateActions);
@@ -480,8 +488,9 @@ void MainWin::createWidgets()
 	mInfo->setTextInteractionFlags(Qt::TextBrowserInteraction);		// also by keyboard
 	mInfo->hide();
 	connect(mInfo, &QLabel::linkActivated, this, [this](const QString &link) {
-		if(link == "more") mEntries->loadMore();
-		else			   sortNow([this] { mEntries->sort(); });
+		if(link == "more")		   mEntries->loadMore();
+		else if(link == "folders") chooseDuplicates();
+		else					   sortNow([this] { mEntries->sort(); });
 	});
 	column->addWidget(mInfo);
 
@@ -624,6 +633,10 @@ void MainWin::updateActions()
 	mFrames->setEnabled(entry && (mEntries->item(mList->currentIndex().row()).type == FileType::GT_VIDEO));
 	mUp->setEnabled(open && mTree->currentIndex().parent().isValid());
 
+	mChooseFolders->setEnabled(open);
+	mSelectSurplus->setVisible(open && mEntries->isDuplicates());
+	mSelectSurplus->setEnabled(open && mEntries->isDuplicates() && (mEntries->fileCount() > 0));
+
 	const bool		editing = mEditMode->isChecked();
 	const qsizetype files = (editing && open && idle) ? selectedFiles().size() : 0;
 	mRenameOriginal->setEnabled(files == 1);
@@ -757,6 +770,7 @@ void MainWin::replaceCatalog(DataBase *db)
 	mFoldersLoading = false;
 	mNewNames		= false;
 	mNewContent		= false;
+	mAskingMedia	= false;
 	mFolders->setTree(std::make_shared<FolderTree>());
 }
 
@@ -919,6 +933,7 @@ void MainWin::treeLoaded(const FolderTreePointer &tree, bool another)
 		mTree->verticalScrollBar()->setValue(scrolled);
 	}
 	mEntries->setTree(tree);
+	mEntries->setChoice(DuplicateChoice::load(mDB->file(), *tree));
 
 	if(another || (selected != currentFolder())) loadEntries(Another);
 	else if(!mActive.isEmpty() && mEntries->isSearch() && !mFullReload) mEntries->loadNew();		// what was found stays valid
@@ -1272,6 +1287,8 @@ void MainWin::listLoaded(bool quietly)
 	mKeepFiles.clear();
 	mFollow	   = false;
 	updateInfo();
+	updateActions();
+	lookForMedia();
 
 	if(mReloadLater) {
 		mReloadLater = false;
@@ -1338,9 +1355,10 @@ void MainWin::updateInfo()
 	if(!mReachable) parts << tr("The catalog cannot be reached, trying again ...").toHtmlEscaped();
 	else if(mEntries->isBusy() && mEntries->isSearch()) parts << tr("Searching, %1 % done ...").arg(static_cast<int>(mEntries->progress() * 100)).toHtmlEscaped();
 	if(mEntries->isTooComplex() && (mEntries->rowCount() > 0)) parts << tooComplexText().toHtmlEscaped();
-	if(mEntries->isDuplicates() && !mEntries->isBusy() && (mEntries->fileCount() > 0)) {
+	if(mEntries->isDuplicates() && !mEntries->isBusy()) {
 		const EntryModel::DuplicateSum sum = mEntries->duplicateSum();
-		parts << tr("%n film(s) are there more than once. %1 would be free if only the best copies stayed.", nullptr, sum.groups).arg(QLocale().formattedDataSize(sum.spare)).toHtmlEscaped();
+		if(sum.groups > 0) parts << tr("%n film(s) are there more than once. %1 would be free if only the best copies stayed.", nullptr, sum.groups).arg(QLocale().formattedDataSize(sum.spare)).toHtmlEscaped();
+		parts << link("folders", tr("Choose folders"));
 	}
 	if(mEntries->hasMore()) parts << tr("Only %1 files are shown.").arg(count).toHtmlEscaped() + ' ' + link("more", tr("Show more"));
 	if(!mEntries->isBusy() && !mEntries->isSorted()) parts << tr("Not sorted yet, so that nothing moves.").toHtmlEscaped() + ' ' + link("sort", tr("Sort now"));
@@ -1395,6 +1413,80 @@ void MainWin::activate()
 
 	if(mEntries->item(index.row()).isFolder) mTree->setCurrentIndex(mFolders->find(mEntries->item(index.row()).id));
 	else									 showPreview();
+}
+
+void MainWin::chooseDuplicates()
+{
+	if((mDB == nullptr) || (mReaders == nullptr)) return;
+	const Hold				hold(this);
+	const FolderTreePointer tree = mFolders->tree();
+	const QString			file = mDB->file();
+	DuplicatesWin			dialog(tree, mEntries->choice(), this);
+
+	mReaders->slow.add([window = QPointer<DuplicatesWin>(&dialog)](const CatalogReader::Reading &reading) {
+		DuplicatesWin::Films films;
+		QSqlQuery			 query = reading.db.newQuery();
+		query.setForwardOnly(true);
+		if(!query.exec("SELECT folder, count(*) FROM Entry WHERE generictype = 3 GROUP BY folder")) return false;
+		while(query.next()) films.insert(query.value(0).toLongLong(), query.value(1).toInt());
+		if(query.lastError().isValid()) return false;
+		reading.deliver([window, films] { if(window != nullptr) window->setFilms(films); });
+		return true;
+	});
+	if((dialog.exec() != QDialog::Accepted) || (mDB == nullptr)) return;
+	const bool changed = !(dialog.choice() == mEntries->choice());
+	if(changed) {
+		dialog.choice().save(file, *tree);
+		mEntries->setChoice(DuplicateChoice::load(file, *mFolders->tree()));		// there may be another tree by now
+	}
+	if(mType->currentIndex() != EntryModel::DuplicateFilms) mType->setCurrentIndex(EntryModel::DuplicateFilms);
+	else if(changed)										loadEntries(Filtered);
+}
+
+// Only selects, what happens to them is decided later
+void MainWin::selectSurplus()
+{
+	QSet<int> groups;
+
+	const QList<EntryModel::Item> chosen = selectedFiles();
+	for(const EntryModel::Item &item : chosen) if(item.group != 0) groups << item.group;
+	const QList<int> rows = mEntries->surplus(groups);
+	QItemSelection	 files;
+	// in ranges, one by one would take forever
+	for(qsizetype i = 0, first = 0; i < rows.size(); i++) {
+		if((i + 1 < rows.size()) && (rows.at(i + 1) == rows.at(i) + 1)) continue;
+		files.select(mEntries->index(rows.at(first)), mEntries->index(rows.at(i)));
+		first = i + 1;
+	}
+	mList->selectionModel()->select(files, QItemSelectionModel::ClearAndSelect);
+	statusBar()->showMessage(rows.isEmpty() ? tr("There is nothing to select: the other copies may be another film or version.") : tr("%n file(s) selected", nullptr, static_cast<int>(rows.size())), 8000);
+}
+
+// In the background, a server that is gone answers late
+void MainWin::lookForMedia()
+{
+	if(!mEntries->isDuplicates() || mAskingMedia || (mReaders == nullptr)) return;
+
+	const FolderTreePointer tree = mFolders->tree();
+	QSet<DataBase::Id>		folders, media;
+	for(int row = 0; row < mEntries->rowCount(); row++) folders << mEntries->item(row).folder;
+	for(DataBase::Id folder : std::as_const(folders)) media << tree->medium(folder);
+	media.remove(FolderRecord::TopLevel);
+	if(media.isEmpty()) return;
+	mAskingMedia = true;
+	mReaders->slow.add([this, media](const CatalogReader::Reading &reading) {
+		QSet<DataBase::Id> offline;
+		for(DataBase::Id id : media) {
+			if(reading.isStopped()) return false;
+			MediumRecord medium;
+			if(!medium.load(&reading.db, id) || medium.locate(true).isEmpty()) offline << id;
+		}
+		reading.deliver([this, offline] {
+			mAskingMedia = false;
+			mEntries->setOffline(offline);
+		});
+		return true;
+	}, [this] { mAskingMedia = false; });
 }
 
 void MainWin::showPreview()
@@ -1660,7 +1752,7 @@ void MainWin::copyOriginals()
 	if(!folder.isEmpty()) changeOriginals(OriginalJob::Copy, files, folder);
 }
 
-bool MainWin::confirmDelete(const QString &question, const QString &info, const QString &button, const QList<OriginalJob::File> &files)
+bool MainWin::confirmDelete(const QString &question, const QString &info, const QString &button, const QList<OriginalJob::File> &files, const QString &warning)
 {
 	const int	most = 10;
 	QStringList names;
@@ -1668,7 +1760,7 @@ bool MainWin::confirmDelete(const QString &question, const QString &info, const 
 	if(files.size() > most) names << tr("... and %1 more").arg(files.size() - most);
 
 	QMessageBox box(QMessageBox::Warning, tr("Delete originals"), question, QMessageBox::Cancel, this);
-	box.setInformativeText(names.join('\n') + "\n\n" + info);
+	box.setInformativeText(warning + names.join('\n') + "\n\n" + info);
 	QPushButton *yes = box.addButton(button, QMessageBox::DestructiveRole);
 	box.setDefaultButton(QMessageBox::Cancel);
 	box.exec();
@@ -1682,10 +1774,22 @@ void MainWin::deleteOriginals()
 	const QList<OriginalJob::File> files = selectedOriginals();
 	if(files.isEmpty()) return;
 
-	if(!confirmDelete(tr("Move %n original file(s) to the recycle bin?", nullptr, static_cast<int>(files.size())), tr("They also disappear from the catalog, with their previews and the details you entered."), tr("Move to recycle bin"), files)) return;
-	changeOriginals(OriginalJob::Trash, files, QString(), [this](const QList<OriginalJob::File> &left) {
+	QSet<DataBase::Id> ids;
+	for(const OriginalJob::File &file : files) ids << file.ref.id;
+	const QStringList lost	  = mEntries->lostWithout(ids);
+	QString			  warning;
+	if(!lost.isEmpty()) {
+		const int	most = 10;
+		QStringList names;
+		for(const QString &name : lost.mid(0, most)) names << plain(name);
+		if(lost.size() > most) names << tr("... and %1 more").arg(lost.size() - most);
+		warning = tr("Attention: no copy of %n film(s) would be left, or only one that may be another film:", nullptr, static_cast<int>(lost.size())) + "\n" + names.join('\n') + "\n\n";
+	}
+
+	if(!confirmDelete(tr("Move %n original file(s) to the recycle bin?", nullptr, static_cast<int>(files.size())), tr("They also disappear from the catalog, with their previews and the details you entered."), tr("Move to recycle bin"), files, warning)) return;
+	changeOriginals(OriginalJob::Trash, files, QString(), [this, warning](const QList<OriginalJob::File> &left) {
 		if(!mActive.isEmpty()) return;
-		if(!confirmDelete(tr("There is no recycle bin for %n file(s), or not enough room in it. Delete for good?", nullptr, static_cast<int>(left.size())), tr("There is no way to get them back."), tr("Delete for good"), left)) return;
+		if(!confirmDelete(tr("There is no recycle bin for %n file(s), or not enough room in it. Delete for good?", nullptr, static_cast<int>(left.size())), tr("There is no way to get them back."), tr("Delete for good"), left, warning)) return;
 		if(mEditMode->isChecked()) changeOriginals(OriginalJob::Delete, left);
 	});
 }

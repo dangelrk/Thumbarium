@@ -49,7 +49,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   Filter nach Dateityp und Datum; Treffer erscheinen schon während der Suche,
   und im Ordnerbaum steht hinter jedem Ordner, wie viele darin sind
 - doppelte Filme über alle Medien hinweg finden (Menü „Ansicht → Doppelte Filme suchen“), auch wenn
-  sie verschieden heißen oder verschiedene Fassungen sind; die vermutlich beste Kopie ist markiert
+  sie verschieden heißen oder verschiedene Fassungen sind; die vermutlich beste Kopie ist markiert;
+  welche Ordner verglichen werden, ist wählbar
 - farbige Tags für Dateityp, Codec, Auflösung, Ton und Fassung eines Films (Extended, DC, Open Matte ...); bei mehreren Tonspuren
   zählt die in der gewählten Sprache, sonst die erste
   (Menü „Ansicht → Ton von Filmen in den Tags“)

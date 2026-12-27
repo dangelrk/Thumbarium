@@ -22,7 +22,6 @@ class TestDuplicates : public QObject
 		void lastOneDisappears();
 		void bestCopy();
 		void similarTitles();
-		void exceptions();
 };
 
 static Film film(const QString &name, int minutes = 0, const QString &folder = "Movies")
@@ -229,6 +228,8 @@ void TestDuplicates::similarTitles()
 	QCOMPARE(find(films, true).size(), 1);
 	QCOMPARE(find(films, true).constFirst().level, Possible);
 
+	QCOMPARE(alike({"das schweigen der laemmer", "das schweigen der lemmer", "das boot"}).size(), 2);
+
 	// each is like the next one, but the first is not like the last
 	const QList<Film> chain = {film("Film abcdefghijkl.mkv"), film("Film abcdefghijky.mkv"), film("Film abcdefghijzy.mkv")};
 	const QList<Group> groups = find(chain, true);
@@ -238,14 +239,6 @@ void TestDuplicates::similarTitles()
 	QList<Film> episodes;
 	for(int i = 0; i < 28; i++) episodes << film(QString("Nonstop Nonsens t%1.mkv").arg(i, 2, 10, QChar('0')));
 	QVERIFY(find(episodes, true).isEmpty());
-}
-
-void TestDuplicates::exceptions()
-{
-	QVERIFY(isExcepted("Series/Airwolf/S1", usualExceptions()));
-	QVERIFY(isExcepted("x/series TO check/Airwolf", usualExceptions()));
-	QVERIFY(!isExcepted("Movies/Series of Dreams", usualExceptions()));
-	QVERIFY(!isExcepted("", usualExceptions()));
 }
 
 QTEST_GUILESS_MAIN(TestDuplicates)

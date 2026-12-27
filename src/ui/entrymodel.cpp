@@ -388,6 +388,8 @@ void EntryModel::setReaders(CatalogReader *list, CatalogReader *thumbs, CatalogR
 	mThumbReader = thumbs;
 	mHitReader	 = hits;
 	mTree		 = std::make_shared<FolderTree>();
+	mChoice		 = DuplicateChoice();
+	mOffline.clear();
 	mFolder		 = FolderRecord::TopLevel;
 	mNumber++;
 	mSearch.reset();
@@ -753,6 +755,7 @@ void EntryModel::startDuplicates(bool quietly)
 	const Qt::SortOrder order	 = mSortOrder;
 	const bool			together = mTogether;
 	const int			room	 = mShown;
+	const auto			choice	 = mChoice;
 
 	mBusy	  = true;
 	mHasMore  = false;
@@ -760,11 +763,16 @@ void EntryModel::startDuplicates(bool quietly)
 	emit stateChanged();
 
 	mReader->replace([=](const CatalogReader::Reading &reading) {
-		const QStringList			exceptions = Duplicates::usualExceptions();
 		const QString				language   = Tags::audioLanguage();
 		const NaturalOrder			natural;
 		const bool					some	   = !filter.text.isEmpty() || filter.from.isValid() || filter.to.isValid();
 		QHash<DataBase::Id, QString> folders;		// empty: not to be looked at
+		const auto					folderOf = [&](DataBase::Id id) {
+			auto folder = folders.constFind(id);
+			// one that is not in the tree yet comes the next time
+			if(folder == folders.constEnd()) folder = folders.insert(id, choice.takes(*tree, id) ? tree->path(id, "/") : QString());
+			return *folder;
+		};
 		QHash<DataBase::Id, bool>	numbered;		// folders with 101.mkv, 102.mkv ...
 		QList<DataBase::Id>			candidates;
 		QList<Item>					items;
@@ -786,6 +794,19 @@ void EntryModel::startDuplicates(bool quietly)
 			if(query.lastError().isValid()) return false;
 			query.finish();
 		}
+		if(choice.similar) {
+			// for this all titles are needed, but only for a moment
+			QHash<QString, QList<DataBase::Id>> titles;
+			if(!query.exec("SELECT f.entry, f.key, e.folder FROM Film f JOIN Entry e ON e.id = f.entry WHERE f.key <> ''")) return false;
+			while(query.next()) {
+				if(reading.isStopped()) return false;
+				if(!folderOf(query.value(2).toLongLong()).isEmpty()) titles[query.value(1).toString()] << query.value(0).toLongLong();
+			}
+			if(query.lastError().isValid()) return false;
+			query.finish();
+			const QSet<QString> alike = Duplicates::alike(titles.keys(), [&reading] { return reading.isStopped(); });
+			for(const QString &title : alike) candidates << titles.value(title);
+		}
 		std::sort(candidates.begin(), candidates.end());
 		candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
 
@@ -799,18 +820,13 @@ void EntryModel::startDuplicates(bool quietly)
 			if(!query.exec()) return false;
 			if(!query.next()) continue;
 			const DataBase::Id place  = query.value(1).toLongLong();
-			auto			   folder = folders.constFind(place);
-			if(folder == folders.constEnd()) {
-				// one that is not in the tree yet comes the next time
-				const QString path = tree->path(place, "/");
-				folder = folders.insert(place, Duplicates::isExcepted(path, exceptions) ? QString() : path);
-			}
-			if(folder->isEmpty()) continue;
+			const QString	   folder = folderOf(place);
+			if(folder.isEmpty()) continue;
 
 			const Item		 item = search.item(query);
 			Duplicates::Film film;
 			film.name		 = item.name;
-			film.folder		 = *folder;
+			film.folder		 = folder;
 			film.title		 = FilmRecord::read(query, first, item.name);
 			film.fingerprint = query.value(first + FilmRecord::ColumnCount).toByteArray();
 			film.size		 = item.size;
@@ -846,7 +862,7 @@ void EntryModel::startDuplicates(bool quietly)
 		Hits		hits;
 		bool		more = false;
 		if(!search.tooComplex) {
-			const QList<Duplicates::Group> groups = Duplicates::find(films, false, [&reading] { return reading.isStopped(); });
+			const QList<Duplicates::Group> groups = Duplicates::find(films, choice.similar, [&reading] { return reading.isStopped(); });
 			if(reading.isStopped()) return false;
 			int number = 0;
 			for(const Duplicates::Group &group : groups) {
@@ -900,6 +916,45 @@ EntryModel::DuplicateSum EntryModel::duplicateSum() const
 		else		  result.spare += item.size;
 	}
 	return result;
+}
+
+QStringList EntryModel::lostWithout(const QSet<DataBase::Id> &files) const
+{
+	struct Left {
+		QString name;
+		bool	touched = false;
+		bool	certain = false;
+	};
+	QMap<int, Left> groups;
+	QStringList		result;
+
+	for(const Item &item : mItems) {
+		if(item.group == 0) continue;
+		Left &left = groups[item.group];
+		if(item.best) left.name = item.name;
+		if(files.contains(item.id))					left.touched = true;
+		else if(item.level != Duplicates::Possible) left.certain = true;
+	}
+	for(const Left &left : std::as_const(groups)) if(left.touched && !left.certain) result << left.name;
+	return result;
+}
+
+QList<int> EntryModel::surplus(const QSet<int> &groups) const
+{
+	QList<int> result;
+
+	for(int row = mFolderCount; row < mItems.size(); row++) {
+		const Item &item = mItems.at(row);
+		if((item.group != 0) && !item.best && (item.level != Duplicates::Possible) && (groups.isEmpty() || groups.contains(item.group))) result << row;
+	}
+	return result;
+}
+
+void EntryModel::setOffline(const QSet<DataBase::Id> &media)
+{
+	if(mOffline == media) return;
+	mOffline = media;
+	if(!mItems.isEmpty()) emit dataChanged(index(0), index(static_cast<int>(mItems.size()) - 1), {OfflineRole});
 }
 
 void EntryModel::replaceItems(const QList<Item> &items)
@@ -1053,10 +1108,13 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 			// a name may look like HTML
 			const QString path = isSearch() ? mTree->path(entry.folder) : QString();
 			const QString note = entry.best ? tr("Probably the best copy") : (entry.level == Duplicates::Possible) ? tr("Perhaps another film or another version") : QString();
-			return "<span>" + entry.name.toHtmlEscaped() + (path.isEmpty() ? QString() : "<br>" + path.toHtmlEscaped()) + (note.isEmpty() ? QString() : "<br><i>" + note.toHtmlEscaped() + "</i>") + "</span>";
+			const QString away = data(index, OfflineRole).toBool() ? tr("The medium is not connected") : QString();
+			return "<span>" + entry.name.toHtmlEscaped() + (path.isEmpty() ? QString() : "<br>" + path.toHtmlEscaped()) + (note.isEmpty() ? QString() : "<br><i>" + note.toHtmlEscaped() + "</i>") + (away.isEmpty() ? QString() : "<br><i>" + away.toHtmlEscaped() + "</i>") + "</span>";
 		}
 		case ItemRole:
 			return QVariant::fromValue(entry);
+		case OfflineRole:
+			return (entry.group != 0) && mOffline.contains(mTree->medium(entry.folder));
 		case PathRole:
 			return isSearch() ? mTree->path(entry.folder) : QString();
 		case Qt::DecorationRole: {

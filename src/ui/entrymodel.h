@@ -61,7 +61,10 @@ class EntryModel : public QAbstractListModel
 			SortDate,
 			SortSize,
 			SortType,
-			SortDuration
+			SortDuration,
+			SortResolution,
+			SortAudio,
+			SortCodec			// new ones at the end, the settings have the number
 		};
 		enum TypeFilter {
 			AllFiles,

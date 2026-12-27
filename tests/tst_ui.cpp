@@ -89,6 +89,7 @@ class TestUi : public QObject
 		void documents();
 		void password();
 		void sortOrder();
+		void sortByQuality();
 		void regexSearch();
 		void settingsChoices();
 		void typeChoices();
@@ -608,6 +609,17 @@ void TestUi::audioTags()
 	QCOMPARE(Tags::audioName("eac3"), QString("E-AC3"));
 	QCOMPARE(Tags::audioName("pcm_s16le"), QString("PCM"));
 
+	// from bad to good
+	int before = -1;
+	for(const char *tracks : {"", "wmav2 stereo", "mp3 deu stereo", "aac deu stereo", "aac deu 5.1", "ac3 deu stereo", "ac3 deu 5.1(side)", "dts deu 5.1(side)", "dts deu 7.1", "truehd deu 7.1"}) {
+		const int rank = Tags::audioRank(tracks, "de");
+		QVERIFY2(rank > before, tracks);
+		before = rank;
+	}
+	QVERIFY(Tags::audioRank(both, "de") > Tags::audioRank(both, "en"));
+	QCOMPARE(Tags::audioRank("aac 4 channels", "de"), Tags::audioRank("aac 3.1", "de"));
+	QCOMPARE(Tags::audioRank("mp3", "de"), 200);
+
 	EntryModel::Item item;
 	item.name  = "Film.mkv";
 	item.type  = FileType::GT_VIDEO;
@@ -1050,6 +1062,49 @@ void TestUi::sortOrder()
 	order->click();
 	QCOMPARE(win.entries()->item(0).size, 1);
 	QCOMPARE(order->text(), before);
+}
+
+void TestUi::sortByQuality()
+{
+	const QString file = mDir.filePath("quality.thumbarium");
+	QVERIFY(fill("quality.thumbarium", 4));
+	{
+		DataBase db;
+		db.setFile(file);
+		QVERIFY(db.init() && db.open());
+		QSqlQuery query = db.newQuery();
+		QVERIFY(query.exec("UPDATE Entry SET generictype = 3"));
+		QVERIFY(query.exec("DELETE FROM Detail"));
+		// 4 has not been read
+		QVERIFY(query.exec("INSERT INTO Detail (entry, codec, width, height, audio) SELECT id, CASE filename WHEN 'Bild 1.jpg' THEN 'hevc' WHEN 'Bild 2.jpg' THEN 'mpeg4' ELSE 'h264' END, "
+						   "CASE filename WHEN 'Bild 1.jpg' THEN 1280 WHEN 'Bild 2.jpg' THEN 720 ELSE 1920 END, CASE filename WHEN 'Bild 1.jpg' THEN 720 WHEN 'Bild 2.jpg' THEN 576 ELSE 800 END, "
+						   "CASE filename WHEN 'Bild 1.jpg' THEN 'mp3 eng stereo, dts deu 5.1(side)' WHEN 'Bild 2.jpg' THEN 'ac3 eng 5.1(side), mp3 deu stereo' ELSE 'aac deu stereo' END FROM Entry WHERE filename <> 'Bild 4.jpg'"));
+	}
+
+	Tags::setAudioLanguage("de");
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+	QVERIFY(findAll(win));
+	QComboBox *sort	 = win.findChild<QComboBox *>("sort");
+	const auto order = [&win] {
+		QString result;
+		for(int row = 0; row < win.entries()->rowCount(); row++) result += win.entries()->item(row).name.mid(5, 1);
+		return result;
+	};
+	QCOMPARE(sort->count(), EntryModel::SortCodec + 1);
+	sort->setCurrentIndex(EntryModel::SortResolution);
+	QCOMPARE(order(), QString("4213"));
+	sort->setCurrentIndex(EntryModel::SortCodec);
+	QCOMPARE(order(), QString("4312"));
+	sort->setCurrentIndex(EntryModel::SortAudio);
+	QCOMPARE(order(), QString("4231"));
+	// another language, another track
+	const auto actions = win.findChild<QMenu *>("audioLanguage")->actions();
+	for(QAction *action : actions) if(action->isCheckable() && (action->data().toString() == "en")) action->trigger();
+	QCOMPARE(order(), QString("4132"));
+	Tags::setAudioLanguage("de");
+	sort->setCurrentIndex(EntryModel::SortName);
 }
 
 void TestUi::settingsChoices()

@@ -7,6 +7,7 @@
 
 #include <QHash>
 #include <QLocale>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <atomic>
@@ -144,7 +145,7 @@ void Tags::setAudioLanguage(const QString &code)
 	AppSettings().setValue("audioLanguage", code.isEmpty() ? QString("first") : code);
 }
 
-QString Tags::audioCodec(const QString &tracks, const QString &language)
+static QString audioTrack(const QString &tracks, const QString &language)
 {
 	const int		  index = languageIndex(language);
 	const QStringList list	= tracks.split(", ", Qt::SkipEmptyParts);
@@ -152,9 +153,27 @@ QString Tags::audioCodec(const QString &tracks, const QString &language)
 	for(const QString &track : list) {
 		if(index < 0) break;
 		const QStringList words = track.split(' ', Qt::SkipEmptyParts).mid(1);
-		for(const QString &word : words) if(languages().at(index).tags.contains(word.section('-', 0, 0), Qt::CaseInsensitive)) return track.section(' ', 0, 0);		// also "de-AT"
+		for(const QString &word : words) if(Tags::languages().at(index).tags.contains(word.section('-', 0, 0), Qt::CaseInsensitive)) return track;		// also "de-AT"
 	}
-	return list.isEmpty() ? QString() : list.constFirst().section(' ', 0, 0);
+	return list.isEmpty() ? QString() : list.constFirst();
+}
+
+QString Tags::audioCodec(const QString &tracks, const QString &language)
+{
+	return audioTrack(tracks, language).section(' ', 0, 0);
+}
+
+int Tags::audioRank(const QString &tracks, const QString &language)
+{
+	static const QHash<QString, int> ranks = {{"truehd", 6}, {"mlp", 6}, {"flac", 6}, {"alac", 6}, {"dts", 5}, {"eac3", 4}, {"ac3", 4}, {"aac", 3}, {"opus", 3}, {"mp3", 2}};
+	static const QRegularExpression	 layout("(?:^| )(\\d+)(?:\\.(\\d+)(?:\\(\\w+\\))?| channels)$");		// "5.1(side)", "4 channels"
+
+	const QString track = audioTrack(tracks, language);
+	if(track.isEmpty()) return 0;
+	const QString				  codec = track.section(' ', 0, 0);
+	const QRegularExpressionMatch match = layout.match(track);
+	const int channels = match.hasMatch() ? match.captured(1).toInt() + match.captured(2).toInt() : track.endsWith(" mono") ? 1 : track.endsWith(" stereo") ? 2 : 0;
+	return (codec.startsWith("pcm_") ? 6 : ranks.value(codec, 1)) * 100 + qMin(channels, 99);
 }
 
 QList<Tag> Tags::of(const EntryModel::Item &item)

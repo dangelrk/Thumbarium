@@ -248,6 +248,7 @@ void MainWin::createActions()
 		tracks->addAction(track);
 		connect(track, &QAction::triggered, this, [this, code] {
 			Tags::setAudioLanguage(code);
+			if(mSort->currentIndex() == EntryModel::SortAudio) sortingChanged();
 			mList->viewport()->update();
 		});
 	};
@@ -417,7 +418,7 @@ void MainWin::createWidgets()
 
 	mSort = new QComboBox;
 	mSort->setObjectName("sort");
-	mSort->addItems({tr("By name"), tr("By date"), tr("By size"), tr("By type"), tr("By length")});
+	mSort->addItems({tr("By name"), tr("By date"), tr("By size"), tr("By type"), tr("By length"), tr("By resolution"), tr("By sound"), tr("By codec")});
 	connect(mSort, &QComboBox::currentIndexChanged, this, &MainWin::sortingChanged);
 
 	mOrder = new QToolButton;

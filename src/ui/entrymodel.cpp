@@ -11,6 +11,7 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QMap>
 #include <QSet>
 #include <QSqlError>
 #include <QTimer>
@@ -247,19 +248,34 @@ static void sortItems(QList<EntryModel::Item> &items, EntryModel::SortKey key, Q
 	for(const EntryModel::Item &item : std::as_const(items)) names.push_back(item.key ? *item.key : natural.key(item.name));
 	std::iota(order.begin(), order.end(), 0);
 
-	const auto value = [key](const EntryModel::Item &item) -> qint64 {
+	// codecs by the name that is shown
+	QMap<QString, int> codecs;
+	if(key == EntryModel::SortCodec) {
+		int place = 0;
+		for(const EntryModel::Item &item : std::as_const(items)) codecs.insert(Tags::codecName(item.codec), 0);
+		for(auto it = codecs.begin(); it != codecs.end(); ++it) it.value() = place++;
+	}
+	const QString language = Tags::audioLanguage();		// the same for all, it may be changed meanwhile
+
+	const auto valueOf = [&](const EntryModel::Item &item) -> qint64 {
 		switch(key) {
 			case EntryModel::SortDate:	   return item.time;
 			case EntryModel::SortSize:	   return item.size;
 			case EntryModel::SortType:	   return item.type;
 			case EntryModel::SortDuration: return item.duration;
+			case EntryModel::SortResolution: return static_cast<qint64>(item.width) * item.height;
+			case EntryModel::SortAudio:	   return Tags::audioRank((item.type == FileType::GT_AUDIO) ? item.codec : item.audio, language);
+			case EntryModel::SortCodec:	   return codecs.value(Tags::codecName(item.codec));
 			default:					   return 0;
 		}
 	};
+	QList<qint64> values;
+	values.reserve(items.size());
+	for(const EntryModel::Item &item : std::as_const(items)) values << valueOf(item);
 	std::sort(order.begin(), order.end(), [&](int a, int b) {
 		if(items.at(a).isFolder != items.at(b).isFolder) return items.at(a).isFolder;
 		if(sortOrder == Qt::DescendingOrder) std::swap(a, b);
-		const qint64 x = value(items.at(a)), y = value(items.at(b));
+		const qint64 x = values.at(a), y = values.at(b);
 		if(x != y) return x < y;
 		const int result = names[a].compare(names[b]);
 		return (result != 0) ? (result < 0) : (items.at(a).id < items.at(b).id);

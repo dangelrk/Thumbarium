@@ -1156,6 +1156,18 @@
             <translation>Nach Länge</translation>
         </message>
         <message>
+            <source>By resolution</source>
+            <translation>Nach Auflösung</translation>
+        </message>
+        <message>
+            <source>By sound</source>
+            <translation>Nach Ton</translation>
+        </message>
+        <message>
+            <source>By codec</source>
+            <translation>Nach Codec</translation>
+        </message>
+        <message>
             <source>Turn the order around</source>
             <translation>Reihenfolge umkehren</translation>
         </message>

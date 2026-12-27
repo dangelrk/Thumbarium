@@ -54,6 +54,8 @@ class Tags
 		static void	   setAudioLanguage(const QString &code);
 		// "ac3 eng 5.1, dts deu 5.1" -> "dts", see MediaResult::audio
 		static QString audioCodec(const QString &tracks, const QString &language);
+		// The better this track sounds the more: first the codec, then the channels. 0: none
+		static int audioRank(const QString &tracks, const QString &language);
 
 		static QColor color(const Tag &tag);
 		// a copy of the chosen colours, for other threads

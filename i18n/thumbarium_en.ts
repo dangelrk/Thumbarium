@@ -1156,6 +1156,18 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>By resolution</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>By sound</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>By codec</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Turn the order around</source>
             <translation type="unfinished"></translation>
         </message>

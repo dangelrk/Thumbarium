@@ -11,6 +11,7 @@
 #include "drive.h"
 #include "entrydetail.h"
 #include "exportwin.h"
+#include "filmrecord.h"
 #include "folderlisting.h"
 #include "frameswin.h"
 #include "icons.h"
@@ -75,7 +76,7 @@
 
 static const int LiveInterval = 2000;		// ms
 
-static const int FixedFilters = EntryModel::Unreadable + 1;		// file types follow in the list
+static const int FixedFilters = EntryModel::DuplicateFilms + 1;		// file types follow in the list
 
 static const int LayoutBatch = 1000;		// files
 
@@ -102,6 +103,7 @@ MainWin::MainWin(QWidget *parent) : QMainWindow(parent)
 	mSort->setCurrentIndex(settings.value("sort", 0).toInt());
 	mDescending->setChecked(settings.value("descending", false).toBool());
 	mShowTags->setChecked(settings.value("showTags", true).toBool());
+	mTogether->setChecked(settings.value("keepTogether", true).toBool());
 	mEnlarge->setChecked(settings.value("enlargePreview", true).toBool());
 }
 
@@ -195,6 +197,12 @@ void MainWin::createActions()
 	mDescending->setCheckable(true);
 	connect(mDescending, &QAction::toggled, this, &MainWin::sortingChanged);
 
+	mTogether = new QAction(tr("&Keep duplicate films together"), this);
+	mTogether->setObjectName("keepTogether");
+	mTogether->setCheckable(true);
+	mTogether->setChecked(true);
+	connect(mTogether, &QAction::toggled, this, [this](bool together) { sortNow([this, together] { mEntries->setTogether(together); }); });
+
 	mShowTags = new QAction(tr("Show &tags"), this);
 	mShowTags->setCheckable(true);
 	mShowTags->setChecked(true);
@@ -234,7 +242,9 @@ void MainWin::createActions()
 	mediumMenu->addActions({mEditMode, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mediumMenu->setToolTipsVisible(true);
 	QMenu *view = menuBar()->addMenu(tr("&View"));
-	view->addActions({mUp, mDescending});
+	QAction *duplicates = new QAction(tr("&Find duplicate films"), this);
+	connect(duplicates, &QAction::triggered, this, [this] { mType->setCurrentIndex(EntryModel::DuplicateFilms); });
+	view->addActions({mUp, mDescending, mTogether, duplicates});
 	view->addSeparator();
 	view->addActions({mShowTags, mTagColors, mEnlarge});
 	QMenu		 *sound	 = view->addMenu(tr("&Sound of films in the tags"));
@@ -402,7 +412,7 @@ void MainWin::createWidgets()
 	mType->setObjectName("type");
 	mType->setMaxVisibleItems(30);
 	mType->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Documents"), tr("Comics"), tr("Archives"), tr("Fonts"), tr("Unreadable files")});
+	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Documents"), tr("Comics"), tr("Archives"), tr("Fonts"), tr("Unreadable files"), tr("Duplicate films")});
 	connect(mType, &QComboBox::currentIndexChanged, this, &MainWin::filterChanged);
 
 	mUseDate = new QCheckBox(tr("Date:"));
@@ -642,6 +652,7 @@ bool MainWin::openCatalogFile(DataBase *db, const QString &title, QString &error
 			DataBase probe;
 			probe.setFile(file);
 			done->ok			= probe.init() && probe.open(password);
+			if(done->ok) FilmRecord::fill(&probe);		// a catalog of an older version, only once
 			done->needsPassword = probe.needsPassword();
 			done->error			= probe.errorText();
 		})) return false;
@@ -1304,7 +1315,7 @@ void MainWin::updateCount()
 		else if(mFolders->rowCount(mFolders->index(0, 0)) == 0) hint = tr("The catalog is still empty. \"Add medium\" reads a CD, a disk or a folder.");
 		else if(mEntries->isTooComplex())				   hint = tooComplexText();
 		else if(!mEntries->filterError().isEmpty())		   hint = tr("This is not a valid regular expression: %1").arg(mEntries->filterError());
-		else if(mEntries->isSearch())					   hint = tr("Nothing found.");
+		else if(mEntries->isSearch())					   hint = mEntries->isDuplicates() ? tr("No film is there more than once.") : tr("Nothing found.");
 		else											   hint = tr("There are no files here.");
 	}
 	mHint->setText(hint);
@@ -1327,6 +1338,10 @@ void MainWin::updateInfo()
 	if(!mReachable) parts << tr("The catalog cannot be reached, trying again ...").toHtmlEscaped();
 	else if(mEntries->isBusy() && mEntries->isSearch()) parts << tr("Searching, %1 % done ...").arg(static_cast<int>(mEntries->progress() * 100)).toHtmlEscaped();
 	if(mEntries->isTooComplex() && (mEntries->rowCount() > 0)) parts << tooComplexText().toHtmlEscaped();
+	if(mEntries->isDuplicates() && !mEntries->isBusy() && (mEntries->fileCount() > 0)) {
+		const EntryModel::DuplicateSum sum = mEntries->duplicateSum();
+		parts << tr("%n film(s) are there more than once. %1 would be free if only the best copies stayed.", nullptr, sum.groups).arg(QLocale().formattedDataSize(sum.spare)).toHtmlEscaped();
+	}
 	if(mEntries->hasMore()) parts << tr("Only %1 files are shown.").arg(count).toHtmlEscaped() + ' ' + link("more", tr("Show more"));
 	if(!mEntries->isBusy() && !mEntries->isSorted()) parts << tr("Not sorted yet, so that nothing moves.").toHtmlEscaped() + ' ' + link("sort", tr("Sort now"));
 	mInfo->setText(parts.join(" &nbsp; "));
@@ -2321,6 +2336,7 @@ void MainWin::closeEvent(QCloseEvent *event)
 	settings.setValue("sort", mSort->currentIndex());
 	settings.setValue("descending", mDescending->isChecked());
 	settings.setValue("showTags", mShowTags->isChecked());
+	settings.setValue("keepTogether", mTogether->isChecked());
 	settings.setValue("enlargePreview", mEnlarge->isChecked());
 	if(mJobsWin != nullptr) mJobsWin->close();
 	mQueue->setAll(ScanOrder::Waiting, ScanOrder::Paused);		// nothing starts any more, they are remembered

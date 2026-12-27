@@ -8,6 +8,9 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPixmapCache>
+#include <QtMath>
+
+#include <cmath>
 
 static const int Margin		= 6;
 static const int TagPadding = 4;
@@ -74,6 +77,30 @@ void EntryDelegate::paintTags(QPainter *painter, const QFont &font, QRect line, 
 	}
 }
 
+// A star for the best copy, a question mark if it may be another film
+void EntryDelegate::paintMark(QPainter *painter, const QFont &font, const QRect &box, bool best)
+{
+	painter->setPen(Qt::NoPen);
+	painter->setBrush(best ? QColor(0x1f, 0x8a, 0x5b) : QColor(0xb3, 0x6b, 0x00));
+	painter->drawRoundedRect(box, 4, 4);
+	if(best) {
+		QPolygonF star;
+		for(int i = 0; i < 10; i++) {
+			const double angle = i * M_PI / 5.0, radius = box.width() * ((i % 2 == 0) ? 0.4 : 0.17);
+			star << QRectF(box).center() + QPointF(std::sin(angle) * radius, -std::cos(angle) * radius);
+		}
+		painter->setBrush(Qt::white);
+		painter->drawPolygon(star);
+	} else {
+		QFont bold = font;
+		bold.setBold(true);
+		painter->setFont(bold);
+		painter->setPen(Qt::white);
+		painter->drawText(box, Qt::AlignCenter, "?");
+		painter->setFont(font);
+	}
+}
+
 QSize EntryDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &) const
 {
 	const QFontMetrics tags(tagFont(option.font));
@@ -91,6 +118,13 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 
 	painter->save();
 	painter->setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+
+	// films that belong together, up to the next tile
+	if(item.shaded) {
+		QColor color = option.palette.color(QPalette::Text);
+		color.setAlpha(28);
+		painter->fillRect(option.rect, color);
+	}
 
 	if(selected || (option.state & QStyle::State_MouseOver)) {
 		QColor color = option.palette.color(QPalette::Highlight);
@@ -136,13 +170,15 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 		painter->drawText(badge, Qt::AlignCenter, corner);
 	}
 
+	if(item.best || (item.level == Duplicates::Possible)) paintMark(painter, option.font, QRect(picture.topLeft() + QPoint(3, 3), QSize(20, 20)), item.best);
+
 	const QFont small	  = tagFont(option.font);
 	const int	tagHeight = QFontMetrics(small).height() + 2;
 	const int	lines	  = tagLines(QFontMetrics(small));
 	QRect		tagLine(box.x(), box.bottom() + Margin, mSize, tagHeight);
 	if(lines > 0) {
 		QList<Tag> first, second;
-		const QList<Tag> tags = Tags::of(item);
+		const QList<Tag> tags = Tags::of(item) + Tags::versions(item);
 		for(const Tag &tag : tags) {
 			if((lines == 2) && ((tag.group == Tag::Codec) || (tag.group == Tag::Audio))) second << tag;
 			else										  first << tag;
@@ -160,12 +196,12 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 	painter->drawText(label, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWrapAnywhere, name);
 
 	if(mShowPath) {
-		// the end tells more than the medium
+		// the end tells more than the medium, but not if it is there several times
 		const QFontMetrics metrics(small);
 		const QRect		   line(box.x(), label.bottom() + 1, mSize, metrics.height());
 		painter->setFont(small);
 		painter->setOpacity(0.65);
-		painter->drawText(line, Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine, metrics.elidedText(index.data(EntryModel::PathRole).toString(), Qt::ElideLeft, mSize));
+		painter->drawText(line, Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine, metrics.elidedText(index.data(EntryModel::PathRole).toString(), (item.group != 0) ? Qt::ElideMiddle : Qt::ElideLeft, mSize));
 	}
 
 	painter->restore();

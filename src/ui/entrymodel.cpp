@@ -5,6 +5,7 @@
 
 #include "entrydetail.h"
 #include "entrymeta.h"
+#include "filmrecord.h"
 #include "naturalorder.h"
 #include "tags.h"
 #include "thumbnailrecord.h"
@@ -28,12 +29,15 @@ static const int NextBatch	= 300;			// ms
 static const int MostThumbs = 400;			// asked for at once
 static const int LaterThumbs = 2000;		// a large screen shows this many small ones
 
-static const char *Columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken, d.width, d.height, d.codec, d.cover, d.audio, d.pages";
+static const char *Columns = "SELECT e.id, e.folder, e.filename, e.generictype, e.filesize, e.mtime, e.status, d.duration, d.taken, d.width, d.height, d.codec, d.cover, d.audio, d.pages, f.marks";
+static const char *TextColumns = ", d.title, d.author, d.album, d.sealed, EXISTS (SELECT 1 FROM Meta m WHERE m.entry = e.id), d.extra";
+static const char *Tables = " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id LEFT JOIN Film f ON f.entry = e.id ";
 
 // What is searched, and how far it got. Used by one task at a time, so nothing is locked.
 struct EntrySearch {
 	DataBase::Id	   folder = 0;
 	EntryModel::Filter filter;			// text normalized
+	int				   marks = 0;		// the text means these versions of a film, however they are written
 	QRegularExpression pattern;
 	bool			   whole = false;	// also the files of all folders below
 	QSet<DataBase::Id> below;			// empty: the whole catalog
@@ -48,6 +52,7 @@ struct EntrySearch {
 	mutable bool	   tooComplex = false;	// the regular expression, for at least one file
 	QHash<QString, QString> texts;		// a few codecs and the like for thousands of files
 
+	void setFilter(const EntryModel::Filter &wanted, const QRegularExpression &expression);
 	bool matches(DataBase &db, const EntryModel::Item &item, const QSqlQuery &query) const;
 	EntryModel::Item item(const QSqlQuery &query);
 
@@ -79,6 +84,13 @@ static QString plainPart(const QString &text)
 	return best;
 }
 
+void EntrySearch::setFilter(const EntryModel::Filter &wanted, const QRegularExpression &expression)
+{
+	filter	= wanted;
+	pattern = expression;
+	marks	= filter.regex ? 0 : FilmTitle::searched(filter.text);
+}
+
 QVariant EntrySearch::likePattern() const
 {
 	QString part = filter.regex ? QString() : plainPart(filter.text);
@@ -103,9 +115,12 @@ QString EntrySearch::condition(const DataBase &db) const
 		case EntryModel::Archives:		 result = " AND e.generictype = 8"; break;
 		case EntryModel::Fonts:			 result = " AND e.generictype = 9"; break;
 		case EntryModel::Unreadable:	 result = " AND e.status = 3"; break;
+		case EntryModel::DuplicateFilms: result = " AND e.generictype = 3"; break;
 	}
 	if(likePattern().isValid()) {
-		result += " AND (e.filename LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\' OR d.author LIKE ? ESCAPE '\\' OR d.album LIKE ? ESCAPE '\\' OR d.extra LIKE ? ESCAPE '\\'";
+		// "Open.Matte" for "open matte"
+		const QString versions = (marks == 0) ? QString() : QString("(e.generictype = 3 AND (f.marks IS NULL OR f.marks & %1 = %1)) OR ").arg(marks);
+		result += " AND (" + versions + "e.filename LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\' OR d.author LIKE ? ESCAPE '\\' OR d.album LIKE ? ESCAPE '\\' OR d.extra LIKE ? ESCAPE '\\'";
 		// details of these files alone, or all of them would be read again and again
 		const QString details = " OR e.id IN (SELECT entry FROM Meta WHERE entry > ? AND entry <= ?";
 		result += db.cipher().isActive() ? " OR d.sealed IS NOT NULL" + details + "))" : details + " AND value LIKE ? ESCAPE '\\'))";
@@ -116,7 +131,7 @@ QString EntrySearch::condition(const DataBase &db) const
 bool EntrySearch::prepare(const DataBase &db, QSqlQuery &query) const
 {
 	// few columns if there is no text to look for: the others may be long
-	const QString columns = QString(Columns) + (filter.text.isEmpty() ? "" : ", d.title, d.author, d.album, d.sealed, EXISTS (SELECT 1 FROM Meta m WHERE m.entry = e.id), d.extra") + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id ";
+	const QString columns = QString(Columns) + (filter.text.isEmpty() ? "" : TextColumns) + Tables;
 
 	return query.prepare(columns + (byFolder ? "WHERE e.folder = ? AND e.id > ? AND e.id <= ?" : "WHERE e.id > ? AND e.id <= ?") + condition(db) + " ORDER BY e.id" + (byFolder ? " LIMIT 20000" : ""));
 }
@@ -160,6 +175,7 @@ EntryModel::Item EntrySearch::item(const QSqlQuery &query)
 	if(item.type == FileType::GT_VIDEO) {
 		const QString audio = query.value(13).toString();
 		item.audio = *texts.insert(audio, texts.value(audio, audio));
+		item.marks = query.isNull(15) ? FilmTitle::of(item.name).marks : query.value(15).toInt();
 	}
 
 	const QString taken = query.value(8).toString();
@@ -183,6 +199,7 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 			if((item.type != FileType::GT_IMAGE) && (item.type != FileType::GT_RAWIMAGE)) return false;
 			break;
 		case EntryModel::Films:
+		case EntryModel::DuplicateFilms:
 			if(item.type != FileType::GT_VIDEO) return false;
 			break;
 		case EntryModel::Music:
@@ -222,23 +239,25 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 		return match.hasMatch();
 	};
 	if(fits(item.name)) return true;
+	if((marks != 0) && (item.type == FileType::GT_VIDEO) && ((item.marks & marks) == marks)) return true;
 
 	// title, author or artist, album
-	for(int column : {15, 16, 17}) if(!query.isNull(column) && fits(query.value(column).toString())) return true;
-	if(!query.isNull(20)) {
-		const QStringList more = EntryDetail::unpack(query.value(20).toString());
+	for(int column : {16, 17, 18}) if(!query.isNull(column) && fits(query.value(column).toString())) return true;
+	if(!query.isNull(21)) {
+		const QStringList more = EntryDetail::unpack(query.value(21).toString());
 		if(std::any_of(more.cbegin(), more.cend(), fits)) return true;
 	}
-	if(query.value(19).toBool()) {
+	if(query.value(20).toBool()) {
 		EntryMeta::Values details;
 		if(EntryMeta::load(&db, item.id, details) && std::any_of(details.cbegin(), details.cend(), [&fits](const EntryMeta::Value &detail) { return fits(detail.value); })) return true;
 	}
-	if(query.isNull(18) || !db.cipher().isActive()) return false;
-	const QStringList names = EntryDetail::names(&db, item.id, query.value(18).toByteArray());
+	if(query.isNull(19) || !db.cipher().isActive()) return false;
+	const QStringList names = EntryDetail::names(&db, item.id, query.value(19).toByteArray());
 	return std::any_of(names.cbegin(), names.cend(), [&fits](const QString &name) { return !name.isEmpty() && fits(name); });
 }
 
-static void sortItems(QList<EntryModel::Item> &items, EntryModel::SortKey key, Qt::SortOrder sortOrder)
+// "together": copies of a film stay side by side, the groups in the order of their first ones
+static void sortItems(QList<EntryModel::Item> &items, EntryModel::SortKey key, Qt::SortOrder sortOrder, bool together)
 {
 	const NaturalOrder			  natural;
 	std::vector<QCollatorSortKey> names;
@@ -283,6 +302,24 @@ static void sortItems(QList<EntryModel::Item> &items, EntryModel::SortKey key, Q
 
 	QList<EntryModel::Item> sorted;
 	sorted.reserve(items.size());
+	if(together && std::any_of(items.cbegin(), items.cend(), [](const EntryModel::Item &item) { return item.group != 0; })) {
+		QHash<int, QList<int>> groups;
+		QList<int>			   first;
+		for(int i : std::as_const(order)) {
+			QList<int> &group = groups[items.at(i).group];
+			if(group.isEmpty()) first << items.at(i).group;
+			group << i;
+		}
+		order.clear();
+		for(qsizetype i = 0; i < first.size(); i++) {
+			for(int member : std::as_const(groups[first.at(i)])) {
+				items[member].shaded = (i % 2 == 0);
+				order << member;
+			}
+		}
+	} else {
+		for(EntryModel::Item &item : items) item.shaded = false;
+	}
 	for(int i : std::as_const(order)) sorted.append(items.at(i));
 	items = sorted;
 }
@@ -410,8 +447,7 @@ void EntryModel::load(DataBase::Id folder, const Filter &filter, bool quietly)
 
 	mSearch			 = std::make_shared<EntrySearch>();
 	mSearch->folder	 = folder;
-	mSearch->filter	 = mFilter;
-	mSearch->pattern = mPattern;
+	mSearch->setFilter(mFilter, mPattern);
 	mSearch->whole	 = isSearch();
 	if(mSearch->whole && (folder != FolderRecord::TopLevel)) {
 		mSearch->below	 = mTree->below(folder);
@@ -437,7 +473,8 @@ void EntryModel::load(DataBase::Id folder, const Filter &filter, bool quietly)
 		receive({}, true, true, quietly, true);
 		return;
 	}
-	start(quietly);
+	if(isDuplicates()) startDuplicates(quietly);
+	else			   start(quietly);
 }
 
 void EntryModel::loadMore()
@@ -446,12 +483,17 @@ void EntryModel::loadMore()
 
 	mShown += mLimit;
 	// a folder is sorted as a whole
-	if(isSearch()) start(false);
-	else		   load(mFolder, mFilter, true);
+	if(isSearch() && !isDuplicates()) start(false);
+	else							  load(mFolder, mFilter, true);
 }
 
 void EntryModel::loadNew()
 {
+	if(isDuplicates()) {
+		// a new file may change any group: all again when the medium has been read
+		if(!mBusy && mRestart) load(mFolder, mFilter, true);
+		return;
+	}
 	countNewHits();
 	if(mBusy || (mSearch == nullptr) || mHasMore || !canSearch()) return;
 	if(!isSearch()) {
@@ -479,6 +521,20 @@ void EntryModel::countHits(bool quietly)
 {
 	if(mHitReader == nullptr) return;
 
+	if(isDuplicates()) {
+		// startDuplicates() has them as well
+		mHitReader->cancel();
+		mHitCount.reset();
+		mCounting = false;
+		if(!(mHitFilter == mFilter) && !mHits.isEmpty()) {
+			mHits.clear();
+			emit hitsChanged();
+		}
+		mHitFilter = mFilter;
+		return;
+	}
+	mHitFilter = Filter();
+
 	const bool same = (mHitCount != nullptr) && (mHitCount->search.filter == mFilter);
 	if(same && !quietly) return;
 
@@ -492,8 +548,7 @@ void EntryModel::countHits(bool quietly)
 	if(!isSearch() || !canSearch()) return;
 
 	mHitCount				  = std::make_shared<HitCount>();
-	mHitCount->search.filter  = mFilter;
-	mHitCount->search.pattern = mPattern;
+	mHitCount->search.setFilter(mFilter, mPattern);
 	mHitCount->search.whole	  = true;
 	startCount(quietly);
 }
@@ -611,7 +666,7 @@ void EntryModel::start(bool quietly)
 		const auto send = [&](bool finished, bool more) {
 			const double progress = finished ? 1.0 : search->byFolder ? static_cast<double>(search->next) / qMax<qsizetype>(1, search->folders.size()) : static_cast<double>(search->last) / qMax<DataBase::Id>(1, search->highest);
 			const bool	 first	  = !*began;
-			if(finished && first && fresh) sortItems(search->found, key, order);
+			if(finished && first && fresh) sortItems(search->found, key, order, false);
 			search->complete = finished && !more;
 			reading.deliver([this, number, items = search->found, first = first && fresh, finished, quietly, progress, more, key, order, hard = search->tooComplex] {
 				if(number != mNumber) return;
@@ -686,6 +741,167 @@ void EntryModel::start(bool quietly)
 	});
 }
 
+// Reads all films, finds the groups and delivers those with a file that is searched
+void EntryModel::startDuplicates(bool quietly)
+{
+	const quint64		number	 = ++mNumber;
+	const auto			tree	 = mTree;
+	const auto			below	 = mSearch->below;
+	const Filter		filter	 = mFilter;
+	const auto			pattern	 = mPattern;
+	const SortKey		key		 = mSortKey;
+	const Qt::SortOrder order	 = mSortOrder;
+	const bool			together = mTogether;
+	const int			room	 = mShown;
+
+	mBusy	  = true;
+	mHasMore  = false;
+	mProgress = 0.0;
+	emit stateChanged();
+
+	mReader->replace([=](const CatalogReader::Reading &reading) {
+		const QStringList			exceptions = Duplicates::usualExceptions();
+		const QString				language   = Tags::audioLanguage();
+		const NaturalOrder			natural;
+		const bool					some	   = !filter.text.isEmpty() || filter.from.isValid() || filter.to.isValid();
+		QHash<DataBase::Id, QString> folders;		// empty: not to be looked at
+		QHash<DataBase::Id, bool>	numbered;		// folders with 101.mkv, 102.mkv ...
+		QList<DataBase::Id>			candidates;
+		QList<Item>					items;
+		QList<Duplicates::Film>		films;
+		QSet<DataBase::Id>			wanted;
+		EntrySearch					search;
+		QSqlQuery					query = reading.db.newQuery(), names = reading.db.newQuery();
+		QElapsedTimer				timer;
+		timer.start();
+
+		// SQLite sorts out all that have no partner, so there is no need to load them
+		query.setForwardOnly(true);
+		for(const char *sql : {"SELECT entry FROM Film WHERE key <> '' AND key IN (SELECT key FROM Film GROUP BY key HAVING count(*) > 1)",
+							   "SELECT e.id FROM (SELECT filesize, fingerprint FROM Entry WHERE generictype = 3 AND length(fingerprint) > 0 GROUP BY filesize, fingerprint HAVING count(*) > 1) s "
+							   "JOIN Entry e ON e.generictype = 3 AND e.filesize = s.filesize AND e.fingerprint = s.fingerprint",
+							   "SELECT id FROM Entry WHERE generictype = 3 AND NOT EXISTS (SELECT 1 FROM Film WHERE entry = Entry.id)"}) {
+			if(reading.isStopped() || !query.exec(sql)) return false;
+			while(query.next()) candidates << query.value(0).toLongLong();
+			if(query.lastError().isValid()) return false;
+			query.finish();
+		}
+		std::sort(candidates.begin(), candidates.end());
+		candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+
+		search.setFilter(filter, pattern);
+		const int first = 22;		// behind the columns of matches()
+		if(!query.prepare(QString(Columns) + TextColumns + ", " + FilmRecord::Columns + ", e.fingerprint" + Tables + "WHERE e.id = ? AND e.generictype = 3")) return false;
+		if(!names.prepare("SELECT sum(CASE WHEN length(f.key) BETWEEN 1 AND 3 AND f.key NOT GLOB '*[^0-9]*' THEN 1 ELSE -1 END) FROM Entry e JOIN Film f ON f.entry = e.id WHERE e.folder = ?")) return false;
+		for(qsizetype i = 0; (i < candidates.size()) && !search.tooComplex; i++) {
+			if(reading.isStopped()) return false;
+			query.bindValue(0, candidates.at(i));
+			if(!query.exec()) return false;
+			if(!query.next()) continue;
+			const DataBase::Id place  = query.value(1).toLongLong();
+			auto			   folder = folders.constFind(place);
+			if(folder == folders.constEnd()) {
+				// one that is not in the tree yet comes the next time
+				const QString path = tree->path(place, "/");
+				folder = folders.insert(place, Duplicates::isExcepted(path, exceptions) ? QString() : path);
+			}
+			if(folder->isEmpty()) continue;
+
+			const Item		 item = search.item(query);
+			Duplicates::Film film;
+			film.name		 = item.name;
+			film.folder		 = *folder;
+			film.title		 = FilmRecord::read(query, first, item.name);
+			film.fingerprint = query.value(first + FilmRecord::ColumnCount).toByteArray();
+			film.size		 = item.size;
+			film.duration	 = item.duration;
+			film.width		 = item.width;
+			film.height		 = item.height;
+			film.codec		 = item.codec;
+			film.audio		 = Tags::audioCodec(item.audio, language);
+			film.failed		 = (item.status == EntryRecord::ES_FAILED);
+			if(film.title.isNumber()) {
+				if(!numbered.contains(place)) {
+					names.bindValue(0, place);
+					if(!names.exec() || !names.next()) return false;
+					numbered.insert(place, names.value(0).toInt() > 1);
+					names.finish();
+				}
+				film.episode = numbered.value(place);
+			}
+			if(some && search.matches(reading.db, item, query)) wanted << item.id;
+			items << item;
+			films << film;
+			query.finish();
+			if(timer.elapsed() < NextBatch) continue;
+			timer.restart();
+			reading.deliver([this, number, progress = 0.9 * i / candidates.size()] {
+				if(number != mNumber) return;
+				mProgress = progress;
+				emit stateChanged();
+			});
+		}
+
+		QList<Item> result;
+		Hits		hits;
+		bool		more = false;
+		if(!search.tooComplex) {
+			const QList<Duplicates::Group> groups = Duplicates::find(films, false, [&reading] { return reading.isStopped(); });
+			if(reading.isStopped()) return false;
+			int number = 0;
+			for(const Duplicates::Group &group : groups) {
+				if(some && std::none_of(group.copies.cbegin(), group.copies.cend(), [&](const Duplicates::Copy &copy) { return wanted.contains(items.at(copy.film).id); })) continue;
+				for(const Duplicates::Copy &copy : group.copies) hits[items.at(copy.film).folder]++;
+				if(!below.isEmpty() && std::none_of(group.copies.cbegin(), group.copies.cend(), [&](const Duplicates::Copy &copy) { return below.contains(items.at(copy.film).folder); })) continue;
+				more = more || (!result.isEmpty() && (result.size() + group.copies.size() > room));
+				if(more) continue;
+				number++;
+				for(const Duplicates::Copy &copy : group.copies) {
+					Item item  = items.at(copy.film);
+					item.key   = natural.key(item.name);
+					item.group = number;
+					item.level = copy.level;
+					item.best  = (copy.film == group.copies.constFirst().film);
+					result << item;
+				}
+			}
+		}
+		sortItems(result, key, order, together);
+		reading.deliver([=, hard = search.tooComplex] {
+			if(number != mNumber) return;
+			mTooComplex = hard;
+			mProgress	= 1.0;
+			mHasMore	= more;
+			mRestart	= false;
+			if(hits != mHits) {
+				mHits = hits;
+				emit hitsChanged();
+			}
+			receive(result, true, true, quietly, (key == mSortKey) && (order == mSortOrder) && (together == mTogether));
+		});
+		return true;
+	}, [this, number] {
+		if(number != mNumber) return;
+		mBusy	 = false;
+		mRestart = true;
+		if(mStale) replaceItems({});
+		emit stateChanged();
+		emit failed();
+	});
+}
+
+EntryModel::DuplicateSum EntryModel::duplicateSum() const
+{
+	DuplicateSum result;
+
+	for(const Item &item : mItems) {
+		if(item.group == 0) continue;
+		if(item.best) result.groups++;
+		else		  result.spare += item.size;
+	}
+	return result;
+}
+
 void EntryModel::replaceItems(const QList<Item> &items)
 {
 	beginResetModel();
@@ -702,7 +918,7 @@ void EntryModel::replaceItems(const QList<Item> &items)
 void EntryModel::receive(QList<Item> items, bool first, bool finished, bool quietly, bool sorted)
 {
 	if(first) {
-		if(!sorted) sortItems(items, mSortKey, mSortOrder);
+		if(!sorted) sortItems(items, mSortKey, mSortOrder, mTogether);
 		if(quietly && !mSorted && isSearch()) {
 			// Somebody looks at hits in the order they were found: it stays, new ones follow
 			QList<Item> known, added;
@@ -732,12 +948,19 @@ void EntryModel::setSorting(SortKey key, Qt::SortOrder order)
 	sort();
 }
 
+void EntryModel::setTogether(bool together)
+{
+	if(mTogether == together) return;
+	mTogether = together;
+	if(isDuplicates()) sort();
+}
+
 void EntryModel::sort()
 {
 	QList<Item> files = mItems.mid(mFolderCount);
 	const bool	stale = mStale;
 
-	sortItems(files, mSortKey, mSortOrder);
+	sortItems(files, mSortKey, mSortOrder, mTogether);
 	replaceItems(mItems.mid(0, mFolderCount) + files);
 	mStale = stale;
 	emit stateChanged();
@@ -755,7 +978,7 @@ void EntryModel::refresh(int first, int last)
 		EntrySearch search;
 		QList<Item> items;
 		QSqlQuery	query = reading.db.newQuery();
-		query.prepare(QString(Columns) + " FROM Entry e LEFT JOIN Detail d ON d.entry = e.id WHERE e.id = ?");
+		query.prepare(QString(Columns) + Tables + "WHERE e.id = ?");
 		for(DataBase::Id file : files) {
 			query.bindValue(0, file);
 			if(!query.exec()) return false;
@@ -768,7 +991,13 @@ void EntryModel::refresh(int first, int last)
 			for(const Item &item : items) {
 				const int row = rowOf(item.id);
 				if((row < 0) || (stamp(mItems.at(row)) == stamp(item))) continue;
-				mItems[row] = item;
+				Item &shown = mItems[row];
+				const Item before = shown;
+				shown = item;
+				shown.group	 = before.group;
+				shown.level	 = before.level;
+				shown.best	 = before.best;
+				shown.shaded = before.shaded;
 				emit dataChanged(index(row), index(row));
 				emit itemRefreshed(item.id);
 			}
@@ -823,7 +1052,8 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 		case Qt::ToolTipRole: {
 			// a name may look like HTML
 			const QString path = isSearch() ? mTree->path(entry.folder) : QString();
-			return "<span>" + entry.name.toHtmlEscaped() + (path.isEmpty() ? QString() : "<br>" + path.toHtmlEscaped()) + "</span>";
+			const QString note = entry.best ? tr("Probably the best copy") : (entry.level == Duplicates::Possible) ? tr("Perhaps another film or another version") : QString();
+			return "<span>" + entry.name.toHtmlEscaped() + (path.isEmpty() ? QString() : "<br>" + path.toHtmlEscaped()) + (note.isEmpty() ? QString() : "<br><i>" + note.toHtmlEscaped() + "</i>") + "</span>";
 		}
 		case ItemRole:
 			return QVariant::fromValue(entry);

@@ -90,6 +90,7 @@ class TestUi : public QObject
 		void password();
 		void sortOrder();
 		void sortByQuality();
+		void duplicateFilms();
 		void regexSearch();
 		void settingsChoices();
 		void typeChoices();
@@ -1105,6 +1106,85 @@ void TestUi::sortByQuality()
 	QCOMPARE(order(), QString("4132"));
 	Tags::setAudioLanguage("de");
 	sort->setCurrentIndex(EntryModel::SortName);
+}
+
+void TestUi::duplicateFilms()
+{
+	const QString file = mDir.filePath("duplicates.thumbarium");
+	const auto	  add  = [&file](const QString &medium, const QString &folder, const QStringList &names) {
+		DataBase db;
+		db.setFile(file);
+		if(!db.init() || !db.open()) return false;
+		const DataBase::Id id	 = db.resolveFolderPath(medium, folder, FolderRecord::FR_HDD, true);
+		QSqlQuery		   query = db.newQuery();
+		for(const QString &name : names) {
+			query.prepare("INSERT INTO Entry (filename, folder, generictype, filesize, mtime) VALUES (?, ?, 3, 1000, 1)");
+			query.addBindValue(name);
+			query.addBindValue(id);
+			if(!query.exec()) return false;
+		}
+		return true;
+	};
+	{
+		DataBase db;
+		db.setFile(file);
+		QVERIFY(db.init() && db.create() && TestFiles::selectTypes(db));
+	}
+	QVERIFY(add("Disk 1", "Movies", {"Alien AC3 720p.mkv", "Alien 3.mkv", "Heat (1995).mkv", "Zulu 720p.mkv"}));
+	QVERIFY(add("Disk 2", "Movies", {"Alien 1080p.mkv", "Alien.avi", "Alien Open.Matte 720p.mkv", "Heat 720p.mkv", "Zulu UNCUT.mkv"}));
+	QVERIFY(add("Disk 1", "Series/A", {"Pilot.mkv"}));
+	QVERIFY(add("Disk 2", "Series/B", {"Pilot.mkv"}));
+	QVERIFY(add("Disk 1", "Show A", {"101.mkv", "102.mkv", "103.mkv"}));
+	QVERIFY(add("Disk 2", "Show B", {"101.mkv", "102.mkv", "103.mkv"}));
+
+	const auto names = [](const MainWin &win) {
+		QStringList result;
+		for(int row = 0; row < win.entries()->rowCount(); row++) result << win.entries()->item(row).name.section('.', 0, 0) + (win.entries()->item(row).best ? "*" : "");
+		return result.join("|");
+	};
+	const auto change = [&](MainWin &win, const QString &sql) {
+		{
+			DataBase db;
+			db.setFile(file);
+			if(!db.init() || !db.open() || !db.newQuery().exec(sql)) return false;
+		}
+		return open(win, file);
+	};
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+	QComboBox *type = win.findChild<QComboBox *>("type"), *sort = win.findChild<QComboBox *>("sort");
+	QLineEdit *text = win.findChild<QLineEdit *>("search");
+	sort->setCurrentIndex(EntryModel::SortName);
+
+	// a version, however it is written
+	text->setText("open matte");
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Alien Open"), 5000);
+	text->clear();
+
+	type->setCurrentIndex(EntryModel::DuplicateFilms);
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Alien 1080p*|Alien AC3 720p|Alien Open|Alien|Heat (1995)|Heat 720p*|Zulu 720p|Zulu UNCUT*"), 5000);
+	QVERIFY(ready(win));
+	QCOMPARE(win.entries()->duplicateSum().groups, 3);
+	QCOMPARE(win.entries()->duplicateSum().spare, 5000);
+	QVERIFY(win.entries()->item(0).shaded && !win.entries()->item(4).shaded && win.entries()->item(6).shaded);
+	QCOMPARE(win.entries()->item(6).level, Duplicates::Possible);
+	QCOMPARE(win.entries()->hits().size(), 2);
+	shot(&win, "13-duplicates");
+
+	// all copies of what is searched
+	text->setText("1995");
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Heat (1995)|Heat 720p*"), 5000);
+	text->clear();
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 8, 5000);
+
+	// three of four are gone, or one has become another film
+	QVERIFY(change(win, "DELETE FROM Entry WHERE filename LIKE 'Alien%' AND filename <> 'Alien.avi' AND filename <> 'Alien 3.mkv'"));
+	type->setCurrentIndex(EntryModel::DuplicateFilms);
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Heat (1995)|Heat 720p*|Zulu 720p|Zulu UNCUT*"), 5000);
+	QVERIFY(change(win, "UPDATE Entry SET filename = 'Heat (1986) 720p.mkv' WHERE filename = 'Heat 720p.mkv'"));
+	type->setCurrentIndex(EntryModel::DuplicateFilms);
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Zulu 720p|Zulu UNCUT*"), 5000);
 }
 
 void TestUi::settingsChoices()

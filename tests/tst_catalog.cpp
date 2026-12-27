@@ -9,6 +9,7 @@
 #include "entrydetail.h"
 #include "entrymeta.h"
 #include "entryrecord.h"
+#include "filmrecord.h"
 #include "drive.h"
 #include "folderlisting.h"
 #include "originalfile.h"
@@ -52,6 +53,7 @@ class TestCatalog : public QObject
 		void scan();
 		void albumCover();
 		void smallPhotosFirst();
+		void filmRecords();
 		void olderCatalog();
 		void settingsByType();
 		void otherSettings();
@@ -373,6 +375,41 @@ void TestCatalog::smallPhotosFirst()
 	QCOMPARE(run(rest), Job::Succeeded);
 	QCOMPARE(count("SELECT status FROM Entry"), 0);
 	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+}
+
+// What names say about films came later: it is added once, and older programs may go on
+void TestCatalog::filmRecords()
+{
+	QVERIFY(QFile(mSource.filePath("Alien Open.Matte 1080p.mkv")).open(QIODevice::WriteOnly));
+	QVERIFY(QFile(mSource.filePath("Heat DC.mkv")).open(QIODevice::WriteOnly));
+	scanSource();
+	QCOMPARE(count("SELECT count(*) FROM Film"), 2);
+	QCOMPARE(count("SELECT marks FROM Film WHERE key = 'alien'"), static_cast<int>(FilmTitle::OpenMatte));
+
+	// a catalog of an older version
+	for(const char *sql : {"DROP TABLE Film", "DROP TRIGGER FilmRenamed", "DROP INDEX FilmContent"}) {
+		QSqlQuery query = mDB->newQuery();
+		QVERIFY(query.exec(sql));
+	}
+	mDB->close();
+	QVERIFY(mDB->open());
+	QCOMPARE(count("SELECT count(*) FROM Film"), 0);
+	QVERIFY(FilmRecord::fill(mDB));
+	QCOMPARE(count("SELECT count(*) FROM Film"), 2);
+
+	// renamed by a program that does not know the table
+	count("UPDATE Entry SET filename = 'Heat 2 UNCUT.mkv' WHERE id = (SELECT max(id) FROM Entry)");
+	QCOMPARE(count("SELECT count(*) FROM Film"), 1);
+	QVERIFY(FilmRecord::fill(mDB));
+	QCOMPARE(count("SELECT marks FROM Film WHERE key = 'heat 2'"), static_cast<int>(FilmTitle::Uncut));
+
+	// made with older rules
+	count("UPDATE Film SET rules = 0, key = 'x'");
+	QVERIFY(FilmRecord::fill(mDB));
+	QCOMPARE(count("SELECT count(*) FROM Film WHERE key = 'x'"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Film"), 2);
+	count("DELETE FROM Entry");
+	QCOMPARE(count("SELECT count(*) FROM Film"), 0);
 }
 
 // There is no way to take over a catalog of an older version, and it stays as it is
@@ -2503,7 +2540,7 @@ void TestCatalog::catalogBusyForAWhile()
 {
 	for(int i = 0; i < 20; i++) addPhoto(QString("%1/a.jpg").arg(i), i);
 	count("CREATE TRIGGER Hiccup BEFORE INSERT ON Preview BEGIN SELECT RAISE(ABORT, 'test'); END");
-	QCOMPARE(count("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"), 1);
+	QCOMPARE(count("SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'Hiccup'"), 1);
 
 	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
 	job.setPatient(true);

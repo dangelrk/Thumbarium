@@ -21,6 +21,13 @@ static QRegularExpression word(const QString &pattern, QRegularExpression::Patte
 
 namespace {
 
+struct MarkPattern {
+	FilmTitle::Mark	   mark;
+	const char		  *name;
+	QRegularExpression pattern;
+	bool			   behind;		// only behind a title: "Uncut Gems" and "DC League of ..." are films
+};
+
 struct Patterns {
 	const QRegularExpression size		= word("\\d{3,4}x(2160|1080|720|576|480|360)");
 	const QRegularExpression lines		= word("(2160|1080|720|576|480|360)[pi]");
@@ -28,17 +35,9 @@ struct Patterns {
 	const QRegularExpression ultra		= word("4k|uhd");
 	const QRegularExpression audio		= word("e?ac3d?|dts(?:[ ._-]?hd)?|truehd|aac|mp3|ddp?5[ ._]?1|dd\\+?|ddp?2[ ._]?0");
 	const QRegularExpression codec		= word("[xh][ ._]?26[45]|x256|hevc|avc|xvid|divx|av1");
-	const QRegularExpression edition	= word("director'?s[ ._-]?cut|extended(?:[ ._-]?(?:cut|edition|version))?|uncut|unrated|uncensored|remastered|restored|special[ ._-]edition|final[ ._-]cut|kinofassung|imax");
-	// so short only behind a title: "DC League of ..." is none
-	const QRegularExpression shortEdition = word("(?<=[\\p{L}\\p{N})\\]] )(?:dc|rm)");
-	const QRegularExpression cut		= word("CUT", QRegularExpression::UseUnicodePropertiesOption);
-	const QRegularExpression lineDubbed	= word("ld|line[ ._-]?dubbed|mic[ ._-]?dubbed");
-	const QRegularExpression recorded	= word("hdtv|(?:tv|dvd|bd|br|web|vhs|sat|hd|dtv|pdtv|ts|cam)?[ ._-]?rip");
-	const QRegularExpression threeD		= word("3dh?sbs|3dhou|3dou|3d");
-	const QRegularExpression incomplete = QRegularExpression("\\(?\\s*incomplete\\s*\\)?", Words);
 	const QRegularExpression disc		= word("(?:cd|disc|disk)[ ._-]?(\\d{1,2})");
 	const QRegularExpression noise		= word("dvd|pal|ntsc|blu[ ._-]?ray|bdremux|remux|web[ ._-]?dl|amazonhd|amzn|nf|dtv|vhs|german|ger|deutsch|dl|dubbed|omu|eng|engl|english|subbed|complete|komplett"
-											   "|usbd|bootleg|hk|ov|ai|fs|ws|regraded|upscaled?|hdr|sdr|10bit|8bit|5[ ._]1|2[ ._]0|open[ ._-]matte");
+											   "|usbd|bootleg|hk|ov|ai|fs|ws|regraded|upscaled?|hdr|sdr|10bit|8bit|5[ ._]1|2[ ._]0");
 	const QRegularExpression technical	= QRegularExpression("\\([^()]*?(?:fps|kbit|divx|xvid|h264|\\?)[^()]*\\)", Words);
 	const QRegularExpression group		= QRegularExpression("-[A-Za-z0-9]{2,12}$");		// who made it
 	const QRegularExpression empty		= QRegularExpression("[(\\[]\\s*[)\\]]");
@@ -54,6 +53,31 @@ struct Patterns {
 static const Patterns &patterns()
 {
 	static const Patterns result;
+	return result;
+}
+
+// The longer ones first
+static const QList<MarkPattern> &marked()
+{
+	static const QList<MarkPattern> result = {
+		{FilmTitle::DirectorsCut, "Director's Cut", word("director[s'\\x{2019}]{0,2}[ ._-]?cut|dc"), true},
+		{FilmTitle::FinalCut, "Final Cut", word("final[ ._-]cut"), true},
+		{FilmTitle::FanCut, "Fan Cut", word("fan[ ._-]?(?:cut|edit)"), true},
+		{FilmTitle::Extended, "Extended", word("extended(?:[ ._-]?(?:cut|edition|version))?"), true},
+		{FilmTitle::Uncut, "Uncut", word("uncut"), true},
+		{FilmTitle::Unrated, "Unrated", word("unrated"), true},
+		{FilmTitle::Uncensored, "Uncensored", word("uncensored"), true},
+		{FilmTitle::Special, "Special Edition", word("special[ ._-]edition"), true},
+		{FilmTitle::Theatrical, "Theatrical", word("kinofassung|theatrical(?:[ ._-]?(?:cut|version))?"), true},
+		{FilmTitle::Remastered, "Remastered", word("remastered|restored|rm"), true},
+		{FilmTitle::Imax, "IMAX", word("imax"), true},
+		{FilmTitle::OpenMatte, "Open Matte", word("open[ ._-]?matte"), true},
+		{FilmTitle::ThreeD, "3D", word("3dh?sbs|3dhou|3dou|3d"), false},
+		{FilmTitle::Cut, "Cut", word("CUT", QRegularExpression::UseUnicodePropertiesOption), true},
+		{FilmTitle::LineDubbed, "Line Dubbed", word("ld|line[ ._-]?dubbed|mic[ ._-]?dubbed"), true},
+		{FilmTitle::Recorded, "TV/Rip", word("hdtv|(?:tv|dvd|bd|br|web|vhs|sat|hd|dtv|pdtv|ts|cam)?[ ._-]?rip"), true},
+		{FilmTitle::Incomplete, "Incomplete", QRegularExpression("\\(?\\s*incomplete\\s*\\)?", Words), false}
+	};
 	return result;
 }
 
@@ -174,24 +198,27 @@ FilmTitle FilmTitle::of(const QString &fileName)
 		if(result.codec.isEmpty() || (name == "hevc")) result.codec = name;
 	}
 
-	bool about = false;		// it says something about the copy
 	const bool sized = text.contains(p.size) || text.contains(p.lines) || text.contains(p.codec);
-	if(scene && sized) about = take(text, p.group);
+	if(scene && sized) take(text, p.group);
 	remember(p.size);
 	remember(p.lines);
 	remember(p.bareLines);
 	if(take(text, p.ultra) && (result.lines == 0)) result.lines = 2160;
 	take(text, p.technical);
-	result.incomplete = take(text, p.incomplete);
-	about			  = take(text, p.audio) || about;
+	take(text, p.audio);
 	take(text, p.codec);
-	result.threeD	  = take(text, p.threeD);
-	result.edition	  = take(text, p.edition);
-	text			  = text.simplified();
-	result.edition	  = take(text, p.shortEdition) || result.edition;
-	result.cut		  = take(text, p.cut) && !result.edition;
-	result.lineDubbed = take(text, p.lineDubbed);
-	result.recorded	  = take(text, p.recorded);
+	text  = text.simplified();
+	for(const MarkPattern &one : marked()) {
+		for(qsizetype from = 0; from < text.size();) {
+			const QRegularExpressionMatch match = one.pattern.match(text, from);
+			if(!match.hasMatch()) break;
+			from = match.capturedEnd();
+			if(one.behind && !std::any_of(text.cbegin(), text.cbegin() + match.capturedStart(), [](QChar c) { return c.isLetterOrNumber(); })) continue;
+			result.marks |= one.mark;
+			text.replace(match.capturedStart(), match.capturedLength(), " ");
+			from = match.capturedStart();
+		}
+	}
 	const QRegularExpressionMatch disc = p.disc.match(text);
 	if(disc.hasMatch() && (disc.capturedStart() > 0)) {
 		result.part = disc.captured(1).toInt();
@@ -219,9 +246,26 @@ FilmTitle FilmTitle::of(const QString &fileName)
 	return result;
 }
 
+QStringList FilmTitle::names(int marks)
+{
+	QStringList result;
+
+	for(const MarkPattern &one : marked()) if(marks & one.mark) result << QString::fromLatin1(one.name);
+	return result;
+}
+
+int FilmTitle::searched(const QString &text)
+{
+	if((text.size() < 2) || (text.size() > 60)) return 0;
+	for(const MarkPattern &one : marked()) if(text.compare(QLatin1String(one.name), Qt::CaseInsensitive) == 0) return one.mark;
+	// "CUT" is written like that, but not by somebody who looks for it
+	const FilmTitle title = of("film " + text + ".mkv");
+	return (title.key == "film") && (title.lines == 0) && title.codec.isEmpty() && title.audio.isEmpty() && (title.year == 0) ? title.marks : 0;
+}
+
 bool FilmTitle::isNumber() const
 {
-	return !key.isEmpty() && (title.size() <= 3) && std::all_of(title.cbegin(), title.cend(), [](QChar c) { return c.isDigit(); });
+	return !key.isEmpty() && (key.size() <= 3) && std::all_of(key.cbegin(), key.cend(), [](QChar c) { return c.isDigit(); });
 }
 
 static QStringList numbers(const QString &key)

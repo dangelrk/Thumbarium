@@ -22,6 +22,7 @@
 #include "entrydetail.h"
 #include "entrymeta.h"
 #include "entryrecord.h"
+#include "filmrecord.h"
 #include "mediumrecord.h"
 #include "folderrecord.h"
 #include "thumbnailrecord.h"
@@ -185,8 +186,10 @@ bool DataBase::open(const QString &password)
 		const Cipher::Result result = mCipher.load(this, password);
 		resetSettings();
 		if((result == Cipher::Ready) && mSettings->load(this)) {
-			QSqlQuery query(mHandle);
-			if(query.exec("COMMIT") && prepareConnection(query)) return true;
+			QSqlQuery  query(mHandle);
+			const bool films = query.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Film'") && query.next();
+			query.finish();
+			if(query.exec("COMMIT") && prepareConnection(query) && (films || FilmRecord::addTable(this))) return true;
 			mError = query.lastError().text();
 			mBusy  = isBusyCode(query.lastError().nativeErrorCode());
 			query.clear();
@@ -309,7 +312,7 @@ bool DataBase::createTables(const QString &password)
 		PreviewIndex,
 		CoverIndex
 	};
-	statements << CatalogSettings::tableDefinitions() << EntryMeta::tableDefinition();
+	statements << CatalogSettings::tableDefinitions() << EntryMeta::tableDefinition() << FilmRecord::tableDefinitions();
 
 	QSqlQuery query(mHandle);
 	bool	  res = prepareConnection(query);

@@ -3,6 +3,7 @@
 
 #include "htmlexport.h"
 
+#include "filmtitle.h"
 #include "detailpanel.h"
 #include "entrydelegate.h"
 #include "entrydetail.h"
@@ -291,7 +292,7 @@ QString HtmlExport::page(const QString &heading, const QString &body, const QStr
 QString HtmlExport::tags(const EntryModel::Item &item) const
 {
 	QString			 result;
-	const QList<Tag> all = Tags::of(item);
+	const QList<Tag> all = Tags::of(item) + Tags::versions(item);
 
 	for(const Tag &tag : all) {
 		const QColor color = Tags::color(tag, mColors);
@@ -339,6 +340,7 @@ bool HtmlExport::writeFile(DataBase &db, int number, int before, int next, QStri
 	EntryDetail		  detail;
 	EntryMeta::Values own;
 	const bool		  known = detail.load(&db, item.id);
+	if(item.type == FileType::GT_VIDEO) item.marks = FilmTitle::of(item.name).marks;
 	if(!mOptions.positions) {
 		detail.latitude.reset();
 		detail.longitude.reset();

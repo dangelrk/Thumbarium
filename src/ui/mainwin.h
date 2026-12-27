@@ -211,7 +211,7 @@ class MainWin : public QMainWindow
 
 		QMenu	*mStart;
 		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
-		QAction *mUp, *mDescending, *mShowTags, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
+		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
 		void		 createActions();

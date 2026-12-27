@@ -8,6 +8,7 @@
 #include "drive.h"
 #include "entrydetail.h"
 #include "entryrecord.h"
+#include "filmrecord.h"
 #include "thumbnailrecord.h"
 
 #include <QDateTime>
@@ -1123,6 +1124,7 @@ Job::Result ScanJob::enterNew(DataBase &db)
 				query.bindValue(4, added.file.modified);
 				query.bindValue(5, !mSelection.reads(added.file.name) ? EntryRecord::ES_OK : EntryRecord::ES_PENDING);
 				if(!query.exec()) return false;
+				if((type == FileType::GT_VIDEO) && (query.numRowsAffected() > 0) && !FilmRecord::store(&db, query.lastInsertId().toLongLong(), added.file.name)) return false;
 			}
 			return true;
 		});

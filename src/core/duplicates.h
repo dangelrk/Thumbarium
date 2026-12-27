@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "filmtitle.h"
+
 #include <QByteArray>
 #include <QList>
 #include <QString>
@@ -17,6 +19,8 @@ namespace Duplicates
 	struct Film {
 		QString	   name;
 		QString	   folder;			// "Video 1/Movies/A", with its medium
+		FilmTitle  title;			// of its name
+		bool	   episode	= false;	// a number for a name, as the others in its folder: no title
 		QByteArray fingerprint;		// may be empty, as all below may be unknown
 		qint64	   size		= 0;
 		qint64	   duration = 0;	// ms
@@ -27,7 +31,7 @@ namespace Duplicates
 		bool	   failed	= false;	// cannot be read
 	};
 
-	enum Level {
+	enum Level : unsigned char {
 		Different,
 		Possible,		// a similar title, or another length or year
 		Likely,			// the length or the year of one is unknown

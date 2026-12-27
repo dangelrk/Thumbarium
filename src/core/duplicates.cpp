@@ -3,8 +3,6 @@
 
 #include "duplicates.h"
 
-#include "filmtitle.h"
-
 #include <QHash>
 #include <QMap>
 #include <QSet>
@@ -14,15 +12,11 @@
 #include <numeric>
 
 static const double Similar = 0.9;
+static const int	Better	= FilmTitle::Extended | FilmTitle::DirectorsCut | FilmTitle::FinalCut | FilmTitle::Uncut | FilmTitle::Unrated | FilmTitle::Uncensored | FilmTitle::Special | FilmTitle::Remastered | FilmTitle::Imax;
 
 namespace {
 
 typedef std::array<qint64, 13> Rank;
-
-struct Entry {
-	FilmTitle title;
-	Rank	  rank;
-};
 
 // Who belongs together, so far
 class Sets
@@ -70,11 +64,11 @@ static Rank rankOf(const Duplicates::Film &film, const FilmTitle &title)
 	const QString	  codec = film.codec.isEmpty() ? title.codec : film.codec, audio = film.audio.isEmpty() ? title.audio : film.audio;
 
 	return {film.failed ? 0 : 1,
-			title.incomplete ? 0 : 1,
+			title.is(FilmTitle::Incomplete) ? 0 : 1,
 			(folders.contains("preview") || folders.contains("previews")) ? 0 : 1,
-			title.lineDubbed ? 0 : 1,
-			title.recorded ? 0 : 1,
-			title.edition ? 2 : title.cut ? 0 : 1,
+			title.is(FilmTitle::LineDubbed) ? 0 : 1,
+			title.is(FilmTitle::Recorded) ? 0 : 1,
+			title.is(Better) ? 2 : title.is(FilmTitle::Cut) ? 0 : 1,
 			resolution(film.width, film.height, title.lines),
 			codec.isEmpty() ? 2 : codecs.value(codec, 1),		// who says nothing mostly has H.264
 			sounds.value(audio, 0),
@@ -84,12 +78,13 @@ static Rank rankOf(const Duplicates::Film &film, const FilmTitle &title)
 			film.size};
 }
 
-static bool isSameLength(qint64 a, qint64 b)
+static bool isSameLength(qint64 a, qint64 b, bool exactly)
 {
 	const double ratio = static_cast<double>(qMax(a, b)) / static_cast<double>(qMin(a, b)), pal = 25.0 / 24.0;
 
 	// on television a film runs a little faster
-	return (ratio <= 1.02) || ((ratio >= pal / 1.02) && (ratio <= pal * 1.02));
+	const double most = exactly ? 1.005 : 1.02;
+	return (ratio <= most) || ((ratio >= pal / most) && (ratio <= pal * most));
 }
 
 static bool isSameFile(const Duplicates::Film &a, const Duplicates::Film &b)
@@ -101,12 +96,14 @@ static bool isSameFile(const Duplicates::Film &a, const Duplicates::Film &b)
 static Duplicates::Level compare(const Duplicates::Film &a, const FilmTitle &x, const Duplicates::Film &b, const FilmTitle &y)
 {
 	if(isSameFile(a, b)) return Duplicates::Same;
-	if((x.threeD != y.threeD) || ((x.part != 0) && (y.part != 0) && (x.part != y.part))) return Duplicates::Different;
+	if((x.is(FilmTitle::ThreeD) != y.is(FilmTitle::ThreeD)) || ((x.part != 0) && (y.part != 0) && (x.part != y.part))) return Duplicates::Different;
 
-	const bool known = (a.duration > 0) && (b.duration > 0), length = known && isSameLength(a.duration, b.duration);
+	// one of them says to be another version: that may be a matter of a minute
+	const bool version = (x.marks & FilmTitle::Versions) != (y.marks & FilmTitle::Versions);
+	const bool known = (a.duration > 0) && (b.duration > 0), length = known && isSameLength(a.duration, b.duration, version);
 	// made once more, unless it is as long
 	if((x.year != 0) && (y.year != 0) && (x.year != y.year)) return length ? Duplicates::Possible : Duplicates::Different;
-	if((known && !length) || (x.key != y.key)) return Duplicates::Possible;
+	if((known ? !length : version) || (x.key != y.key)) return Duplicates::Possible;
 	return (known && (x.year == y.year)) ? Duplicates::Certain : Duplicates::Likely;
 }
 
@@ -144,32 +141,24 @@ static QList<std::pair<QString, QString>> alike(const QStringList &keys, const s
 
 QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar, const std::function<bool()> &stop)
 {
-	QList<Entry>								   entries;
+	QList<Rank>									   ranks;
 	QMap<QString, QList<qsizetype>>				   titles;		// in a fixed order
 	QHash<std::pair<QByteArray, qint64>, qsizetype> files;
 	Sets										   sets(films.size());
 
-	entries.reserve(films.size());
-	QHash<QString, int> numbered;		// films with a number for a name, less the others in their folder
+	ranks.reserve(films.size());
 	for(qsizetype i = 0; i < films.size(); i++) {
 		if(((i & 63) == 0) && stop()) return {};
-		const FilmTitle title = FilmTitle::of(films.at(i).name);
-		entries << Entry{title, rankOf(films.at(i), title)};
-		numbered[films.at(i).folder] += title.isNumber() ? 1 : -1;
-	}
-	for(qsizetype i = 0; i < films.size(); i++) {
-		const Film		&film  = films.at(i);
-		const FilmTitle &title = entries.at(i).title;
-		// episodes of whatever the folder is called
-		const bool episode = title.isNumber() && (numbered.value(film.folder) > 1);
-		if(!title.key.isEmpty() && !episode) titles[title.key] << i;
+		const Film &film = films.at(i);
+		ranks << rankOf(film, film.title);
+		if(!film.title.key.isEmpty() && !film.episode) titles[film.title.key] << i;
 		if(film.fingerprint.isEmpty()) continue;
 		const auto known = files.constFind({film.fingerprint, film.size});
 		if(known != files.constEnd()) sets.join(*known, i);
 		else						  files.insert({film.fingerprint, film.size}, i);
 	}
 
-	const auto level = [&](qsizetype a, qsizetype b) { return compare(films.at(a), entries.at(a).title, films.at(b), entries.at(b).title); };
+	const auto level = [&](qsizetype a, qsizetype b) { return compare(films.at(a), films.at(a).title, films.at(b), films.at(b).title); };
 	for(const QList<qsizetype> &same : std::as_const(titles)) {
 		if(stop()) return {};
 		for(qsizetype i = 0; i < same.size(); i++) for(qsizetype k = i + 1; k < same.size(); k++) if((sets.find(same.at(i)) != sets.find(same.at(k))) && (level(same.at(i), same.at(k)) != Different)) sets.join(same.at(i), same.at(k));
@@ -202,10 +191,11 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 	QList<Group> result;
 	for(QList<qsizetype> &list : members) {
 		if(list.size() < 2) continue;
-		std::sort(list.begin(), list.end(), [&](qsizetype a, qsizetype b) { return (entries.at(a).rank != entries.at(b).rank) ? (entries.at(a).rank > entries.at(b).rank) : (a < b); });
+		std::sort(list.begin(), list.end(), [&](qsizetype a, qsizetype b) { return (ranks.at(a) != ranks.at(b)) ? (ranks.at(a) > ranks.at(b)) : (a < b); });
 		Group group;
-		const FilmTitle &best = entries.at(list.constFirst()).title;
-		group.title = (best.year != 0) ? QString("%1 (%2)").arg(best.title).arg(best.year) : best.title;
+		const FilmTitle &best = films.at(list.constFirst()).title;
+		const QString	 name = best.title.isEmpty() ? best.key : best.title;
+		group.title = (best.year != 0) ? QString("%1 (%2)").arg(name).arg(best.year) : name;
 		for(qsizetype i : std::as_const(list)) {
 			// only a third one may connect it with the best
 			const Level found = (i == list.constFirst()) ? Same : qMax(Possible, level(list.constFirst(), i));

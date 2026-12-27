@@ -259,6 +259,10 @@
             <source>not read yet</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>Version:</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>EntryDelegate</name>
@@ -380,6 +384,17 @@
         </message>
         <message>
             <source>did not fire</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>EntryModel</name>
+        <message>
+            <source>Probably the best copy</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Perhaps another film or another version</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1782,6 +1797,29 @@
             <source>This regular expression is too complex, so the search was stopped. Please write it more simply, for example without repetitions inside repetitions.</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>Duplicate films</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&amp;Keep duplicate films together</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&amp;Find duplicate films</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>No film is there more than once.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n film(s) are there more than once. %1 would be free if only the best copies stayed.</source>
+            <translation>
+                <numerusform>%n film is there more than once. %1 would be free if only the best copy stayed.</numerusform>
+                <numerusform>%n films are there more than once. %1 would be free if only the best copies stayed.</numerusform>
+            </translation>
+        </message>
     </context>
     <context>
         <name>MediaReader</name>
@@ -2786,6 +2824,10 @@
         </message>
         <message>
             <source>Colour of &quot;%1&quot;</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Version of films</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

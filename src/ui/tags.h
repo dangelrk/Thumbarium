@@ -20,7 +20,8 @@ struct Tag {
 		Type,
 		Codec,
 		Resolution,
-		Audio
+		Audio,
+		Version			// of a film, as its name says
 	};
 
 	Group	group = Type;
@@ -35,6 +36,7 @@ class Tags
 
 	public:
 		static QList<Tag> of(const EntryModel::Item &item);
+		static QList<Tag> versions(const EntryModel::Item &item);
 		static QList<Tag> common();		// usual ones, to choose colours for
 
 		static QString typeName(const QString &fileName);			// "MKV"

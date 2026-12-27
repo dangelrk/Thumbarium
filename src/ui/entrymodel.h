@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 
 #include "catalogreader.h"
+#include "duplicates.h"
 #include "entryrecord.h"
 #include "entryref.h"
 #include "foldermodel.h"
@@ -45,11 +46,18 @@ class EntryModel : public QAbstractListModel
 			int					height	 = 0;
 			QString				codec;
 			QString				audio;				// all tracks of a film, see MediaResult
+			int					marks	 = 0;		// versions of a film, see FilmTitle
 			EntryRecord::Status status	 = EntryRecord::ES_OK;
 			DataBase::Id		cover	 = 0;		// the file that has the picture of this one, 0: itself
 			bool				isFolder = false;
 			FolderRecord::Type	folderType = FolderRecord::FR_FOLDER;
 			std::optional<QCollatorSortKey> key;	// of the name, made in the background
+
+			// only among films that are there more than once
+			int					group  = 0;			// the same for all copies, 0: none
+			Duplicates::Level	level  = Duplicates::Different;		// compared with the best copy
+			bool				best   = false;
+			bool				shaded = false;		// every other group, as they are sorted
 
 			EntryRef ref() const { return {id, folder, name}; }
 			DataBase::Id source() const { return (cover != 0) ? cover : id; }
@@ -76,7 +84,8 @@ class EntryModel : public QAbstractListModel
 			Comics,
 			Archives,
 			Fonts,
-			Unreadable
+			Unreadable,
+			DuplicateFilms	// always all copies, if one of them matches
 		};
 		struct Filter {
 			QString	   text;
@@ -119,6 +128,7 @@ class EntryModel : public QAbstractListModel
 		void setSorting(SortKey key, Qt::SortOrder order);
 		using QAbstractItemModel::sort;
 		void sort();
+		void setTogether(bool together);		// copies of a film stay side by side, however they are sorted
 		void setLimit(int limit) { mLimit = limit; }
 
 		// what is wrong with the regular expression, empty if nothing is
@@ -130,6 +140,14 @@ class EntryModel : public QAbstractListModel
 		bool	isSorted() const { return mSorted; }
 		bool	hasMore() const { return mHasMore; }
 		double	progress() const { return mProgress; }		// 0..1
+
+		// of the films that are there more than once
+		struct DuplicateSum {
+			int	   groups = 0;
+			qint64 spare  = 0;		// bytes, if only the best copies stay
+		};
+		bool		 isDuplicates() const { return mFilter.type == DuplicateFilms; }
+		DuplicateSum duplicateSum() const;
 
 		const Item &item(int row) const { return mItems.at(row); }
 		int			rowOf(DataBase::Id file) const;
@@ -169,6 +187,7 @@ class EntryModel : public QAbstractListModel
 		bool			   mTooComplex = false;
 		SortKey			   mSortKey	 = SortName;
 		Qt::SortOrder	   mSortOrder = Qt::AscendingOrder;
+		bool			   mTogether  = true;
 		int				   mLimit;
 		int				   mShown	= 0;		// files to be shown at most
 		std::shared_ptr<EntrySearch> mSearch;	// may be continued
@@ -176,6 +195,7 @@ class EntryModel : public QAbstractListModel
 
 		Hits					  mHits;
 		std::shared_ptr<HitCount> mHitCount;	// may be continued
+		Filter					  mHitFilter;	// what mHits are of, if they are duplicates
 		bool					  mCounting = false;
 
 		QList<Item>		   mItems;				// folders first
@@ -208,6 +228,7 @@ class EntryModel : public QAbstractListModel
 		QList<Item> folders() const;
 		bool canSearch() const { return mPattern.isValid() && !mTooComplex; }
 		void start(bool quietly);
+		void startDuplicates(bool quietly);
 		void receive(QList<Item> items, bool first, bool finished, bool quietly, bool sorted);
 		void replaceItems(const QList<Item> &items);
 		void loadThumbs();

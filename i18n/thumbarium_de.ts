@@ -259,6 +259,10 @@
             <source>not read yet</source>
             <translation>noch nicht gelesen</translation>
         </message>
+        <message>
+            <source>Version:</source>
+            <translation>Fassung:</translation>
+        </message>
     </context>
     <context>
         <name>EntryDelegate</name>
@@ -381,6 +385,17 @@
         <message>
             <source>did not fire</source>
             <translation>nicht ausgelöst</translation>
+        </message>
+    </context>
+    <context>
+        <name>EntryModel</name>
+        <message>
+            <source>Probably the best copy</source>
+            <translation>Vermutlich die beste Kopie</translation>
+        </message>
+        <message>
+            <source>Perhaps another film or another version</source>
+            <translation>Vielleicht ein anderer Film oder eine andere Fassung</translation>
         </message>
     </context>
     <context>
@@ -1782,6 +1797,29 @@
             <source>This regular expression is too complex, so the search was stopped. Please write it more simply, for example without repetitions inside repetitions.</source>
             <translation>Dieser reguläre Ausdruck ist zu aufwendig, die Suche wurde deshalb abgebrochen. Bitte einfacher schreiben, zum Beispiel ohne Wiederholungen in Wiederholungen.</translation>
         </message>
+        <message>
+            <source>Duplicate films</source>
+            <translation>Doppelte Filme</translation>
+        </message>
+        <message>
+            <source>&amp;Keep duplicate films together</source>
+            <translation>Doppelte Filme &amp;zusammenhalten</translation>
+        </message>
+        <message>
+            <source>&amp;Find duplicate films</source>
+            <translation>&amp;Doppelte Filme suchen</translation>
+        </message>
+        <message>
+            <source>No film is there more than once.</source>
+            <translation>Kein Film ist mehrfach vorhanden.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n film(s) are there more than once. %1 would be free if only the best copies stayed.</source>
+            <translation>
+                <numerusform>%n Film ist mehrfach vorhanden. Bliebe nur die beste Kopie, würden %1 frei.</numerusform>
+                <numerusform>%n Filme sind mehrfach vorhanden. Blieben nur die besten Kopien, würden %1 frei.</numerusform>
+            </translation>
+        </message>
     </context>
     <context>
         <name>MediaReader</name>
@@ -2787,6 +2825,10 @@
         <message>
             <source>Colour of &quot;%1&quot;</source>
             <translation>Farbe von „%1“</translation>
+        </message>
+        <message>
+            <source>Version of films</source>
+            <translation>Fassung von Filmen</translation>
         </message>
     </context>
     <context>

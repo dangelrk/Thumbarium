@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 // What the name of a film says: "Alien 3 UNCUT AC3 1080p (1992).mkv" is "Alien 3" of 1992.
 // The rest is about this copy and only a hint, the file itself knows better.
@@ -13,20 +14,39 @@ struct FilmTitle {
 	int		year = 0;		// 0: unknown
 	int		part = 0;		// of a film on several CDs
 
-	bool	threeD	   = false;
-	bool	edition	   = false;		// uncut, extended, remastered ...
-	bool	cut		   = false;
-	bool	lineDubbed = false;		// sound recorded in a cinema
-	bool	recorded   = false;		// from television or a tape, or copied badly
-	bool	incomplete = false;
-	int		lines	   = 0;			// 1080
-	QString codec;					// as FFmpeg calls it, the same for "audio"
+	enum Mark {
+		Extended	 = 0x0001,
+		DirectorsCut = 0x0002,
+		FinalCut	 = 0x0004,
+		Uncut		 = 0x0008,
+		Unrated		 = 0x0010,
+		Uncensored	 = 0x0020,
+		Special		 = 0x0040,
+		FanCut		 = 0x0080,
+		Theatrical	 = 0x0100,
+		Cut			 = 0x0200,
+		Remastered	 = 0x0400,
+		Imax		 = 0x0800,
+		OpenMatte	 = 0x1000,
+		ThreeD		 = 0x2000,
+		LineDubbed	 = 0x4000,		// sound recorded in a cinema
+		Recorded	 = 0x8000,		// from television or a tape, or copied badly
+		Incomplete	 = 0x10000,
+		// these may be longer or shorter than others
+		Versions	 = Extended | DirectorsCut | FinalCut | Uncut | Unrated | Uncensored | Special | FanCut | Theatrical | Cut
+	};
+	int		marks = 0;		// however they are written
+	int		lines = 0;		// 1080
+	QString codec;			// as FFmpeg calls it, the same for "audio"
 	QString audio;
 
 	static FilmTitle of(const QString &fileName);
 
-	bool isNumber() const;		// "300" is a film, but "101" next to "102" is not
+	bool is(int mark) const { return (marks & mark) != 0; }
+	static QStringList names(int marks);			// "Director's Cut", the same in all languages
+	// If somebody looks for "dc" or "open-matte": the marks that are meant, 0 for any other text
+	static int searched(const QString &text);
 
-	// 0..1. Titles with different numbers are different films, however similar they look.
+	bool isNumber() const;		// "300" is a film, but "101" next to "102" is not
 	static double similarity(const QString &key, const QString &other);
 };

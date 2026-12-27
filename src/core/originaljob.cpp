@@ -3,6 +3,7 @@
 
 #include "originaljob.h"
 
+#include "filmrecord.h"
 #include "catalogsettings.h"
 #include "entryrecord.h"
 #include "folderlisting.h"
@@ -256,6 +257,7 @@ QString OriginalJob::rename(DataBase &db, const File &file, const QString &path)
 	query.addBindValue(name);
 	query.addBindValue(file.ref.id);
 	if(!query.exec()) return back(broken);
+	if((FileType::fromFileName(name) == FileType::GT_VIDEO) && !FilmRecord::store(&db, file.ref.id, name)) return back(broken);
 
 	// Another suffix can mean another type and other settings
 	if(FileType::suffix(name) != FileType::suffix(file.ref.name)) {

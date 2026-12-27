@@ -7,6 +7,7 @@
 
 #include "database.h"
 #include "entrydelegate.h"
+#include "filmtitle.h"
 #include "entrydetail.h"
 #include "icons.h"
 
@@ -210,6 +211,7 @@ DetailPanel::Rows DetailPanel::rows(const EntryModel::Item &item, const EntryDet
 	Rows		  result;
 	const auto	  add = [&result](const QString &label, const QString &text) { if(!text.isEmpty()) result << Row{label, text}; };
 
+	if(item.type == FileType::GT_VIDEO) add(tr("Version:"), FilmTitle::names(item.marks).join(", "));
 	if(known != nullptr) {
 		const EntryDetail &detail = *known;
 		if(detail.width > 0) add(tr("Resolution:"), QString("%1 x %2").arg(detail.width).arg(detail.height));

@@ -30,6 +30,7 @@ static Film film(const QString &name, int minutes = 0, const QString &folder = "
 	Film result;
 	result.name		= name;
 	result.folder	= folder;
+	result.title	= FilmTitle::of(name);
 	result.duration = minutes * 60000LL;
 	return result;
 }
@@ -87,12 +88,26 @@ void TestDuplicates::titles()
 
 void TestDuplicates::copies()
 {
-	QVERIFY(!FilmTitle::of("DC League of Super-Pets AC3.mkv").edition);
-	QVERIFY(FilmTitle::of("Terminator 2 DC AC3 720p.mkv").edition);
-	QVERIFY(FilmTitle::of("Asterix 3DHSBS AC3 1080p.mkv").threeD);
-	QVERIFY(FilmTitle::of("Sully LD 720p.mkv").lineDubbed);
-	QVERIFY(FilmTitle::of("X TVRIP AC3.mkv").recorded);
-	QVERIFY(!FilmTitle::of("A Trip to the Moon AC3.mkv").recorded);
+	const auto marks = [](const char *name) { return FilmTitle::names(FilmTitle::of(name).marks).join(", "); };
+	QCOMPARE(marks("DC League of Super-Pets AC3.mkv"), QString());
+	QCOMPARE(marks("Uncut Gems AC3.mkv"), QString());
+	QCOMPARE(FilmTitle::of("Uncut Gems UNCUT AC3.mkv").key, QString("uncut gems"));
+	QCOMPARE(marks("Terminator 2 DC AC3 720p.mkv"), QString("Director's Cut"));
+	QCOMPARE(marks("Terminator.2.Directors.Cut.German.720p.x264-WHO.mkv"), QString("Director's Cut"));
+	QCOMPARE(marks("Kalifornia UNRATED OPEN MATTE AC3 1080p.mkv"), QString("Unrated, Open Matte"));
+	QCOMPARE(marks("X Open-Matte Extended Edition.mkv"), QString("Extended, Open Matte"));
+	QCOMPARE(marks("X RM AC3.mkv"), marks("X Remastered.mkv"));
+	QCOMPARE(marks("Asterix 3DHSBS AC3 1080p.mkv"), QString("3D"));
+	QCOMPARE(marks("Sully LD 720p.mkv"), QString("Line Dubbed"));
+	QCOMPARE(marks("X TVRIP AC3.mkv"), QString("TV/Rip"));
+	QCOMPARE(marks("X CUT AC3.mkv"), QString("Cut"));
+	QCOMPARE(marks("A Trip to the Moon AC3.mkv"), QString());
+	QCOMPARE(FilmTitle::searched("open.matte"), static_cast<int>(FilmTitle::OpenMatte));
+	QCOMPARE(FilmTitle::searched("dc"), static_cast<int>(FilmTitle::DirectorsCut));
+	QCOMPARE(FilmTitle::searched("director's cut"), static_cast<int>(FilmTitle::DirectorsCut));
+	QCOMPARE(FilmTitle::searched("uncut extended"), FilmTitle::Uncut | FilmTitle::Extended);
+	QCOMPARE(FilmTitle::searched("tv/rip"), static_cast<int>(FilmTitle::Recorded));
+	for(const char *text : {"", "alien", "alien uncut", "1080p", "ac3", "x"}) QCOMPARE(FilmTitle::searched(text), 0);
 	QVERIFY(FilmTitle::of("Der Pate CD2.avi").part == 2);
 	QCOMPARE(FilmTitle::of("Der Pate CD2.avi").key, QString("der pate"));
 	QCOMPARE(FilmTitle::of("X DTS 720p x265.mkv").audio, QString("dts"));
@@ -121,6 +136,10 @@ void TestDuplicates::levels()
 	QCOMPARE(level(film("Alien.mkv", 117), film("Alien.avi", 112)), Certain);			// PAL
 	QCOMPARE(level(film("Alien.mkv", 117), film("Alien DC.mkv", 137)), Possible);
 	QCOMPARE(level(film("Alien.mkv", 117), film("Alien.avi")), Likely);
+	QCOMPARE(level(film("Alien.mkv", 117), film("Alien UNCUT.mkv", 117)), Certain);
+	QCOMPARE(level(film("Alien.mkv", 117), film("Alien UNCUT.mkv", 118)), Possible);		// one minute more
+	QCOMPARE(level(film("Alien.mkv"), film("Alien UNCUT.mkv")), Possible);
+	QCOMPARE(level(film("Alien.mkv"), film("Alien OPEN MATTE.mkv")), Likely);
 	QCOMPARE(level(film("Alien (1979).mkv", 117), film("Alien.avi", 117)), Likely);
 	QCOMPARE(level(film("Kin 2018.mkv", 100), film("Kin 1999.avi", 80)), Different);
 	QCOMPARE(level(film("Kin 2018.mkv", 100), film("Kin 2019.avi", 100)), Possible);
@@ -147,8 +166,12 @@ void TestDuplicates::groups()
 	QCOMPARE(groups.at(1).copies.size(), 3);		// both halves belong to the whole one
 	QCOMPARE(groups.at(1).level, Possible);
 	// numbered files of two series, but a film may have a number for a name
+	QVERIFY(FilmTitle::of("101.mkv").isNumber() && !FilmTitle::of("1984.mkv").isNumber() && !FilmTitle::of("S01E02.mkv").isNumber());
 	const auto in = [](const QString &name, const QString &folder) { return film(name, 45, folder); };
-	QVERIFY(find({in("101.mkv", "a"), in("102.mkv", "a"), in("103.mkv", "a"), in("101.mkv", "b"), in("102.mkv", "b"), in("103.mkv", "b")}).isEmpty());
+	QList<Film> episodes = {in("101.mkv", "a"), in("101.mkv", "b")};
+	QCOMPARE(find(episodes).size(), 1);
+	episodes[0].episode = true;
+	QVERIFY(find(episodes).isEmpty());
 	QCOMPARE(find({in("300.mkv", "a"), in("Alien.mkv", "a"), in("300 720p.mkv", "b"), in("1984.mkv", "b")}).size(), 1);
 	QVERIFY(find({}).isEmpty());
 	QVERIFY(find(films, true, [] { return true; }).isEmpty());

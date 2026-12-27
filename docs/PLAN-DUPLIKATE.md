@@ -1,6 +1,6 @@
 # Plan: doppelte Filme finden
 
-Stand: Dezember 2026. Schritt 1 und 2 sind umgesetzt.
+Stand: Dezember 2026. Schritt 1 bis 3 sind umgesetzt.
 
 Eine Ansicht zeigt alle Filme, die es mehrfach gibt, mit Vorschaubildern und über alle Medien
 hinweg. Im Bearbeitungsmodus lassen sie sich dort löschen. Wer keinen Partner mehr hat,
@@ -31,6 +31,9 @@ etwa mit Dokus und Shows.
   vereinheitlicht, römische Zahlen, Jahr getrennt. `Alien 3` bleibt etwas anderes als `Alien`.
 - Länge passt: höchstens 2 % Unterschied, auch nach Umrechnung von 25 auf 24 Bilder je Sekunde
   (PAL).
+- Fassungen (Extended, Director's Cut, Open Matte, IMAX ...) sind feste Kennzeichen, egal wie sie
+  geschrieben sind. Sie stehen als Tags an den Kacheln, und die Suche nach `open matte` findet auch
+  `Open.Matte`. Nennt nur eine Kopie eine andere Fassung, müssen die Längen auf 0,5 % passen.
 - Eine längere Fassung (Extended, Director's Cut) ist ein Duplikat, aber nur „möglich“. Meist ist
   sie die, die man behalten will, deshalb steht sie bei der Bewertung vor der Auflösung.
 - `CD1` und `CD2` desselben Films sind keine Partner.
@@ -89,6 +92,9 @@ Umbenennen oder Auffrischen geschieht das neu. Von vier gleichen Filmen drei gel
 hat keinen Partner mehr und fehlt. Was sich nicht löschen ließ (Platte nicht angeschlossen),
 bleibt mit seiner Gruppe stehen. Die Stelle in der Liste bleibt erhalten.
 
+Neuverfilmungen lassen sich an den Bildern unterscheiden. Bekommt eine beim Umbenennen ihr Jahr,
+fällt sie aus der Gruppe, wenn die anderen ein anderes Jahr nennen und die Länge nicht passt.
+
 ## 4. Sortieren
 
 Neu in jeder Ansicht: „Nach Auflösung“, „Nach Ton“ und „Nach Codec“, neben Name, Datum, Größe,
@@ -136,8 +142,15 @@ ist, zählt der Name.
   demselben Ergebnis.
 - Während ein Medium eingelesen wird, kommen neue Dateien nicht einzeln dazu. Neu berechnet wird,
   wenn der Auftrag fertig ist.
-- Das Format der Kataloge bleibt gleich. Verschlüsselte Kataloge gehen ebenso, Dateinamen sind
-  dort lesbar.
+- Was der Name eines Films sagt (Titel, Jahr, Teil, Fassungen ...), steht in der Tabelle `Film`.
+  Es jedes Mal neu zu ermitteln, dauert bei 64.786 Videos 1,2 Sekunden, auf langsamen Rechnern 7.
+  Vorhandene Kataloge bekommen sie beim ersten Öffnen. `user_version` bleibt 5: Ältere Programme
+  kennen die Tabelle nicht, und ein Trigger entfernt den Eintrag, wenn sie eine Datei umbenennen.
+  Fehlt ein Eintrag, gilt der Name selbst. Erkennt `FilmTitle` künftig etwas anders, muss `Rules`
+  in `filmrecord.cpp` erhöht werden, dann wird alles neu eingetragen.
+- SQLite sortiert alle Filme aus, deren Titel und Fingerabdruck nur einmal vorkommen. Geladen
+  werden nur die übrigen. Gemessen mit 64.786 Videos: 0,13 Sekunden, gedrosselt 0,33, rund 5 MB.
+- Verschlüsselte Kataloge gehen ebenso, Dateinamen sind dort lesbar.
 
 ## Reihenfolge
 
@@ -145,7 +158,7 @@ ist, zählt der Name.
 2. `filmtitle` und `duplicates` mit Tests, Vergleich mit DupeMovies an den echten Listen
    (erledigt)
 3. Ansicht mit Gruppen, Marke, Statuszeile und Verschwinden nach dem Löschen, vorerst mit den
-   vorgeschlagenen Ordnernamen
+   vorgeschlagenen Ordnernamen (erledigt)
 4. Fenster „Ordner wählen“
 5. Warnung vor dem Löschen aller Kopien, „Alle außer der besten auswählen“, blasse Kacheln
 6. Ähnliche Titel als Schalter

@@ -4,6 +4,7 @@
 #include "tags.h"
 
 #include "appsettings.h"
+#include "filmtitle.h"
 
 #include <QHash>
 #include <QLocale>
@@ -14,7 +15,7 @@
 
 static QString key(const Tag &tag)
 {
-	static const char *groups[] = {"type", "codec", "resolution", "audio"};
+	static const char *groups[] = {"type", "codec", "resolution", "audio", "version"};
 
 	return QString("%1-%2").arg(groups[tag.group], tag.text);
 }
@@ -197,6 +198,21 @@ QList<Tag> Tags::of(const EntryModel::Item &item)
 	return result;
 }
 
+static QList<Tag> versionTags(int marks)
+{
+	static const QHash<QString, QString> shorter = {{"Director's Cut", "DC"}, {"Special Edition", "Special"}, {"Line Dubbed", "LD"}};
+	const QStringList					 names	 = FilmTitle::names(marks);
+	QList<Tag>							 result;
+
+	for(const QString &name : names) result << Tag{Tag::Version, shorter.value(name, name)};
+	return result;
+}
+
+QList<Tag> Tags::versions(const EntryModel::Item &item)
+{
+	return (item.type == FileType::GT_VIDEO) ? versionTags(item.marks) : QList<Tag>();
+}
+
 QList<Tag> Tags::common()
 {
 	QList<Tag> result;
@@ -205,6 +221,7 @@ QList<Tag> Tags::common()
 	for(const char *name : {"H.264", "H.265", "AV1", "VP9", "VP8", "MPEG-4", "DivX 3", "MPEG-2", "MPEG-1", "WMV 9", "VC-1", "MJPEG", "RAW"}) result << Tag{Tag::Codec, name};
 	for(const char *name : {"SD", "720p", "1080p", "1440p", "4K", "8K"}) result << Tag{Tag::Resolution, name};
 	for(const char *name : {"AC3", "E-AC3", "DTS", "TrueHD", "AAC", "MP3", "MP2", "FLAC", "Opus", "Vorbis", "PCM", "WMA"}) result << Tag{Tag::Audio, name};
+	result << versionTags(~0);
 
 	return result;
 }

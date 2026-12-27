@@ -1326,6 +1326,33 @@ void TestUi::duplicateSeries()
 	QVERIFY((item(2).level == Duplicates::Possible) || (item(3).level == Duplicates::Possible));
 	shot(&win, "17-series");
 
+	// only some disks or folders, below one that is not wanted
+	const auto choose = [&win](const std::function<void(QTreeWidgetItem *)> &what) {
+		bool found = false;
+		QTimer::singleShot(200, qApp, [what, &found] {
+			DuplicatesWin *dialog = qobject_cast<DuplicatesWin *>(QApplication::activeModalWidget());
+			if(dialog == nullptr) return;
+			found = true;
+			what(dialog->findChild<QTreeWidget *>("folders")->topLevelItem(0));
+			dialog->accept();
+		});
+		win.findChild<QAction *>("chooseDuplicates")->trigger();
+		return found && ready(win);
+	};
+	QVERIFY(choose([](QTreeWidgetItem *all) { all->setCheckState(0, Qt::Unchecked); }));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 0, 5000);
+	QVERIFY(choose([](QTreeWidgetItem *all) { all->child(1)->setCheckState(0, Qt::Checked); }));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 2, 5000);
+	QCOMPARE(item(0).name, QString("Duck Tales"));
+	QVERIFY(choose([](QTreeWidgetItem *all) {
+		all->child(0)->setCheckState(0, Qt::Checked);
+		all->child(1)->setCheckState(0, Qt::Unchecked);
+		all->treeWidget()->expandItem(all->child(1));
+		all->child(1)->child(0)->setCheckState(0, Qt::Checked);		// x
+	}));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 4, 5000);
+	QCOMPARE(item(0).name, QString("Airwolf"));
+
 	// nothing can be deleted here, not even in edit mode
 	win.findChild<QListView *>("files")->selectAll();
 	QVERIFY(!win.findChild<QAction *>("deleteOriginals")->isEnabled() && !win.findChild<QAction *>("selectSurplus")->isVisible() && !win.findChild<QAction *>("apart")->isVisible());

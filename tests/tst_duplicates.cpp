@@ -110,6 +110,7 @@ void TestDuplicates::copies()
 	QCOMPARE(FilmTitle::of("the.show.s02e02.1080p.web.h264-who.mkv").key, QString("the show s02e02"));
 	QCOMPARE(FilmTitle::of("Red Nights AC3 (Kopie 1).mkv").key, QString("red nights"));
 	QCOMPARE(FilmTitle::of("Red Nights AC3 1080p-Kopieren(1).mkv").key, QString("red nights"));
+	QCOMPARE(FilmTitle::of("House III - Horror House UNCUT RM (UT) AC3 1080p.mkv").key, FilmTitle::of("House III - Horror House.mkv").key);		// subtitles
 	QCOMPARE(FilmTitle::searched("uc"), static_cast<int>(FilmTitle::Uncut));
 	QCOMPARE(FilmTitle::searched("us cut"), 0);
 	QCOMPARE(marks("A Trip to the Moon AC3.mkv"), QString());

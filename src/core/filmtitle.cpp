@@ -38,7 +38,7 @@ struct Patterns {
 	const QRegularExpression codec		= word("(?:(?-i:web)[ ._-]+)?[xh][ ._]?26[45]|x256|hevc|avc|xvid|divx|av1|vp9");
 	const QRegularExpression disc		= word("(?:cd|disc|disk)[ ._-]?(\\d{1,2})");
 	const QRegularExpression noise		= word("dvd|pal|ntsc|blu[ ._-]?ray|bdremux|remux|web[ ._-]?dl|amazonhd|amzn|pcok|hulu|dsnp|nf|dtv|vhs|german|ger|deutsch|dl|dubbed|omu|eng|engl|english|subbed|complete|komplett"
-											   "|usbd|bootleg|hk|ov|ai|fs|ws|regraded?|resized|delogo|upscaled?|hdr|sdr|10bit|8bit|5[ ._]1|2[ ._]0|repack|proper|(?-i:ANiME|WEB|CC|LB|OT)");
+											   "|usbd|bootleg|hk|ov|ai|fs|ws|regraded?|resized|delogo|upscaled?|hdr|sdr|10bit|8bit|5[ ._]1|2[ ._]0|repack|proper|(?-i:ANiME|WEB|CC|LB|OT|UT)");
 	const QRegularExpression copy		= QRegularExpression("\\((?:kopie|copy)(?: \\d+)?\\)|[ -]*kopieren(?:\\(\\d+\\))?$", Words);		// made by the system
 	const QRegularExpression site		= QRegularExpression("\\s*\\[[^\\[\\]]*\\]$");
 	const QRegularExpression technical	= QRegularExpression("\\([^()]*?(?:fps|kbit|divx|xvid|h264|\\?)[^()]*\\)", Words);

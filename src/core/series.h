@@ -28,9 +28,10 @@ namespace Series
 	};
 
 	FilmTitle titleOf(const QString &folder);
-	// Season and episode in one number. "season" is the folder the file is in.
-	// Empty: the name does not tell. Some files have two.
-	QList<int> episodesOf(const QString &fileName, const QString &season);
+	int seasonOf(const QString &folder);		// "S2", "2. Staffel" ..., -1: none
+	// Season and episode in one number. "season" is that of the folder the file is in.
+	// Empty: the name does not tell. Some files have several.
+	QList<int> episodesOf(const QString &fileName, int season = -1);
 	QString	   nameOf(int episode);			// "S02E04", or "E12" without a season
 
 	// The best copy of each series first

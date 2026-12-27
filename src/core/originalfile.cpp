@@ -14,6 +14,9 @@
 #include <QStorageInfo>
 #include <QUuid>
 
+#include <filesystem>
+#include <system_error>
+
 #if defined(Q_OS_WIN)
 #include <qt_windows.h>
 #include <shellapi.h>
@@ -264,4 +267,17 @@ bool OriginalFile::hasTrash(const QString &file, qint64 size, QHash<QString, qin
 bool OriginalFile::moveToTrash(const QString &file)
 {
 	return QFile::moveToTrash(file);
+}
+
+bool OriginalFile::isSameFile(const QString &one, const QString &other)
+{
+#ifdef Q_OS_WIN
+	const std::filesystem::path first(systemPath(one).toStdU16String()), second(systemPath(other).toStdU16String());
+#else
+	const std::filesystem::path first(one.toStdU16String()), second(other.toStdU16String());
+#endif
+	std::error_code error;
+	const bool		same = std::filesystem::equivalent(first, second, error);
+
+	return same || error;
 }

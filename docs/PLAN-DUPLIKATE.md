@@ -1,6 +1,6 @@
 # Plan: doppelte Filme finden
 
-Stand: Dezember 2026. Schritt 1 bis 7 sind umgesetzt, offen ist nur, was unter „Später“ steht.
+Stand: Dezember 2026. Alles hier ist umgesetzt, offen ist nur, was unter „Später“ steht.
 
 Eine Ansicht zeigt alle Filme, die es mehrfach gibt, mit Vorschaubildern und über alle Medien
 hinweg. Im Bearbeitungsmodus lassen sie sich dort löschen. Wer keinen Partner mehr hat,
@@ -210,22 +210,40 @@ sind überall gleich und sagen nichts.
 - Die Namen stehen im Ordnerbaum, gelesen werden nur Serien mit Partner. Gemessen mit 1.354 Serien:
   0,04 Sekunden, gedrosselt 0,16.
 
+## Doppelte Alben
+
+- Ein Album ist ein Ordner mit Musik. Scheiben (`CD1`, `Disc 2`) zählen zum Ordner darüber.
+- Album und Interpret kommen aus den Angaben in den Dateien, wenn alle dasselbe sagen, sonst aus
+  dem Ordnernamen (`Interpret - Album (1999) [FLAC]`). In verschlüsselten Katalogen zählt nur der
+  Ordnername.
+- Der Name macht nur Kandidaten. Die Stücke müssen es bestätigen, am Titel oder an der Länge
+  (höchstens eine Sekunde Unterschied). Zwei verschiedene `Greatest Hits` sind also kein Duplikat.
+- Beste Kopie: am vollständigsten, dann verlustfrei, Bitrate, Größe. Fehlende Stücke werden genannt.
+- Gelöscht wird hier nichts, ein Doppelklick öffnet den Ordner.
+
+## Doppelte Fotos
+
+Es zählt nur der Inhalt (Größe und Fingerabdruck), nie der Name. Löschen, „Kein Duplikat“ und die
+Prüfung davor sind dieselben wie bei Filmen. Kleine Dateien werden vor dem Löschen ganz verglichen.
+
+## Eigenes Namensschema
+
+Menü „Ansicht → Namen von Filmen ...“. Es gilt je Katalog und steht auch dort (Tabelle `FilmNaming`).
+
+- Muster mit `{titel}`, `{jahr}` und `{rest}` (auch englisch), eines je Zeile. Das erste, das passt,
+  gilt. Was im Titel steht, bleibt im Titel, Fassung und Technik kommen aus dem Rest.
+- Was zu keinem Muster passt, erkennt weiter das Programm.
+- Eigene Wörter, die nie zum Titel gehören.
+- Die Vorschau zeigt bis zu 300 Dateien aus dem Katalog. Nach dem Speichern werden die erkannten
+  Titel im Hintergrund neu eingetragen.
+
 ## Später
 
-- Eigenes Namensschema je Auswahl, etwa `{Titel} ({Jahr}) {Rest}`, mit Vorschau an echten Dateien.
-  Was nicht passt, erkennt weiter das Programm. Dazu eigene Wörter, die nicht zum Titel gehören.
-- Doppelte Musik, siehe unten. Ganze Serien löschen.
-- Listen „Originale“ und „Schrott“.
-- Fotos über den Fingerabdruck.
-
-### Musik: der Ordner zählt
-
-- Verglichen wird der Name des Ordners mit den Stücken, also des Albums. Scheiben (`CD1`, `CD2`)
-  zählen zum Ordner darüber. Namen wie `Greatest Hits` brauchen zusätzlich den Interpreten.
+- Ganze Serien und Alben löschen.
 
 ## Entschieden
 
 1. Gruppen bleiben beim Sortieren zusammen, abschaltbar.
 2. Die längere Fassung ist ein Duplikat, als „möglich“ und nie automatisch ausgewählt.
 3. Zuerst nur Filme. Alles in den gewählten Ordnern ist ein Film, Serienordner sind ausgenommen.
-4. Der Benutzer wählt die Ordner selbst. Ein eigenes Namensschema kommt erst danach.
+4. Der Benutzer wählt die Ordner selbst. Dazu kam das eigene Namensschema.

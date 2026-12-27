@@ -188,7 +188,44 @@ static QString keyOf(const QString &title)
 	return result.join(' ');
 }
 
-FilmTitle FilmTitle::of(const QString &fileName)
+QString FilmTitle::plain(const QString &text)
+{
+	return keyOf(text);
+}
+
+QString FilmTitle::bare(const QString &fileName)
+{
+	const qsizetype dot	 = fileName.lastIndexOf('.');
+	QString			text = ((dot > 0) ? fileName.left(dot) : fileName).normalized(QString::NormalizationForm_C);
+	const bool		scene = text.contains('.') && !text.trimmed().contains(' ');		// "The.Film.German.1080p-WHO"
+
+	text.replace('_', ' ');
+	if(scene) text.replace('.', ' ');
+	return text;
+}
+
+static FilmTitle recognized(const QString &fileName, const QRegularExpression &words);
+
+FilmTitle FilmTitle::of(const QString &fileName, const FilmNaming &naming)
+{
+	FilmNaming::Parts parts;
+
+	if(!naming.patterns().isEmpty() && naming.match(bare(fileName), parts)) {
+		// tags are only in the rest, if there is one
+		FilmTitle result = recognized((parts.hasRest ? "x " + parts.rest : parts.title) + ".x", naming.wordPattern());
+		if(parts.hasRest) {
+			if(!naming.words().isEmpty()) parts.title = parts.title.replace(naming.wordPattern(), " ").simplified();
+			result.title = parts.title;
+			result.key	 = keyOf(parts.title);
+			result.year	 = 0;
+		}
+		if(parts.year != 0) result.year = parts.year;
+		if(!result.key.isEmpty()) return result;
+	}
+	return recognized(fileName, naming.wordPattern());
+}
+
+static FilmTitle recognized(const QString &fileName, const QRegularExpression &words)
 {
 	const Patterns &p	= patterns();
 	const qsizetype dot = fileName.lastIndexOf('.');
@@ -197,8 +234,8 @@ FilmTitle FilmTitle::of(const QString &fileName)
 	QString			text = base;
 
 	const bool scene = text.contains('.') && !text.trimmed().contains(' ');		// "The.Film.German.1080p-WHO"
-	text.replace('_', ' ');
-	if(scene) text.replace('.', ' ');
+	text = FilmTitle::bare(fileName);
+	if(!words.pattern().isEmpty()) take(text, words);
 
 	const auto remember = [&](const QRegularExpression &pattern) {
 		const QRegularExpressionMatch match = pattern.match(text);

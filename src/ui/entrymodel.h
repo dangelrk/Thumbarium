@@ -53,8 +53,8 @@ class EntryModel : public QAbstractListModel
 			DataBase::Id		cover	 = 0;		// the file that has the picture of this one, 0: itself
 			bool				isFolder = false;
 			FolderRecord::Type	folderType = FolderRecord::FR_FOLDER;
-			int					files	 = 0;		// episodes, only of a series that is there more than once
-			QList<int>			missing;			// episodes that only other copies have, see Series
+			int					files	 = 0;		// episodes or tracks, only of a series or an album that is there more than once
+			QStringList			missing;			// those that only other copies have
 			std::optional<QCollatorSortKey> key;	// of the name, made in the background
 
 			// only among films that are there more than once
@@ -92,7 +92,9 @@ class EntryModel : public QAbstractListModel
 			Fonts,
 			Unreadable,
 			DuplicateFilms,	// always all copies, if one of them matches
-			DuplicateSeries	// their folders
+			DuplicateSeries,	// their folders
+			DuplicateAlbums,	// the same
+			DuplicatePhotos		// the same content, whatever they are called
 		};
 		struct Filter {
 			QString	   text;
@@ -157,14 +159,16 @@ class EntryModel : public QAbstractListModel
 			int	   groups = 0;
 			qint64 spare  = 0;		// bytes, if only the best copies stay
 		};
-		bool		 isDuplicates() const { return mFilter.type == DuplicateFilms; }
-		bool		 isSeries() const { return mFilter.type == DuplicateSeries; }
-		bool		 isGrouped() const { return isDuplicates() || isSeries(); }
+		bool		 isDuplicates() const { return (mFilter.type == DuplicateFilms) || (mFilter.type == DuplicatePhotos); }		// files
+		bool		 isFolders() const { return (mFilter.type == DuplicateSeries) || (mFilter.type == DuplicateAlbums); }		// folders
+		bool		 isGrouped() const { return isDuplicates() || isFolders(); }
+		TypeFilter	 type() const { return mFilter.type; }
 		DuplicateSum duplicateSum() const;
 		// All copies of the films these files belong to, to look what is left without them
 		QList<CopyCheck::File> copies(const QSet<DataBase::Id> &files) const;
-		// Each of these files with all others of its group, or with each other if it is the whole group
-		QList<std::pair<EntryRef, EntryRef>> pairs(const QSet<DataBase::Id> &files) const;
+		// Each of these files with all others of its group, or with each other if it is the whole group.
+		// "together": to take that back, if there are several only among themselves
+		QList<std::pair<EntryRef, EntryRef>> pairs(const QSet<DataBase::Id> &files, bool together = false) const;
 		// Rows of all copies but the best, of these groups or of all; none that may be another film
 		QList<int>	 surplus(const QSet<int> &groups) const;
 
@@ -251,6 +255,8 @@ class EntryModel : public QAbstractListModel
 		void start(bool quietly);
 		void startDuplicates(bool quietly);
 		void startSeries(bool quietly);
+		void startAlbums(bool quietly);
+		void startFolders(bool quietly, const std::function<bool(const CatalogReader::Reading &, const std::function<void(double)> &, QList<Item> &)> &find);
 		void receive(QList<Item> items, bool first, bool finished, bool quietly, bool sorted);
 		void replaceItems(const QList<Item> &items);
 		void loadThumbs();

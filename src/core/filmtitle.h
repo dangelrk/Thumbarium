@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "filmnaming.h"
+
 #include <QString>
 #include <QStringList>
 
@@ -42,13 +44,15 @@ struct FilmTitle {
 	QString codec;			// as FFmpeg calls it, the same for "audio"
 	QString audio;
 
-	static FilmTitle of(const QString &fileName);
+	static FilmTitle of(const QString &fileName, const FilmNaming &naming = FilmNaming());
+	static QString	 bare(const QString &fileName);		// without suffix, blanks instead of dots and underscores
 
 	bool is(int mark) const { return (marks & mark) != 0; }
 	static QStringList names(int marks);			// "Director's Cut", the same in all languages
 	// If somebody looks for "dc" or "open-matte": the marks that are meant, 0 for any other text
 	static int searched(const QString &text);
 
+	static QString plain(const QString &text);		// any text as in "key": small letters, no accents or signs
 	bool isNumber() const;		// "300" is a film, but "101" next to "102" is not
 	static QString numbers(const QString &key);		// "rocky 2" and "rocky 3" are never similar
 	static double similarity(const QString &key, const QString &other);

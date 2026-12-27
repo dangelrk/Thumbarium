@@ -3,10 +3,13 @@
 
 #include "copycheck.h"
 
+#include "catalogsettings.h"
+#include "drive.h"
 #include "duplicates.h"
 #include "entryrecord.h"
 #include "filmrecord.h"
 #include "mediumrecord.h"
+#include "originalfile.h"
 
 #include <QDir>
 #include <QFile>
@@ -17,7 +20,6 @@
 #include <QVariant>
 
 #include <algorithm>
-#include <filesystem>
 #include <optional>
 
 namespace {
@@ -38,6 +40,7 @@ class Checker
 		bool load(const EntryRef &ref, Copy &copy);
 		bool isSameFile(const Copy &a, const Copy &b);
 		static bool isSameContent(const Copy &a, const Copy &b);
+		static bool isReadable(const Copy &copy);
 
 	private:
 		struct Place {
@@ -47,7 +50,7 @@ class Checker
 		DataBase						 *mDB;
 		QHash<DataBase::Id, Place>		  mFolders;
 		QHash<DataBase::Id, QString>	  mRoots;
-		QHash<std::pair<DataBase::Id, DataBase::Id>, bool> mTwins;		// two ways to the same disk
+		QHash<std::pair<QString, QString>, bool> mTwins;		// two ways to the same folder
 
 		bool placeOf(DataBase::Id folder, Place &place);
 };
@@ -97,7 +100,7 @@ bool Checker::load(const EntryRef &ref, Copy &copy)
 	copy.film.duration	  = query.value(3).toLongLong();
 	copy.film.width		  = query.value(4).toInt();
 	copy.film.height	  = query.value(5).toInt();
-	copy.film.title		  = FilmRecord::read(query, 6, ref.name);
+	copy.film.title		  = FilmRecord::read(query, 6, ref.name, mDB->getSettings()->naming());
 	query.finish();
 
 	Place place;
@@ -117,7 +120,7 @@ bool Checker::load(const EntryRef &ref, Copy &copy)
 	const QFileInfo file(QDir(root).filePath(place.path.isEmpty() ? ref.name : place.path + '/' + ref.name));
 	if(!file.isFile() || (file.size() != copy.film.size)) return true;
 	copy.path	  = file.absoluteFilePath();
-	copy.indirect = !MediumRecord::isReal(root);
+	copy.indirect = !MediumRecord::isReal(root) || Drive::isNetwork(root);
 	return true;
 }
 
@@ -125,14 +128,14 @@ bool Checker::isSameFile(const Copy &a, const Copy &b)
 {
 	if(a.path.isEmpty() || b.path.isEmpty() || (a.film.size != b.film.size)) return false;
 
-	std::error_code error;
-	if(std::filesystem::equivalent(std::filesystem::path(a.path.toStdU16String()), std::filesystem::path(b.path.toStdU16String()), error)) return true;
+	if(OriginalFile::isSameFile(a.path, b.path)) return true;
 	// A share may show the same disk once more, then the system does not know
 	if((!a.indirect && !b.indirect) || (a.medium == b.medium) || (a.film.name.compare(b.film.name, Qt::CaseInsensitive) != 0)) return false;
-	const std::pair<DataBase::Id, DataBase::Id> media = std::minmax(a.medium, b.medium);
-	auto twin = mTwins.constFind(media);
+	// other folders of the same two media may well be different
+	const std::pair<QString, QString> folders(QFileInfo(a.path).path(), QFileInfo(b.path).path());
+	auto twin = mTwins.constFind(folders);
 	// if nobody can tell, rather one warning too many
-	if(twin == mTwins.cend()) twin = mTwins.insert(media, MediumRecord::isSameFolder(QFileInfo(a.path).path(), QFileInfo(b.path).path()).value_or(true));
+	if(twin == mTwins.cend()) twin = mTwins.insert(folders, MediumRecord::isSameFolder(folders.first, folders.second).value_or(true));
 	return *twin;
 }
 
@@ -145,7 +148,14 @@ bool Checker::isSameContent(const Copy &a, const Copy &b)
 
 	if(a.path.isEmpty()) return true;		// then it is not deleted either
 	if(!one.open(QIODevice::ReadOnly) || !other.open(QIODevice::ReadOnly)) return false;
-	const qint64 last = qMax<qint64>(0, one.size() - length);
+	if(one.size() <= parts * length) {		// a photo: nothing is left out
+		while(!one.atEnd()) {
+			const QByteArray data = one.read(length);
+			if(data.isEmpty() || (data != other.read(length))) return false;
+		}
+		return true;
+	}
+	const qint64 last = one.size() - length;
 	for(int i = 1; i <= parts; i++) {
 		const qint64 place = last / parts * i + ((i == parts) ? last % parts : 0);
 		if(!one.seek(place) || !other.seek(place)) return false;
@@ -153,6 +163,15 @@ bool Checker::isSameContent(const Copy &a, const Copy &b)
 		if((data.isEmpty() && (one.size() > 0)) || (data != other.read(length))) return false;
 	}
 	return true;
+}
+
+// The catalog may say so, but that was some time ago
+bool Checker::isReadable(const Copy &copy)
+{
+	QFile file(copy.path);
+
+	if((file.size() == 0) || !file.open(QIODevice::ReadOnly) || file.read(4096).isEmpty()) return false;
+	return file.seek(qMax<qint64>(0, file.size() - 4096)) && !file.read(4096).isEmpty();
 }
 
 bool CopyCheck::run(DataBase *db, const QList<File> &files, Result &result, const std::function<bool()> &stop)
@@ -178,12 +197,15 @@ bool CopyCheck::run(DataBase *db, const QList<File> &files, Result &result, cons
 				if(group.at(k).remove || !other.known || other.film.failed || group.at(i).apart || group.at(k).apart) continue;
 				Duplicates::Level level = Duplicates::compare(gone.film, other.film);
 				if(level < Duplicates::Likely) continue;
+				// Nobody has looked into one of them: the name alone is no proof, and it may be empty
+				if((level != Duplicates::Same) && ((gone.film.duration <= 0) || (other.film.duration <= 0))) continue;
+				if(other.film.title.is(FilmTitle::Incomplete) && !gone.film.title.is(FilmTitle::Incomplete)) continue;
 				if(other.path.isEmpty()) {
 					away = true;
 					continue;
 				}
 				if(std::any_of(removed.cbegin(), removed.cend(), [&](qsizetype one) { return checker.isSameFile(copies.at(one), other); })) continue;
-				left = (level != Duplicates::Same) || Checker::isSameContent(gone, other);
+				left = Checker::isReadable(other) && ((level != Duplicates::Same) || Checker::isSameContent(gone, other));
 			}
 			if(!left) (away ? result.away : result.lost) << group.at(i).ref.name;
 		}

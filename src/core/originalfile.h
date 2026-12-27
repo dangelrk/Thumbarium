@@ -21,6 +21,8 @@ namespace OriginalFile
 	QString storedName(const QString &name);
 
 	// Within one folder or volume, never by copying. Fails if there is something at "to".
+	// Two ways to one file, by way of a link or another drive letter. If the system cannot tell, they are.
+	bool isSameFile(const QString &one, const QString &other);
 	bool rename(const QString &from, const QString &to, QString &error);
 
 	// Into a helper file first, which then gets a free name: "a (2).jpg" if there is one

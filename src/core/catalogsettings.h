@@ -5,6 +5,7 @@
 
 #include "database.h"
 #include "filetype.h"
+#include "filmnaming.h"
 #include "mediareader.h"
 
 #include <QHash>
@@ -79,7 +80,12 @@ class CatalogSettings
 		const QString &markName() const { return mMarkName; }
 		void		   setMarkName(const QString &name) { mMarkName = name.trimmed().isEmpty() ? defaultMarkName() : name; }		// empty: the default
 
+		// Comes with the settings, but is written by FilmRecord::setNaming() only
+		const FilmNaming &naming() const { return mNaming; }
+		void			  setNaming(const FilmNaming &naming) { mNaming = naming; }
+
 	private:
+		FilmNaming			   mNaming;
 		Marks				   mMarks	 = AllMarks;		// disks move between computers and servers
 		QString				   mMarkName = defaultMarkName();
 		QHash<QString, Values> mValues;

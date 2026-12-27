@@ -331,6 +331,13 @@
                 <numerusform>%n fehlen</numerusform>
             </translation>
         </message>
+        <message numerus="yes">
+            <source>%n track(s)</source>
+            <translation>
+                <numerusform>%n Stück</numerusform>
+                <numerusform>%n Stücke</numerusform>
+            </translation>
+        </message>
     </context>
     <context>
         <name>EntryDetail</name>
@@ -472,6 +479,10 @@
         <message>
             <source>Perhaps another series</source>
             <translation>Vielleicht eine andere Serie</translation>
+        </message>
+        <message>
+            <source>Perhaps another album</source>
+            <translation>Vielleicht ein anderes Album</translation>
         </message>
     </context>
     <context>
@@ -1976,6 +1987,52 @@
                 <numerusform>%n Serien sind mehrfach vorhanden. Eine Kopie kann Folgen haben, die den anderen fehlen.</numerusform>
             </translation>
         </message>
+        <message>
+            <source>Duplicate albums</source>
+            <translation>Doppelte Alben</translation>
+        </message>
+        <message>
+            <source>Duplicate photos</source>
+            <translation>Doppelte Fotos</translation>
+        </message>
+        <message>
+            <source>Find duplicate &amp;albums</source>
+            <translation>Doppelte &amp;Alben suchen</translation>
+        </message>
+        <message>
+            <source>Find duplicate &amp;photos</source>
+            <translation>Doppelte &amp;Fotos suchen</translation>
+        </message>
+        <message>
+            <source>No album is there more than once.</source>
+            <translation>Kein Album ist mehrfach vorhanden.</translation>
+        </message>
+        <message>
+            <source>No photo is there more than once.</source>
+            <translation>Kein Foto ist mehrfach vorhanden.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n photo(s) are there more than once. %1 would be free if only one of each stayed.</source>
+            <translation>
+                <numerusform>%n Foto ist mehrfach vorhanden. %1 wären frei, wenn nur eines bliebe.</numerusform>
+                <numerusform>%n Fotos sind mehrfach vorhanden. %1 wären frei, wenn von jedem nur eines bliebe.</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n album(s) are there more than once. A copy may have tracks that the others lack.</source>
+            <translation>
+                <numerusform>%n Album ist mehrfach vorhanden. Eine Kopie kann Stücke haben, die den anderen fehlen.</numerusform>
+                <numerusform>%n Alben sind mehrfach vorhanden. Eine Kopie kann Stücke haben, die den anderen fehlen.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>&amp;Names of films ...</source>
+            <translation>&amp;Namen von Filmen ...</translation>
+        </message>
+        <message>
+            <source>Names of films</source>
+            <translation>Namen von Filmen</translation>
+        </message>
     </context>
     <context>
         <name>MediaReader</name>
@@ -2414,6 +2471,45 @@
         <message>
             <source>No preview</source>
             <translation>Keine Vorschau</translation>
+        </message>
+    </context>
+    <context>
+        <name>NamingWin</name>
+        <message>
+            <source>Names of films</source>
+            <translation>Namen von Filmen</translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation>Datei</translation>
+        </message>
+        <message>
+            <source>Title</source>
+            <translation>Titel</translation>
+        </message>
+        <message>
+            <source>Year</source>
+            <translation>Jahr</translation>
+        </message>
+        <message>
+            <source>Version</source>
+            <translation>Fassung</translation>
+        </message>
+        <message>
+            <source>Duplicate films are found by their title. Thumbarium recognizes it by itself; only if that goes wrong, write here how you name films, one pattern in each line. {title}, {year} and {rest} stand for the parts of a name. What fits to none of them is recognized as before.</source>
+            <translation>Doppelte Filme werden am Titel gefunden. Thumbarium erkennt ihn von selbst. Nur wenn das nicht klappt, schreib hier auf, wie du Filme benennst, ein Muster je Zeile. {titel}, {jahr} und {rest} stehen für die Teile eines Namens. Was zu keinem Muster passt, wird wie bisher erkannt.</translation>
+        </message>
+        <message>
+            <source>Words that never belong to a title, one in each line:</source>
+            <translation>Wörter, die nie zum Titel gehören, eines je Zeile:</translation>
+        </message>
+        <message>
+            <source>Line %1 is no pattern: it needs {title}, and each part only once.</source>
+            <translation>Zeile %1 ist kein Muster: Es braucht {titel}, und jeden Teil nur einmal.</translation>
+        </message>
+        <message>
+            <source>%1 of %2 names fit to a pattern</source>
+            <translation>%1 von %2 Namen passen zu einem Muster</translation>
         </message>
     </context>
     <context>

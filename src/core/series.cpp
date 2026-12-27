@@ -18,49 +18,66 @@ FilmTitle Series::titleOf(const QString &folder)
 	return title;
 }
 
-QList<int> Series::episodesOf(const QString &fileName, const QString &season)
+static const auto Options = QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption;
+
+int Series::seasonOf(const QString &folder)
 {
-	static const auto options = QRegularExpression::CaseInsensitiveOption;
-	// "S01E02", "S01E02E03", "S01E02-03"
-	static const QRegularExpression full("(?<![A-Za-z0-9])s(\\d{1,2})[ ._-]?e(\\d{1,3})(?:-?e?(\\d{1,3})(?![\\dp]))?(?!\\d)", options);
-	static const QRegularExpression crossed("(?<!\\d)(\\d{1,2})x(\\d{2,3})(?!\\d)", options);
-	static const QRegularExpression alone("(?<![A-Za-z])(?:e|ep|episode|folge)[ ._-]?(\\d{1,4})(?!\\d)", options);
+	static const QRegularExpression pattern("(?<![\\p{L}\\p{N}])(?:(?:staffel|season)[ ._-]*(\\d{1,2})(?!\\d)|(\\d{1,2})[ ._-]{0,2}(?:staffel|season)|s(\\d{1,2})(?![\\p{L}\\p{N}]))", Options);
+	const QRegularExpressionMatch	match = pattern.match(folder);
+
+	for(int i = 1; match.hasMatch() && (i <= 3); i++) if(!match.captured(i).isEmpty()) return match.captured(i).toInt();
+	return -1;
+}
+
+QList<int> Series::episodesOf(const QString &fileName, int season)
+{
+	static const QRegularExpression full("(?<![\\p{L}\\p{N}])s(\\d{1,2})[ ._-]?(?:ep?|folge)[ ._-]?(\\d{1,3})(?!\\d)", Options);
+	static const QRegularExpression crossed("(?<!\\d)(\\d{1,2})x(\\d{2,3})(?!\\d)", Options);
+	static const QRegularExpression alone("(?<!\\p{L})(?:ep?|episode|folge)[ ._-]?(\\d{1,4})(?!\\d)", Options);
 	static const QRegularExpression number("^(\\d{1,4})(?!\\d)");
-	static const QRegularExpression folder("^(?:s|staffel|season)[ ._-]?(\\d{1,2})(?!\\d)", options);
-	const auto						code = [](int part, int episode) { return (part + 1) * Season + episode; };
+	// "0101-02" and "1-01_02", if the folder says that this is the season: it could be counted through
+	static const QRegularExpression both("^(?:(\\d{2})|(\\d{1,2})[-_.])(\\d{2})(?!\\d)");
+	// What may follow directly: "E03", "-E03", " & S01E03", "-03"
+	static const QRegularExpression more("\\G(?:([ ._]?[-+&_,]?[ ._]?)(?:s\\d{1,2}[ ._-]?)?ep?(\\d{1,3})|([-_])(?:\\d{1,2}x)?(\\d{2,3}))(?![\\dp])", Options);
+	const int longest = 12;		// more is no range
+	const auto code	  = [](int part, int episode) { return (part >= 0) ? (part + 1) * Season + episode : episode; };
+	const auto from	  = [&](int part, int first, qsizetype end) {
+		QList<int> result = {code(part, first)};
+		int		   last	  = first;
+		while(true) {
+			const QRegularExpressionMatch match = more.match(fileName, end);
+			if(!match.hasMatch()) break;
+			const bool bare = match.captured(2).isEmpty();
+			const int  next = bare ? match.captured(4).toInt() : match.captured(2).toInt();
+			if((next <= last) || (next > last + longest)) break;
+			const bool range = (bare ? match.captured(3) : match.captured(1)).contains('-');
+			for(int episode = range ? last + 1 : next; episode <= next; episode++) result << code(part, episode);
+			last = next;
+			end	 = match.capturedEnd();
+		}
+		return result;
+	};
 
 	QRegularExpressionMatch match = full.match(fileName);
-	if(match.hasMatch()) {
-		const int  part = match.captured(1).toInt(), first = match.captured(2).toInt();
-		QList<int> result = {code(part, first)};
-		if(match.captured(3).toInt() == first + 1) result << code(part, first + 1);
-		return result;
-	}
-	match = crossed.match(fileName);
-	if(match.hasMatch()) return {code(match.captured(1).toInt(), match.captured(2).toInt())};
-
-	const QRegularExpressionMatch place = folder.match(season);
-	const int					  part	= place.hasMatch() ? place.captured(1).toInt() : -1;
-	// "0101-02" and "1-01_02", if the folder says that this is the season: it could be counted through
-	static const QRegularExpression both("^(?:(\\d{2})|(\\d{1,2})[-_.])(\\d{2})(?:[-_](\\d{2}))?(?!\\d)");
+	if(!match.hasMatch()) match = crossed.match(fileName);
+	if(match.hasMatch()) return from(match.captured(1).toInt(), match.captured(2).toInt(), match.capturedEnd());
 	match = both.match(fileName);
-	if(match.hasMatch() && (part >= 0) && ((match.captured(1) + match.captured(2)).toInt() == part)) {
-		const int first = match.captured(3).toInt();
-		QList<int> result = {code(part, first)};
-		if(match.captured(4).toInt() == first + 1) result << code(part, first + 1);
-		return result;
-	}
+	if(match.hasMatch() && (season >= 0) && ((match.captured(1) + match.captured(2)).toInt() == season)) return from(season, match.captured(3).toInt(), match.capturedEnd());
+
 	match = alone.match(fileName);
-	if(!match.hasMatch()) {
+	if(match.hasMatch()) {
+		if(season < 0) season = seasonOf(fileName);		// "Staffel 2 Folge 1"
+	} else {
 		match = number.match(fileName);
 		if(!match.hasMatch()) return {};
 		const QString digits = match.captured(1);
+		if((digits.size() == 4) && (digits.startsWith("19") || digits.startsWith("20"))) return {};		// a year
 		// "716" is the 16th of the 7th season, but "016" is one of many
-		if((digits.size() >= 3) && !digits.startsWith('0') && (digits.right(2) != "00")) return {code(digits.chopped(2).toInt(), digits.right(2).toInt())};
+		if((digits.size() >= 3) && !digits.startsWith('0') && (digits.right(2) != "00")) return from(digits.chopped(2).toInt(), digits.right(2).toInt(), match.capturedEnd());
 	}
 	const int episode = match.captured(1).toInt();
 	if((episode <= 0) || (episode >= Season)) return {};
-	return {(part >= 0) ? code(part, episode) : episode};
+	return from(season, episode, match.capturedEnd());
 }
 
 QString Series::nameOf(int episode)
@@ -74,6 +91,8 @@ QString Series::nameOf(int episode)
 static int counting(const Series::Show &show)
 {
 	if((show.files == 0) || (show.numbered * 5 < show.files * 4)) return 0;
+	// "2 Broke Girls": the same number everywhere is none, and a season may not have been recognized
+	if(show.episodes.size() * 10 < static_cast<qsizetype>(show.numbered) * 9) return 0;
 	const auto whole = std::count_if(show.episodes.cbegin(), show.episodes.cend(), [](int episode) { return episode < Season; });
 	return (whole == 0) ? 2 : (whole == show.episodes.size()) ? 1 : 0;
 }

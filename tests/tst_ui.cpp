@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Ronny Krueger
 
+#include "namingwin.h"
 #include "duplicateswin.h"
 #include "appearance.h"
 #include "appsettings.h"
@@ -93,7 +94,9 @@ class TestUi : public QObject
 		void sortOrder();
 		void sortByQuality();
 		void duplicateFilms();
+		void filmNaming();
 		void duplicateSeries();
+		void duplicateAlbumsAndPhotos();
 		void deleteDuplicates();
 		void regexSearch();
 		void settingsChoices();
@@ -1343,6 +1346,107 @@ void TestUi::duplicateSeries()
 	QVERIFY(type->currentIndex() == 0 && win.findChild<QLineEdit *>("search")->text().isEmpty());
 }
 
+void TestUi::filmNaming()
+{
+	const QString file = mDir.filePath("naming.thumbarium");
+	QVERIFY(QDir(mDir.path()).mkpath("named/2"));
+	for(const char *name : {"named/Ironheart EM.mkv", "named/2/Ironheart 720p.mkv"}) QVERIFY(TestFiles::write(mDir.filePath(name), name));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, mDir.filePath("named"), "Disk", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+	QVERIFY(ready(win));
+	win.findChild<QComboBox *>("type")->setCurrentIndex(EntryModel::DuplicateFilms);
+	QVERIFY(ready(win));
+	QCOMPARE(win.entries()->rowCount(), 0);
+
+	const auto name = [&win](const std::function<void(NamingWin *)> &what) {
+		QTimer::singleShot(300, qApp, [what] {
+			NamingWin *dialog = qobject_cast<NamingWin *>(QApplication::activeModalWidget());
+			if(dialog == nullptr) return;
+			what(dialog);
+			dialog->accept();
+		});
+		win.findChild<QAction *>("naming")->trigger();
+	};
+	name([this](NamingWin *dialog) {
+		QTableWidget *table = dialog->findChild<QTableWidget *>("preview");
+		QTRY_COMPARE_WITH_TIMEOUT(table->rowCount(), 2, 5000);
+		QCOMPARE(table->item(1, 1)->text(), QString("Ironheart EM"));
+		dialog->findChild<QPlainTextEdit *>("patterns")->setPlainText("{year}");
+		QTRY_VERIFY(!dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+		dialog->findChild<QPlainTextEdit *>("patterns")->setPlainText("{title} ({year}) {rest}");
+		dialog->findChild<QPlainTextEdit *>("words")->setPlainText("EM");
+		QTRY_COMPARE(table->item(1, 1)->text(), QString("Ironheart"));
+		shot(dialog, "20-naming");
+	});
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 2, 5000);
+	QVERIFY(open(win, file));		// it is remembered
+	win.findChild<QComboBox *>("type")->setCurrentIndex(EntryModel::DuplicateFilms);
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 2, 5000);
+	QVERIFY(ready(win));
+	name([](NamingWin *dialog) {
+		QCOMPARE(dialog->findChild<QPlainTextEdit *>("words")->toPlainText(), QString("EM"));
+		dialog->findChild<QPlainTextEdit *>("words")->clear();
+	});
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 0, 5000);
+}
+
+void TestUi::duplicateAlbumsAndPhotos()
+{
+	const QString file = mDir.filePath("albums.thumbarium");
+	const auto	  write = [this](const QString &path, const QByteArray &content) { return QDir(mDir.path()).mkpath(QFileInfo("m/" + path).path()) && TestFiles::write(mDir.filePath("m/" + path), content); };
+	const QByteArray photo = TestFiles::encoded(TestFiles::picture(300, 200), "JPG"), other = TestFiles::encoded(TestFiles::picture(310, 200), "JPG");
+	QVERIFY(write("Musik/Queen - Innuendo/01 - Innuendo.mp3", "1") && write("Musik/Queen - Innuendo/02 - Headlong.mp3", "2") && write("Musik/Queen - Innuendo/03 - Bijou.mp3", "3"));
+	QVERIFY(write("alt/Queen - Innuendo (1991)/CD1/01 Innuendo.mp3", "1") && write("alt/Queen - Innuendo (1991)/CD2/01 Headlong.mp3", "2"));
+	QVERIFY(write("Musik/Abba - Waterloo/01 - Waterloo.mp3", "4"));
+	QVERIFY(write("Fotos/a.jpg", photo) && write("Fotos/2/b.jpg", photo) && write("Fotos/c.jpg", other) && write("Fotos/d.jpg", photo));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	bool done = false;
+	QVERIFY(win.startJob(new ScanJob(file, mDir.filePath("m"), "Disk", FolderRecord::FR_HDD), [&done] { done = true; }));
+	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+	QVERIFY(ready(win));
+	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortName);
+	const auto item = [&win](int row) { return win.entries()->item(row); };
+
+	win.findChild<QAction *>("duplicateAlbums")->trigger();
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 2, 5000);
+	QVERIFY(ready(win));
+	QVERIFY(item(0).best && item(0).isFolder && (item(0).name == "Queen - Innuendo") && (item(0).files == 3) && item(0).missing.isEmpty());
+	QCOMPARE(item(1).files, 2);
+	QCOMPARE(item(1).missing, QStringList({"03 - Bijou"}));
+	shot(&win, "18-albums");
+
+	win.findChild<QAction *>("duplicatePhotos")->trigger();
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 3, 5000);
+	QVERIFY(ready(win));
+	QVERIFY(!item(0).isFolder && (item(0).level == Duplicates::Same) && (item(0).group == item(2).group));
+	win.findChild<QAction *>("selectSurplus")->trigger();
+	QCOMPARE(win.findChild<QListView *>("files")->selectionModel()->selectedIndexes().size(), 2);
+	shot(&win, "19-photos");
+	win.findChild<QLineEdit *>("search")->setText("c.jpg");
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 0, 5000);
+	win.findChild<QLineEdit *>("search")->setText("b.jpg");
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 3, 5000);
+
+	// SQLite looks only at the photos, and only at the folders with music
+	DataBase db;
+	db.setFile(file);
+	QVERIFY(db.init() && db.open());
+	for(const auto &[sql, index] : {std::pair<const char *, const char *>("SELECT filesize, fingerprint FROM Entry WHERE generictype IN (1, 2) AND length(fingerprint) > 0 GROUP BY filesize, fingerprint HAVING count(*) > 1", "PhotoContent"),
+									{"SELECT e.folder, count(*) FROM Entry e LEFT JOIN Detail d ON d.entry = e.id WHERE e.generictype = 4 GROUP BY e.folder", "MusicFolder"}}) {
+		QSqlQuery query = db.newQuery();
+		QString	  plan;
+		QVERIFY(query.exec(QString("EXPLAIN QUERY PLAN ") + sql));
+		while(query.next()) plan += query.value(3).toString() + "\n";
+		QVERIFY2(plan.contains(index), qPrintable(plan));
+	}
+}
+
 // With real files: who has no partner any more disappears
 void TestUi::deleteDuplicates()
 {
@@ -1361,7 +1465,7 @@ void TestUi::deleteDuplicates()
 	{
 		DataBase db;		// as if they were films, one that cannot be read is no copy
 		db.setFile(file);
-		QVERIFY(db.init() && db.open() && db.newQuery().exec("UPDATE Entry SET status = 0"));
+		QVERIFY(db.init() && db.open() && db.newQuery().exec("UPDATE Entry SET status = 0") && db.newQuery().exec("INSERT OR REPLACE INTO Detail (entry, duration) SELECT id, 6000000 FROM Entry"));
 	}
 	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortName);
 	win.findChild<QComboBox *>("type")->setCurrentIndex(EntryModel::DuplicateFilms);

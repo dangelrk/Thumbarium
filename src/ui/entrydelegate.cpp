@@ -27,6 +27,7 @@ QString EntryDelegate::formatDuration(qint64 ms)
 
 QString EntryDelegate::badge(const EntryModel::Item &item)
 {
+	if((item.files > 0) && (item.type == FileType::GT_AUDIO)) return tr("%n track(s)", nullptr, item.files);
 	if(item.files > 0) return tr("%n episode(s)", nullptr, item.files);
 	if(item.duration > 0) return formatDuration(item.duration);
 	if((item.pages > 0) && ((item.type == FileType::GT_DOCUMENT) || (item.type == FileType::GT_COMIC))) return tr("%1 p.", "number of pages").arg(QLocale().toString(item.pages));

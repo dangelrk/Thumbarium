@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Ronny Krueger
 
+#include "albums.h"
 #include "duplicates.h"
 #include "filmtitle.h"
 #include "series.h"
@@ -25,6 +26,9 @@ class TestDuplicates : public QObject
 		void similarTitles();
 		void episodes();
 		void series();
+		void naming();
+		void albumNames();
+		void albums();
 };
 
 static Film film(const QString &name, int minutes = 0, const QString &folder = "Movies")
@@ -212,6 +216,25 @@ void TestDuplicates::lastOneDisappears()
 	QCOMPARE(find(draculas, false, {{0, 1}}).constFirst().copies.size(), 2);
 	QVERIFY(find(draculas, false, {{0, 1}, {1, 2}, {0, 2}}).isEmpty());
 
+	// the pair that fits best stays, whoever comes first
+	const QList<Film> things = {film("The Thing.mkv", 127), film("The Thing.avi", 103), film("The Thing 720p.mkv", 103)};
+	const QList<Group> rest = find(things, false, {{0, 1}});
+	QCOMPARE(rest.size(), 1);
+	QCOMPARE(rest.constFirst().level, Certain);
+	QList<Film> equal = {film("a.mkv"), film("b.mkv"), film("c.mkv")};
+	for(Film &one : equal) one.fingerprint = "x";
+	QCOMPARE(find(equal, false, {{0, 1}, {0, 2}}).size(), 1);
+	QCOMPARE(find(equal, false, {{0, 1}, {0, 2}}).constFirst().copies.size(), 2);
+	// many of them take no time
+	QList<Film> all;
+	Pairs		different;
+	for(int i = 0; i < 400; i++) all << film("Dracula.mkv");
+	for(int i = 0; i < 400; i++) for(int k = i + 1; k < 400; k++) different << std::pair<qsizetype, qsizetype>(i, k);
+	QElapsedTimer timer;
+	timer.start();
+	QVERIFY(find(all, false, different).isEmpty());
+	QVERIFY2(timer.elapsed() < 1500, qPrintable(QString::number(timer.elapsed())));
+
 	const QList<Film> four = {film("Alien.mkv", 117), film("Alien 720p.mkv", 117), film("Alien 1080p.mkv", 117), film("Alien.avi", 117)};
 	QCOMPARE(find(four).constFirst().copies.size(), 4);
 	for(qsizetype i = 0; i < four.size(); i++) QVERIFY(find({four.at(i)}).isEmpty());
@@ -284,9 +307,9 @@ void TestDuplicates::similarTitles()
 
 void TestDuplicates::episodes()
 {
-	const auto names = [](const QString &file, const QString &season = QString()) {
+	const auto names = [](const QString &file, const QString &folder = QString()) {
 		QStringList		 result;
-		const QList<int> list = Series::episodesOf(file, season);
+		const QList<int> list = Series::episodesOf(file, Series::seasonOf(folder));
 		for(int episode : list) result << Series::nameOf(episode);
 		return result.join('+');
 	};
@@ -307,6 +330,18 @@ void TestDuplicates::episodes()
 	QCOMPARE(names("0203-Fluch.mkv"), QString("E203"));
 	QCOMPARE(names("1-01_02 Gehirn.avi", "S1"), QString("S01E01+S01E02"));
 	QCOMPARE(names("3-02 Unter Verdacht.avi", "S3"), QString("S03E02"));
+	QCOMPARE(names("X S01EP01.mkv"), QString("S01E01"));
+	QCOMPARE(names("01.mkv", "2. Staffel"), QString("S02E01"));
+	QCOMPARE(names("01.mkv", "X - Staffel 2"), QString("S02E01"));
+	QCOMPARE(names("01.mkv", "Animaniacs.S2.Complete.GERMAN"), QString("S02E01"));
+	QCOMPARE(names("X Staffel 2 Folge 1.mkv"), QString("S02E01"));
+	QCOMPARE(names("X S01E01-E03.mkv"), QString("S01E01+S01E02+S01E03"));
+	QCOMPARE(names("X 1x01-02.mkv"), QString("S01E01+S01E02"));
+	for(const char *name : {"X S01E01+E02.mkv", "X S01E01 E02.mkv", "X S01E01_E02.mkv", "X S01E01 & E02.mkv", "X S01E01-S01E02.mkv", "X.S01E01-02.mkv"}) QCOMPARE(names(name), QString("S01E01+S01E02"));
+	QCOMPARE(names("X S01E01 - 12 Monkeys.mkv"), QString("S01E01"));
+	QCOMPARE(names("1970 Taxi nach Leipzig.mkv"), QString());
+	QCOMPARE(names("2019-05-01 Late.mkv"), QString());
+	QCOMPARE(Series::seasonOf("Extras"), -1);
 	QCOMPARE(names("Pilot.mkv"), QString());
 	QCOMPARE(names("Beetlejuice - 25 - Boris.avi"), QString());
 }
@@ -343,9 +378,94 @@ void TestDuplicates::series()
 	found = Series::find({show("Conan", 1, 1, 20), show("Conan 720p", -1, 1, 30)});
 	QVERIFY(found.constFirst().at(0).missing.isEmpty() && found.constFirst().at(1).missing.isEmpty());
 	QCOMPARE(found.constFirst().constFirst().show, 1);
+	// a number that is the same everywhere is none: then the number of files counts
+	Series::Show broke = show("Broke", 1, 1, 1), more = show("Broke 720p", 1, 1, 1);
+	more.files = more.numbered = 4;
+	QCOMPARE(Series::find({broke, more}).constFirst().constFirst().show, 1);
 	// only the name of the folder, and dots in it are no suffix
 	QCOMPARE(Series::titleOf("The.Show.720p.x265").key, QString("the show"));
 	QCOMPARE(Series::titleOf("24").key, QString("24"));
+}
+
+void TestDuplicates::naming()
+{
+	const auto of = [](const QString &name, const QStringList &patterns, const QStringList &words = {}) {
+		const FilmTitle title = FilmTitle::of(name, FilmNaming(patterns, words));
+		return title.key + "/" + QString::number(title.year) + "/" + FilmTitle::names(title.marks).join(",");
+	};
+	const QStringList usual = {"{title} ({year}) {rest}"};
+	QCOMPARE(of("The GERMAN DC (2019) UNCUT 1080p.mkv", usual), QString("the german dc/2019/Uncut"));
+	QVERIFY(of("The GERMAN DC (2019) UNCUT 1080p.mkv", {}) != of("The GERMAN DC (2019) UNCUT 1080p.mkv", usual));		// what it is good for
+	QCOMPARE(of("Alien (1979).mkv", usual), QString("alien/1979/"));		// nothing more to say
+	QCOMPARE(of("Alien 3 UNCUT AC3.mkv", usual), of("Alien 3 UNCUT AC3.mkv", {}));		// does not fit
+	QCOMPARE(of("1979 - Alien - DC.mkv", {"{Jahr} - {Titel} - {Rest}"}), QString("alien/1979/Director's Cut"));
+	QCOMPARE(of("Alien [1979].mkv", {"{title} [{year}]"}), QString("alien/1979/"));
+	QCOMPARE(of("Der.Film.2018.German.1080p.mkv", {"{title} {year} {rest}"}), QString("der film/2018/"));
+	QCOMPARE(of("Ironheart UNCUT EM.mkv", {}, {"em"}), QString("ironheart/0/Uncut"));
+	QCOMPARE(of("Emma.mkv", {}, {"em"}), QString("emma/0/"));
+	QCOMPARE(of("Film Mein Archiv.mkv", {}, {"Mein Archiv"}), QString("film/0/"));
+	QCOMPARE(FilmNaming::wrong({"{title}", "", "{year} x"}), 2);
+	QCOMPARE(FilmNaming::wrong({"{title} {title}"}), 0);
+	QCOMPARE(FilmNaming::wrong({"{title} {foo}"}), 0);
+	QCOMPARE(FilmNaming::wrong({"{title} (*[ {rest}"}), -1);		// signs are only signs
+	QVERIFY(FilmNaming({}, {}).isEmpty() && FilmNaming({" "}, {""}).isEmpty() && (FilmNaming().number() == 0));
+	QVERIFY(FilmNaming(usual, {}).number() != FilmNaming(usual, {"EM"}).number());
+	FilmNaming::Parts parts;
+	QVERIFY(!FilmNaming({"{title} {year} {rest}"}, {}).match(QString(200, 'a') + QString(" b").repeated(200), parts));
+}
+
+void TestDuplicates::albumNames()
+{
+	const auto name = [](const QString &folder, const QString &album = QString(), const QString &artist = QString()) {
+		const Albums::Album result = Albums::named(folder, album, artist);
+		return result.artist + "/" + result.key;
+	};
+	QCOMPARE(name("Queen - Innuendo (1991) [FLAC]"), QString("queen/innuendo"));
+	QCOMPARE(name("Queen - 1991 - Innuendo"), QString("queen/innuendo"));
+	QCOMPARE(name("1991 - Innuendo (320 kbps)"), QString("/innuendo"));
+	QCOMPARE(name("Queen_-_Innuendo"), QString("queen/innuendo"));
+	QCOMPARE(name("x", "Innuendo", "Queen"), QString("queen/innuendo"));
+	QCOMPARE(name("x", "Stadium Arcadium (Disc 2)", "Red Hot Chili Peppers"), QString("red hot chili peppers/stadium arcadium"));
+	QCOMPARE(name("Hits", "Bravo Hits 12", "Various Artists"), QString("/bravo hits 12"));
+	QCOMPARE(name("1984", "1984", "Van Halen"), QString("van halen/1984"));
+	QVERIFY(Albums::isDisc("CD1") && Albums::isDisc("Disc 2 - Live") && !Albums::isDisc("CDs") && !Albums::isDisc("Discovery"));
+	QCOMPARE(Albums::track("01 - Queen - Innuendo.mp3", QString(), 0).key, QString("innuendo"));
+	QCOMPARE(Albums::track("1-03_Headlong.mp3", QString(), 0).key, QString("headlong"));
+	QCOMPARE(Albums::track("99 Luftballons.mp3", "99 Luftballons", 0).key, QString("99 luftballons"));
+	QCOMPARE(Albums::track("07.flac", QString(), 0).key, QString("7"));
+}
+
+void TestDuplicates::albums()
+{
+	const auto album = [](const QString &folder, const QStringList &tracks, int bitRate, bool lossless = false) {
+		Albums::Album result = Albums::named(folder, QString(), QString());
+		qint64		  length = 200000;
+		for(const QString &track : tracks) result.tracks << Albums::track(track + ".mp3", QString(), length += 7000);
+		result.files	= static_cast<int>(tracks.size());
+		result.bitRate	= bitRate;
+		result.lossless = lossless;
+		return result;
+	};
+	const QStringList innuendo = {"01 - Innuendo", "02 - Headlong", "03 - Delilah", "04 - Bijou"};
+	auto found = Albums::find({album("Queen - Innuendo", innuendo, 320), album("Innuendo [FLAC]", innuendo, 900, true), album("Queen - Jazz", {"01 - Mustapha"}, 320)});
+	QCOMPARE(found.size(), 1);
+	QCOMPARE(found.constFirst().constFirst().album, 1);
+	QCOMPARE(found.constFirst().at(1).level, Likely);		// the tracks say so, though one does not name the artist
+	// a complete one is better
+	found = Albums::find({album("Queen - Innuendo", innuendo, 192), album("Queen - Innuendo [FLAC]", innuendo.mid(0, 3), 900, true)});
+	QCOMPARE(found.constFirst().constFirst().album, 0);
+	QCOMPARE(found.constFirst().at(1).missing, QStringList({"04 - Bijou"}));
+	// other titles, but of the same length
+	QCOMPARE(Albums::find({album("Queen - Innuendo", innuendo, 192), album("Queen - Innuendo", {"Track01", "Track02", "Track03", "Track04"}, 192)}).constFirst().at(1).missing.size(), 0);
+	// only called the same
+	Albums::Album first = album("Greatest Hits", {"Bohemian Rhapsody", "Killer Queen"}, 192), second = album("Greatest Hits", {"Dancing Queen", "Waterloo", "Fernando"}, 192);
+	for(Albums::Track &track : second.tracks) track.duration += 3500;
+	QVERIFY(Albums::find({first, second}).isEmpty());
+	QVERIFY(Albums::find({album("Queen - Greatest Hits", innuendo, 192), album("Abba - Greatest Hits", innuendo, 192)}).isEmpty());
+	// before the tracks are read the names have to do
+	first.tracks.clear();
+	QCOMPARE(Albums::find({first, second}).size(), 1);
+	QVERIFY(Albums::find({}).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestDuplicates)

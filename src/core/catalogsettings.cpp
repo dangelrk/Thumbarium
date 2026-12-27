@@ -3,6 +3,8 @@
 
 #include "catalogsettings.h"
 
+#include "filmrecord.h"
+
 #include <QSqlError>
 #include <QVariant>
 
@@ -66,6 +68,8 @@ bool CatalogSettings::load(DataBase *db)
 		result.mValues.insert(query.value(0).toString(), values);
 	}
 	if(query.lastError().isValid()) return false;
+	query.finish();
+	if(!FilmRecord::loadNaming(db, result.mNaming)) return false;
 
 	*this = result;
 	return true;

@@ -34,8 +34,12 @@ namespace FilmRecord
 	bool setApart(DataBase *db, const QList<std::pair<EntryRef, EntryRef>> &films, bool apart);		// those that are not the same files any more are left out
 	bool loadApart(DataBase *db, QList<Pair> &films);
 
+	// How films are named from now on: all records are made anew. Not for a catalog that cannot be written.
+	bool setNaming(DataBase *db, const FilmNaming &naming);
+	bool loadNaming(DataBase *db, FilmNaming &naming);
+
 	// columns of the table "f" for read()
 	extern const char *const Columns;
 	const int				 ColumnCount = 7;
-	FilmTitle read(const QSqlQuery &query, int column, const QString &fileName);		// without "title"
+	FilmTitle read(const QSqlQuery &query, int column, const QString &fileName, const FilmNaming &naming);		// without "title"
 }

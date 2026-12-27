@@ -23,25 +23,42 @@ const int VersionPlace = 7;		// in it
 class Sets
 {
 	public:
-		Sets(qsizetype count, const Duplicates::Pairs &apart) : mParents(count), mApart(apart) { std::iota(mParents.begin(), mParents.end(), 0); }
+		Sets(qsizetype count, const Duplicates::Pairs &apart) : mParents(count)
+		{
+			std::iota(mParents.begin(), mParents.end(), 0);
+			for(const auto &pair : apart) {
+				mOpposed[pair.first] << pair.second;
+				mOpposed[pair.second] << pair.first;
+			}
+		}
 
 		qsizetype find(qsizetype i)
 		{
 			while(mParents.at(i) != i) i = mParents[i] = mParents.at(mParents.at(i));
 			return i;
 		}
-		void join(qsizetype a, qsizetype b)
+		bool isApart(qsizetype i) const { return mOpposed.contains(i); }
+		// False: somebody says that they are different, and a third one must not bring them together
+		bool join(qsizetype a, qsizetype b)
 		{
 			a = find(a);
 			b = find(b);
-			// a third one must not bring them together again
-			if((a == b) || std::any_of(mApart.cbegin(), mApart.cend(), [&](const auto &pair) { return std::minmax({find(pair.first), find(pair.second)}) == std::minmax({a, b}); })) return;
-			mParents[qMax(a, b)] = qMin(a, b);
+			if(a == b) return true;
+			if(mOpposed.value(a).contains(b)) return false;
+			if(a > b) std::swap(a, b);
+			mParents[b] = a;
+			const QSet<qsizetype> others = mOpposed.take(b);
+			for(qsizetype other : others) {
+				mOpposed[other].remove(b);
+				mOpposed[other] << a;
+				mOpposed[a] << other;
+			}
+			return true;
 		}
 
 	private:
-		QList<qsizetype> mParents;
-		const Duplicates::Pairs &mApart;
+		QList<qsizetype>					mParents;
+		QHash<qsizetype, QSet<qsizetype>> mOpposed;		// of the first one in each set
 };
 
 } // namespace
@@ -166,7 +183,7 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 {
 	QList<Rank>									   ranks;
 	QMap<QString, QList<qsizetype>>				   titles;		// in a fixed order
-	QHash<std::pair<QByteArray, qint64>, qsizetype> files;
+	QHash<std::pair<QByteArray, qint64>, QList<qsizetype>> files;		// several if some of them are different all the same
 	Sets										   sets(films.size(), apart);
 
 	ranks.reserve(films.size());
@@ -176,15 +193,22 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 		ranks << rankOf(film, film.title);
 		if(!film.title.key.isEmpty() && !film.episode) titles[film.title.key] << i;
 		if(film.fingerprint.isEmpty()) continue;
-		const auto known = files.constFind({film.fingerprint, film.size});
-		if(known != files.constEnd()) sets.join(*known, i);
-		else						  files.insert({film.fingerprint, film.size}, i);
+		QList<qsizetype> &known = files[{film.fingerprint, film.size}];
+		if(std::none_of(known.cbegin(), known.cend(), [&](qsizetype other) { return sets.join(other, i); })) known << i;
 	}
 
 	const auto level = [&](qsizetype a, qsizetype b) { return compare(films.at(a), films.at(b)); };
 	for(const QList<qsizetype> &same : std::as_const(titles)) {
 		if(stop()) return {};
-		for(qsizetype i = 0; i < same.size(); i++) for(qsizetype k = i + 1; k < same.size(); k++) if((sets.find(same.at(i)) != sets.find(same.at(k))) && (level(same.at(i), same.at(k)) != Different)) sets.join(same.at(i), same.at(k));
+		// If somebody has taken some of them apart, those that fit best come together first
+		const bool		   some	  = !apart.isEmpty() && std::any_of(same.cbegin(), same.cend(), [&sets](qsizetype i) { return sets.isApart(i); });
+		const QList<Level> lowest = some ? QList<Level>{Certain, Likely, Possible} : QList<Level>{Possible};
+		for(Level least : lowest) {
+			for(qsizetype i = 0; i < same.size(); i++) {
+				if(stop()) return {};
+				for(qsizetype k = i + 1; k < same.size(); k++) if((sets.find(same.at(i)) != sets.find(same.at(k))) && (level(same.at(i), same.at(k)) >= least)) sets.join(same.at(i), same.at(k));
+			}
+		}
 	}
 
 	if(similar) {

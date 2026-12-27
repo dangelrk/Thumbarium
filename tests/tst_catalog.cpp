@@ -405,6 +405,17 @@ void TestCatalog::filmRecords()
 	QVERIFY(FilmRecord::fill(mDB));
 	QCOMPARE(count("SELECT marks FROM Film WHERE key = 'heat 2'"), static_cast<int>(FilmTitle::Uncut));
 
+	// named by the owner: kept in the catalog, and undone
+	QVERIFY(FilmRecord::setNaming(mDB, FilmNaming({}, {"Heat"})));
+	QCOMPARE(count("SELECT count(*) FROM Film WHERE key LIKE '%heat%'"), 0);
+	mDB->close();
+	QVERIFY(mDB->open() && FilmRecord::fill(mDB));
+	QCOMPARE(mDB->getSettings()->naming().words(), QStringList({"Heat"}));
+	QCOMPARE(count("SELECT count(*) FROM Film WHERE key LIKE '%heat%'"), 0);
+	QVERIFY(mDB->getSettings()->save(mDB));		// does not take it away
+	QVERIFY(FilmRecord::setNaming(mDB, FilmNaming()));
+	QCOMPARE(count("SELECT marks FROM Film WHERE key = 'heat 2'"), static_cast<int>(FilmTitle::Uncut));
+
 	// not the last one
 	count("UPDATE Entry SET filename = 'Zorro.mkv' WHERE id = (SELECT min(id) FROM Entry)");
 	QVERIFY(FilmRecord::fill(mDB));
@@ -470,6 +481,7 @@ void TestCatalog::copiesThatStay()
 	// nothing in them can be read as a film, that is not the matter here
 	count("UPDATE Entry SET status = 0, fingerprint = CASE WHEN filename LIKE 'Zulu%' THEN NULL ELSE X'01' END");
 
+	count("INSERT OR REPLACE INTO Detail (entry, duration) SELECT id, 6000000 FROM Entry");
 	const auto run = [this](const QString &group, const QStringList &removed) {
 		QList<CopyCheck::File> files;
 		QSqlQuery			   query = mDB->newQuery();
@@ -490,6 +502,18 @@ void TestCatalog::copiesThatStay()
 	count("UPDATE Entry SET status = " + QString::number(EntryRecord::ES_FAILED) + " WHERE filename = 'Alien 720p.avi'");
 	QCOMPARE(run("Alien", {"Alien.avi"}), QString("Alien.avi/"));
 	count("UPDATE Entry SET status = 0");
+	// nobody has looked into the other one, or it cannot be opened any more
+	count("DELETE FROM Detail WHERE entry = (SELECT id FROM Entry WHERE filename = 'Zulu.avi')");
+	QCOMPARE(run("Zulu", {"Zulu (1964).avi"}), QString("Zulu (1964).avi/"));
+	count("INSERT OR REPLACE INTO Detail (entry, duration) SELECT id, 6000000 FROM Entry");
+	QCOMPARE(run("Zulu", {"Zulu (1964).avi"}), QString("/"));
+#ifndef Q_OS_WIN
+	const QString closed = mSource.filePath("Movies/Zulu.avi");
+	const auto	  before = QFile::permissions(closed);
+	QVERIFY(QFile::setPermissions(closed, QFile::Permissions()));
+	if(!QFile(closed).open(QIODevice::ReadOnly)) QCOMPARE(run("Zulu", {"Zulu (1964).avi"}), QString("Zulu (1964).avi/"));
+	QVERIFY(QFile::setPermissions(closed, before));
+#endif
 
 	// the same folder once more, as another medium: one file, two entries
 	ScanJob again(mFile, mSource.filePath("Movies"), "Movies again", FolderRecord::FR_HDD);

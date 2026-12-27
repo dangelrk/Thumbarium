@@ -13,6 +13,8 @@
 #include <QJsonObject>
 #include <QSet>
 
+#include <algorithm>
+
 static QString keyOf(const QString &catalog)
 {
 	const QFileInfo file(catalog);
@@ -119,4 +121,18 @@ void DuplicateChoice::choose(const FolderTree &tree, DataBase::Id folder, bool t
 
 	folders.removeIf([&below](const Folders::iterator &it) { return below.contains(it.key()); });
 	if(takes(tree, folder) != ticked) folders.insert(folder, ticked);
+}
+
+QList<int> DuplicateChoice::series(const FolderTree &tree) const
+{
+	QList<int> result, open = {0};
+
+	while(!open.isEmpty()) {
+		const FolderTree::Node &one	  = tree.nodes().at(open.takeLast());
+		const auto				found = folders.constFind(one.id);
+		if((found != folders.cend()) && !*found) continue;		// nobody wants to see that disk
+		for(int child : one.children) (exceptions.contains(tree.nodes().at(child).name, Qt::CaseInsensitive) ? result : open) << child;
+	}
+	std::sort(result.begin(), result.end());
+	return result;
 }

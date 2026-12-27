@@ -279,10 +279,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>&amp;Never search folders with these names, one in each line. For series, where the files have the same names everywhere:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>Also &amp;similar titles, for typing errors</source>
             <translation type="unfinished"></translation>
         </message>
@@ -309,6 +305,10 @@
             <source>Then the menu can take that back for the selected files</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>&amp;Never search folders with these names, one in each line. For series, where the files have the same names everywhere. &quot;Find duplicate series&quot; compares the folders in them:</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>EntryDelegate</name>
@@ -316,6 +316,20 @@
             <source>%1 p.</source>
             <comment>number of pages</comment>
             <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n episode(s)</source>
+            <translation>
+                <numerusform>%n episode</numerusform>
+                <numerusform>%n episodes</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n missing</source>
+            <translation>
+                <numerusform>%n missing</numerusform>
+                <numerusform>%n missing</numerusform>
+            </translation>
         </message>
     </context>
     <context>
@@ -449,6 +463,14 @@
         </message>
         <message>
             <source>Marked as no duplicate</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Only other copies have: %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Perhaps another series</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1879,10 +1901,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>F&amp;olders for duplicate films ...</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>Choose folders</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1934,6 +1952,29 @@
         <message>
             <source>Of the selected films, or of all if none is selected. What may be another film or version, has a better picture or was not read yet is left out.</source>
             <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Duplicate series</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Find duplicate &amp;series</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>F&amp;olders for duplicates ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>No series is there more than once. They are looked for in the folders that are never searched for films.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n series are there more than once. A copy may have episodes that the others lack.</source>
+            <translation>
+                <numerusform>%n series is there more than once. A copy may have episodes that the others lack.</numerusform>
+                <numerusform>%n series are there more than once. A copy may have episodes that the others lack.</numerusform>
+            </translation>
         </message>
     </context>
     <context>

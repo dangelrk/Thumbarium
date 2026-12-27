@@ -27,6 +27,7 @@ QString EntryDelegate::formatDuration(qint64 ms)
 
 QString EntryDelegate::badge(const EntryModel::Item &item)
 {
+	if(item.files > 0) return tr("%n episode(s)", nullptr, item.files);
 	if(item.duration > 0) return formatDuration(item.duration);
 	if((item.pages > 0) && ((item.type == FileType::GT_DOCUMENT) || (item.type == FileType::GT_COMIC))) return tr("%1 p.", "number of pages").arg(QLocale().toString(item.pages));
 	return QString();
@@ -160,7 +161,7 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 			symbol = Icons::pixmap(name, size, faded, ratio);
 			QPixmapCache::insert(key, symbol);
 		}
-		painter->setOpacity(item.isFolder ? 0.8 : offline ? 0.2 : 0.5);
+		painter->setOpacity(offline ? 0.2 : item.isFolder ? 0.8 : 0.5);
 		painter->drawPixmap(box.center() - QPoint(size / 2, size / 2), symbol);
 		painter->setOpacity(1.0);
 	}
@@ -184,7 +185,8 @@ void EntryDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 	QRect		tagLine(box.x(), box.bottom() + Margin, mSize, tagHeight);
 	if(lines > 0) {
 		QList<Tag> first, second;
-		const QList<Tag> tags = Tags::of(item) + Tags::versions(item);
+		QList<Tag> tags = Tags::of(item) + Tags::versions(item);
+		if(!item.missing.isEmpty()) tags.prepend(Tag{Tag::Version, tr("%n missing", nullptr, static_cast<int>(item.missing.size()))});
 		for(const Tag &tag : tags) {
 			if((lines == 2) && ((tag.group == Tag::Codec) || (tag.group == Tag::Audio))) second << tag;
 			else										  first << tag;

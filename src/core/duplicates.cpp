@@ -47,7 +47,7 @@ class Sets
 } // namespace
 
 // Films are often cut at the top and bottom, so one side is enough
-static int resolution(int width, int height, int lines)
+int Duplicates::resolution(int width, int height, int lines)
 {
 	const int longer = qMax(width, height), shorter = qMin(width, height);
 
@@ -77,7 +77,7 @@ static Rank rankOf(const Duplicates::Film &film, const FilmTitle &title)
 			title.is(FilmTitle::Recorded) ? 0 : 1,
 			title.is(FilmTitle::Upscaled) ? 0 : 1,
 			version,
-			resolution(film.width, film.height, title.lines),
+			Duplicates::resolution(film.width, film.height, title.lines),
 			version,		// if all are equally long
 			title.is(FilmTitle::Remastered | FilmTitle::Imax) ? 1 : 0,
 			codec.isEmpty() ? 2 : codecs.value(codec, 1),		// who says nothing mostly has H.264
@@ -227,7 +227,7 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 			const Level found = (i == list.constFirst()) ? Same : qMax(Possible, level(list.constFirst(), i));
 			// not read so far, or with a better picture than the "best" one: only people can decide
 			const Film &one = films.at(i), &first = films.at(list.constFirst());
-			const bool	unsure = (found != Same) && ((one.duration <= 0) || (first.duration <= 0) || (one.width <= 0) || (first.width <= 0) || (resolution(one.width, one.height, 0) > resolution(first.width, first.height, 0)));
+			const bool	unsure = (found != Same) && ((one.duration <= 0) || (first.duration <= 0) || (one.width <= 0) || (first.width <= 0) || (Duplicates::resolution(one.width, one.height, 0) > Duplicates::resolution(first.width, first.height, 0)));
 			group.copies << Copy{i, found, unsure};
 			group.level = qMin(group.level, found);
 		}

@@ -59,7 +59,7 @@ DuplicatesWin::DuplicatesWin(const FolderTreePointer &tree, const DuplicateChoic
 		for(const QString &line : lines) if(!line.trimmed().isEmpty()) mChoice.exceptions << line.trimmed();
 		refresh();
 	});
-	QLabel *names = new QLabel(tr("&Never search folders with these names, one in each line. For series, where the files have the same names everywhere:"));
+	QLabel *names = new QLabel(tr("&Never search folders with these names, one in each line. For series, where the files have the same names everywhere. \"Find duplicate series\" compares the folders in them:"));
 	names->setWordWrap(true);
 	names->setBuddy(mExceptions);
 

@@ -3,6 +3,7 @@
 
 #include "duplicates.h"
 #include "filmtitle.h"
+#include "series.h"
 
 #include <QtTest>
 
@@ -22,6 +23,8 @@ class TestDuplicates : public QObject
 		void lastOneDisappears();
 		void bestCopy();
 		void similarTitles();
+		void episodes();
+		void series();
 };
 
 static Film film(const QString &name, int minutes = 0, const QString &folder = "Movies")
@@ -277,6 +280,72 @@ void TestDuplicates::similarTitles()
 	QList<Film> episodes;
 	for(int i = 0; i < 28; i++) episodes << film(QString("Nonstop Nonsens t%1.mkv").arg(i, 2, 10, QChar('0')));
 	QVERIFY(find(episodes, true).isEmpty());
+}
+
+void TestDuplicates::episodes()
+{
+	const auto names = [](const QString &file, const QString &season = QString()) {
+		QStringList		 result;
+		const QList<int> list = Series::episodesOf(file, season);
+		for(int episode : list) result << Series::nameOf(episode);
+		return result.join('+');
+	};
+	QCOMPARE(names("American.Dad.S04E15.German.AC3D.DL.720p.HDTV.x265-FuN.mkv"), QString("S04E15"));
+	QCOMPARE(names("X S01E01E02.mkv"), QString("S01E01+S01E02"));
+	QCOMPARE(names("X S01E01-02.mkv"), QString("S01E01+S01E02"));
+	QCOMPARE(names("X.S01E01-720p.mkv"), QString("S01E01"));
+	QCOMPARE(names("PSI Factor - 3x06 - Maskenball.avi", "S03"), QString("S03E06"));
+	QCOMPARE(names("716.mkv", "S7"), QString("S07E16"));
+	QCOMPARE(names("1201.mkv"), QString("S12E01"));
+	QCOMPARE(names("23.mkv"), QString("E23"));
+	QCOMPARE(names("023.mkv"), QString("E23"));
+	QCOMPARE(names("23 - Titel.mkv", "Staffel 2"), QString("S02E23"));
+	QCOMPARE(names("Alfred - E34 - Der Schatz.avi"), QString("E34"));
+	QCOMPARE(names("detektiv.conan.e0063.1080p.mkv"), QString("E63"));
+	QCOMPARE(names("0101-02-Airwolf.mkv", "S1"), QString("S01E01+S01E02"));
+	QCOMPARE(names("0203-Fluch.mkv", "S2"), QString("S02E03"));
+	QCOMPARE(names("0203-Fluch.mkv"), QString("E203"));
+	QCOMPARE(names("1-01_02 Gehirn.avi", "S1"), QString("S01E01+S01E02"));
+	QCOMPARE(names("3-02 Unter Verdacht.avi", "S3"), QString("S03E02"));
+	QCOMPARE(names("Pilot.mkv"), QString());
+	QCOMPARE(names("Beetlejuice - 25 - Boris.avi"), QString());
+}
+
+void TestDuplicates::series()
+{
+	const auto show = [](const QString &name, int season, int first, int last, int height = 0) {
+		Series::Show result;
+		result.name	 = name;
+		result.title = Series::titleOf(name);
+		for(int i = first; i <= last; i++) result.episodes << (season + 1) * 1000 + i;
+		result.files = result.numbered = last - first + 1;
+		result.height = height;
+		result.width  = height * 16 / 9;
+		return result;
+	};
+	// the better picture, if nothing is missing
+	auto found = Series::find({show("Airwolf", 1, 1, 10, 576), show("Alf", 1, 1, 10), show("Airwolf 1080p x265", 1, 1, 10, 1080)});
+	QCOMPARE(found.size(), 1);
+	QCOMPARE(found.constFirst().constFirst().show, 2);
+	QVERIFY(found.constFirst().at(1).missing.isEmpty() && (found.constFirst().at(1).level == Likely));
+	// a complete one is better than a better picture; each may lack something
+	found = Series::find({show("Doom Patrol 1080p", 1, 1, 5, 1080), show("Doom Patrol 720p", 1, 2, 10, 720)});
+	QCOMPARE(found.constFirst().constFirst().show, 1);
+	QCOMPARE(found.constFirst().at(0).missing.size(), 1);
+	QCOMPARE(found.constFirst().at(1).missing.size(), 5);
+	// other seasons, and made once more
+	QCOMPARE(Series::find({show("V", 1, 1, 5), show("V 720p", 2, 1, 5)}).constFirst().at(1).level, Possible);
+	found = Series::find({show("Duck Tales", 1, 1, 5), show("Duck Tales (2017)", 1, 1, 9)});
+	QCOMPARE(found.constFirst().at(1).level, Possible);
+	QVERIFY(found.constFirst().at(0).missing.isEmpty() && found.constFirst().at(1).missing.isEmpty());
+	QVERIFY(Series::find({show("The Twilight Zone (2002)", 1, 1, 5), show("The Twilight Zone (2019) 720p", 1, 1, 5)}).isEmpty());
+	// counted in another way: nothing can be said about what is missing
+	found = Series::find({show("Conan", 1, 1, 20), show("Conan 720p", -1, 1, 30)});
+	QVERIFY(found.constFirst().at(0).missing.isEmpty() && found.constFirst().at(1).missing.isEmpty());
+	QCOMPARE(found.constFirst().constFirst().show, 1);
+	// only the name of the folder, and dots in it are no suffix
+	QCOMPARE(Series::titleOf("The.Show.720p.x265").key, QString("the show"));
+	QCOMPARE(Series::titleOf("24").key, QString("24"));
 }
 
 QTEST_GUILESS_MAIN(TestDuplicates)

@@ -77,7 +77,7 @@
 
 static const int LiveInterval = 2000;		// ms
 
-static const int FixedFilters = EntryModel::DuplicateFilms + 1;		// file types follow in the list
+static const int FixedFilters = EntryModel::DuplicateSeries + 1;		// file types follow in the list
 
 static const int LayoutBatch = 1000;		// files
 
@@ -255,11 +255,14 @@ void MainWin::createActions()
 	mediumMenu->setToolTipsVisible(true);
 	QMenu *view = menuBar()->addMenu(tr("&View"));
 	QAction *duplicates = new QAction(tr("&Find duplicate films"), this);
-	mChooseFolders = new QAction(tr("F&olders for duplicate films ..."), this);
+	mChooseFolders = new QAction(tr("F&olders for duplicates ..."), this);
 	mChooseFolders->setObjectName("chooseDuplicates");
 	connect(mChooseFolders, &QAction::triggered, this, &MainWin::chooseDuplicates);
 	connect(duplicates, &QAction::triggered, this, [this] { mType->setCurrentIndex(EntryModel::DuplicateFilms); });
-	view->addActions({mUp, mDescending, mTogether, duplicates, mChooseFolders});
+	QAction *series = new QAction(tr("Find duplicate &series"), this);
+	series->setObjectName("duplicateSeries");
+	connect(series, &QAction::triggered, this, [this] { mType->setCurrentIndex(EntryModel::DuplicateSeries); });
+	view->addActions({mUp, mDescending, mTogether, duplicates, series, mChooseFolders});
 	view->addSeparator();
 	view->addActions({mShowTags, mTagColors, mEnlarge});
 	QMenu		 *sound	 = view->addMenu(tr("&Sound of films in the tags"));
@@ -427,7 +430,7 @@ void MainWin::createWidgets()
 	mType->setObjectName("type");
 	mType->setMaxVisibleItems(30);
 	mType->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Documents"), tr("Comics"), tr("Archives"), tr("Fonts"), tr("Unreadable files"), tr("Duplicate films")});
+	mType->addItems({tr("All files"), tr("Photos and films"), tr("Photos"), tr("Films"), tr("Music"), tr("Documents"), tr("Comics"), tr("Archives"), tr("Fonts"), tr("Unreadable files"), tr("Duplicate films"), tr("Duplicate series")});
 	connect(mType, &QComboBox::currentIndexChanged, this, &MainWin::filterChanged);
 
 	mUseDate = new QCheckBox(tr("Date:"));
@@ -1346,7 +1349,7 @@ void MainWin::updateCount()
 		else if(mFolders->rowCount(mFolders->index(0, 0)) == 0) hint = tr("The catalog is still empty. \"Add medium\" reads a CD, a disk or a folder.");
 		else if(mEntries->isTooComplex())				   hint = tooComplexText();
 		else if(!mEntries->filterError().isEmpty())		   hint = tr("This is not a valid regular expression: %1").arg(mEntries->filterError());
-		else if(mEntries->isSearch())					   hint = mEntries->isDuplicates() ? tr("No film is there more than once.") : tr("Nothing found.");
+		else if(mEntries->isSearch())					   hint = mEntries->isSeries() ? tr("No series is there more than once. They are looked for in the folders that are never searched for films.") : mEntries->isDuplicates() ? tr("No film is there more than once.") : tr("Nothing found.");
 		else											   hint = tr("There are no files here.");
 	}
 	mHint->setText(hint);
@@ -1372,6 +1375,11 @@ void MainWin::updateInfo()
 	if(mEntries->isDuplicates() && !mEntries->isBusy()) {
 		const EntryModel::DuplicateSum sum = mEntries->duplicateSum();
 		if(sum.groups > 0) parts << tr("%n film(s) are there more than once. %1 would be free if only the best copies stayed.", nullptr, sum.groups).arg(QLocale().formattedDataSize(sum.spare)).toHtmlEscaped();
+		parts << link("folders", tr("Choose folders"));
+	}
+	if(mEntries->isSeries() && !mEntries->isBusy()) {
+		const int groups = mEntries->duplicateSum().groups;
+		if(groups > 0) parts << tr("%n series are there more than once. A copy may have episodes that the others lack.", nullptr, groups).toHtmlEscaped();
 		parts << link("folders", tr("Choose folders"));
 	}
 	if(mEntries->hasMore()) parts << tr("Only %1 files are shown.").arg(count).toHtmlEscaped() + ' ' + link("more", tr("Show more"));
@@ -1425,7 +1433,17 @@ void MainWin::activate()
 	const QModelIndex index = mList->currentIndex();
 	if(!index.isValid()) return;
 
-	if(mEntries->item(index.row()).isFolder) mTree->setCurrentIndex(mFolders->find(mEntries->item(index.row()).id));
+	if(mEntries->item(index.row()).isFolder) {
+		const DataBase::Id folder = mEntries->item(index.row()).id;
+		if(mEntries->isSeries()) {		// to its files, and not to what is found below it
+			const QSignalBlocker type(mType), text(mSearch);
+			mType->setCurrentIndex(EntryModel::AllFiles);
+			mSearch->clear();
+		}
+		const QModelIndex place = mFolders->find(folder);
+		if(mTree->currentIndex() == place) loadEntries(Filtered);
+		else							   mTree->setCurrentIndex(place);
+	}
 	else									 showPreview();
 }
 
@@ -1453,8 +1471,8 @@ void MainWin::chooseDuplicates()
 		dialog.choice().save(file, *tree);
 		mEntries->setChoice(DuplicateChoice::load(file, *mFolders->tree()));		// there may be another tree by now
 	}
-	if(mType->currentIndex() != EntryModel::DuplicateFilms) mType->setCurrentIndex(EntryModel::DuplicateFilms);
-	else if(changed)										loadEntries(Filtered);
+	if(!mEntries->isGrouped()) mType->setCurrentIndex(EntryModel::DuplicateFilms);
+	else if(changed)		   loadEntries(Filtered);
 }
 
 // Only selects, what happens to them is decided later
@@ -1494,7 +1512,7 @@ void MainWin::markApart(bool apart)
 // In the background, a server that is gone answers late
 void MainWin::lookForMedia()
 {
-	if(!mEntries->isDuplicates() || mAskingMedia || (mReaders == nullptr)) return;
+	if(!mEntries->isGrouped() || mAskingMedia || (mReaders == nullptr)) return;
 
 	const FolderTreePointer tree = mFolders->tree();
 	QSet<DataBase::Id>		folders, media;

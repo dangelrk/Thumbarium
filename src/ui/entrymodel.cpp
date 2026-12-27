@@ -7,6 +7,7 @@
 #include "entrymeta.h"
 #include "filmrecord.h"
 #include "naturalorder.h"
+#include "series.h"
 #include "tags.h"
 #include "thumbnailrecord.h"
 
@@ -115,6 +116,7 @@ QString EntrySearch::condition(const DataBase &db) const
 		case EntryModel::Archives:		 result = " AND e.generictype = 8"; break;
 		case EntryModel::Fonts:			 result = " AND e.generictype = 9"; break;
 		case EntryModel::Unreadable:	 result = " AND e.status = 3"; break;
+		case EntryModel::DuplicateSeries:
 		case EntryModel::DuplicateFilms: result = " AND e.generictype = 3"; break;
 	}
 	if(likePattern().isValid()) {
@@ -200,6 +202,7 @@ bool EntrySearch::matches(DataBase &db, const EntryModel::Item &item, const QSql
 			break;
 		case EntryModel::Films:
 		case EntryModel::DuplicateFilms:
+		case EntryModel::DuplicateSeries:
 			if(item.type != FileType::GT_VIDEO) return false;
 			break;
 		case EntryModel::Music:
@@ -475,8 +478,9 @@ void EntryModel::load(DataBase::Id folder, const Filter &filter, bool quietly)
 		receive({}, true, true, quietly, true);
 		return;
 	}
-	if(isDuplicates()) startDuplicates(quietly);
-	else			   start(quietly);
+	if(isDuplicates())	 startDuplicates(quietly);
+	else if(isSeries()) startSeries(quietly);
+	else				 start(quietly);
 }
 
 void EntryModel::loadMore()
@@ -485,13 +489,13 @@ void EntryModel::loadMore()
 
 	mShown += mLimit;
 	// a folder is sorted as a whole
-	if(isSearch() && !isDuplicates()) start(false);
+	if(isSearch() && !isGrouped()) start(false);
 	else							  load(mFolder, mFilter, true);
 }
 
 void EntryModel::loadNew()
 {
-	if(isDuplicates()) {
+	if(isGrouped()) {
 		// a new file may change any group: all again when the medium has been read
 		if(!mBusy && mRestart) load(mFolder, mFilter, true);
 		return;
@@ -523,8 +527,8 @@ void EntryModel::countHits(bool quietly)
 {
 	if(mHitReader == nullptr) return;
 
-	if(isDuplicates()) {
-		// startDuplicates() has them as well
+	if(isGrouped()) {
+		// startDuplicates() and startSeries() have them as well
 		mHitReader->cancel();
 		mHitCount.reset();
 		mCounting = false;
@@ -920,6 +924,167 @@ void EntryModel::startDuplicates(bool quietly)
 	});
 }
 
+// Compares the names of all series first, that needs only the tree. Only those that are there
+// more than once are read then.
+void EntryModel::startSeries(bool quietly)
+{
+	const quint64		number	 = ++mNumber;
+	const auto			tree	 = mTree;
+	const auto			below	 = mSearch->below;
+	const Filter		filter	 = mFilter;
+	const auto			pattern	 = mPattern;
+	const SortKey		key		 = mSortKey;
+	const Qt::SortOrder order	 = mSortOrder;
+	const bool			together = mTogether;
+	const DataBase::Id	inside	 = mFolder;
+	const auto			choice	 = mChoice;
+
+	mBusy	  = true;
+	mHasMore  = false;
+	mProgress = 0.0;
+	emit stateChanged();
+
+	mReader->replace([=](const CatalogReader::Reading &reading) {
+		const auto			stopped = [&reading] { return reading.isStopped(); };
+		const auto		   &nodes	= tree->nodes();
+		QList<Series::Show> shows;
+		QList<int>			places;		// of them, in the tree
+		QList<Item>			items;
+
+		for(int root : choice.series(*tree)) {
+			for(int node : nodes.at(root).children) {
+				Series::Show show;
+				show.name  = nodes.at(node).name;
+				show.title = Series::titleOf(show.name);
+				shows << show;
+				places << node;
+			}
+		}
+		QList<qsizetype> chosen;
+		const QList<QList<Series::Copy>> names = Series::find(shows, choice.similar, stopped);
+		for(const QList<Series::Copy> &copies : names) for(const Series::Copy &copy : copies) chosen << copy.show;
+		if(reading.isStopped()) return false;
+
+		const NaturalOrder	natural;
+		QList<Series::Show> read;
+		QSqlQuery			query = reading.db.newQuery();
+		QElapsedTimer		timer;
+		timer.start();
+		query.setForwardOnly(true);
+		if(!query.prepare("SELECT e.id, e.filename, e.filesize, e.mtime, e.status, d.duration, d.width, d.height, d.codec FROM Entry e LEFT JOIN Detail d ON d.entry = e.id WHERE e.folder = ? AND e.generictype = 3")) return false;
+		for(qsizetype i = 0; i < chosen.size(); i++) {
+			struct Picture {
+				qint64	size  = 0;
+				int		width = 0, height = 0;
+				QString codec;
+			};
+			Series::Show   show = shows.at(chosen.at(i));
+			const int	   node = places.at(chosen.at(i));
+			QList<Picture> pictures;
+			QString		   first;
+			Item		   item;
+			item.id = item.folder = nodes.at(node).id;
+			item.name		= show.name;
+			item.isFolder	= true;
+			item.folderType = nodes.at(node).type;
+			item.key		= natural.key(item.name);
+			item.marks		= show.title.marks;
+
+			QList<std::pair<int, QString>> open = {{node, QString()}};		// with the season they belong to
+			while(!open.isEmpty()) {
+				if(reading.isStopped()) return false;
+				const auto [folder, season] = open.takeFirst();
+				for(int child : nodes.at(folder).children) open << std::pair(child, Series::episodesOf("1", nodes.at(child).name).constFirst() >= 1000 ? nodes.at(child).name : season);
+				query.bindValue(0, nodes.at(folder).id);
+				if(!query.exec()) return false;
+				while(query.next()) {
+					const QString	 name	  = query.value(1).toString();
+					const QList<int> episodes = Series::episodesOf(name, season);
+					show.files++;
+					if(!episodes.isEmpty()) show.numbered++;
+					for(int episode : episodes) show.episodes << episode;
+					show.size	  += query.value(2).toLongLong();
+					item.time	   = qMax(item.time, query.value(3).toLongLong());
+					item.duration += query.value(5).toLongLong();
+					const int width = query.value(6).toInt(), height = query.value(7).toInt();
+					if(width > 0) pictures << Picture{static_cast<qint64>(width) * height, width, height, query.value(8).toString()};
+					if((query.value(4).toInt() == EntryRecord::ES_OK) && (first.isEmpty() || (name < first))) {
+						first	   = name;
+						item.cover = query.value(0).toLongLong();
+					}
+				}
+				if(query.lastError().isValid()) return false;
+				query.finish();
+			}
+			if(show.files == 0) continue;
+			if(!pictures.isEmpty()) {		// one in the middle stands for all
+				std::sort(pictures.begin(), pictures.end(), [](const Picture &a, const Picture &b) { return a.size < b.size; });
+				const Picture &middle = pictures.at(pictures.size() / 2);
+				item.width	= show.width  = middle.width;
+				item.height = show.height = middle.height;
+				item.codec	= show.codec  = middle.codec;
+			}
+			item.files = show.files;
+			item.size  = show.size;
+			items << item;
+			read << show;
+			if(timer.elapsed() < NextBatch) continue;
+			timer.restart();
+			reading.deliver([this, number, progress = 1.0 * i / chosen.size()] {
+				if(number != mNumber) return;
+				mProgress = progress;
+				emit stateChanged();
+			});
+		}
+
+		QList<Item> result;
+		Hits		hits;
+		int			group = 0;
+		const auto	wanted = [&](const Series::Copy &copy) {
+			const Item &item = items.at(copy.show);
+			const QDate date = QDateTime::fromSecsSinceEpoch(item.time).date();
+			if((filter.from.isValid() && (date < filter.from)) || (filter.to.isValid() && (date > filter.to))) return false;
+			const QString name = item.name.normalized(QString::NormalizationForm_C);
+			return filter.text.isEmpty() || (filter.regex ? pattern.match(name).hasMatch() : name.contains(filter.text, Qt::CaseInsensitive));
+		};
+		const QList<QList<Series::Copy>> groups = Series::find(read, choice.similar, stopped);
+		if(reading.isStopped()) return false;
+		for(const QList<Series::Copy> &copies : groups) {
+			if(std::none_of(copies.cbegin(), copies.cend(), wanted)) continue;
+			for(const Series::Copy &copy : copies) hits[items.at(copy.show).id]++;
+			if(!below.isEmpty() && std::none_of(copies.cbegin(), copies.cend(), [&](const Series::Copy &copy) { return below.contains(items.at(copy.show).id) || tree->below(items.at(copy.show).id).contains(inside); })) continue;
+			group++;
+			for(const Series::Copy &copy : copies) {
+				Item item	 = items.at(copy.show);
+				item.group	 = group;
+				item.level	 = copy.level;
+				item.best	 = (copy.show == copies.constFirst().show);
+				item.missing = copy.missing;
+				result << item;
+			}
+		}
+		sortItems(result, key, order, together);
+		reading.deliver([=] {
+			if(number != mNumber) return;
+			mProgress = 1.0;
+			mRestart  = false;
+			if(hits != mHits) {
+				mHits = hits;
+				emit hitsChanged();
+			}
+			receive(result, true, true, quietly, (key == mSortKey) && (order == mSortOrder) && (together == mTogether));
+		});
+		return true;
+	}, [this, number] {
+		if(number != mNumber) return;
+		mBusy	 = false;
+		mRestart = true;
+		if(mStale) replaceItems({});
+		emit stateChanged();
+		emit failed();
+	});
+}
+
 EntryModel::DuplicateSum EntryModel::duplicateSum() const
 {
 	DuplicateSum result;
@@ -992,7 +1157,7 @@ void EntryModel::receive(QList<Item> items, bool first, bool finished, bool quie
 {
 	if(first) {
 		if(!sorted) sortItems(items, mSortKey, mSortOrder, mTogether);
-		if(quietly && !mSorted && isSearch()) {
+		if(quietly && !mSorted && isSearch() && !isSeries()) {
 			// Somebody looks at hits in the order they were found: it stays, new ones follow
 			QList<Item> known, added;
 			for(const Item &item : std::as_const(items)) ((rowOf(item.id) >= 0) ? known : added) << item;
@@ -1025,16 +1190,17 @@ void EntryModel::setTogether(bool together)
 {
 	if(mTogether == together) return;
 	mTogether = together;
-	if(isDuplicates()) sort();
+	if(isGrouped()) sort();
 }
 
 void EntryModel::sort()
 {
-	QList<Item> files = mItems.mid(mFolderCount);
+	const int	from  = isSeries() ? 0 : mFolderCount;		// folders stay in the order of the tree
+	QList<Item> files = mItems.mid(from);
 	const bool	stale = mStale;
 
 	sortItems(files, mSortKey, mSortOrder, mTogether);
-	replaceItems(mItems.mid(0, mFolderCount) + files);
+	replaceItems(mItems.mid(0, from) + files);
 	mStale = stale;
 	emit stateChanged();
 }
@@ -1127,9 +1293,16 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 		case Qt::ToolTipRole: {
 			// a name may look like HTML
 			const QString path = isSearch() ? mTree->path(entry.folder) : QString();
-			const QString note = entry.apart ? tr("Marked as no duplicate") : entry.best ? tr("Probably the best copy") : (entry.level == Duplicates::Possible) ? tr("Perhaps another film or another version") : QString();
+			const QString note = entry.apart ? tr("Marked as no duplicate") : entry.best ? tr("Probably the best copy") : (entry.level == Duplicates::Possible) ? (entry.isFolder ? tr("Perhaps another series") : tr("Perhaps another film or another version")) : QString();
+			QString		  lacks;
+			if(!entry.missing.isEmpty()) {
+				const int	most = 12;
+				QStringList names;
+				for(int episode : entry.missing.mid(0, most)) names << Series::nameOf(episode);
+				lacks = tr("Only other copies have: %1").arg(names.join(", ")) + ((entry.missing.size() > most) ? QString(" ...") : QString());
+			}
 			const QString away = data(index, OfflineRole).toBool() ? tr("The medium is not connected") : QString();
-			return "<span>" + entry.name.toHtmlEscaped() + (path.isEmpty() ? QString() : "<br>" + path.toHtmlEscaped()) + (note.isEmpty() ? QString() : "<br><i>" + note.toHtmlEscaped() + "</i>") + (away.isEmpty() ? QString() : "<br><i>" + away.toHtmlEscaped() + "</i>") + "</span>";
+			return "<span>" + entry.name.toHtmlEscaped() + (path.isEmpty() ? QString() : "<br>" + path.toHtmlEscaped()) + (note.isEmpty() ? QString() : "<br><i>" + note.toHtmlEscaped() + "</i>") + (lacks.isEmpty() ? QString() : "<br>" + lacks.toHtmlEscaped()) + (away.isEmpty() ? QString() : "<br><i>" + away.toHtmlEscaped() + "</i>") + "</span>";
 		}
 		case ItemRole:
 			return QVariant::fromValue(entry);
@@ -1139,12 +1312,13 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const
 			return isSearch() ? mTree->path(entry.folder) : QString();
 		case Qt::DecorationRole: {
 			// these have none
-			if(entry.isFolder || (entry.type == FileType::GT_UNKNOWN) || (entry.status == EntryRecord::ES_PENDING)) return QPixmap();
+			if(entry.isFolder ? (entry.cover == 0) : ((entry.type == FileType::GT_UNKNOWN) || (entry.status == EntryRecord::ES_PENDING))) return QPixmap();
+			const DataBase::Id place = entry.isFolder ? -entry.id : entry.id;		// folders have numbers of their own
 			const size_t now   = stamp(entry);
-			const Thumb *thumb = mThumbs.object(entry.id);
+			const Thumb *thumb = mThumbs.object(place);
 			if((thumb != nullptr) && (thumb->stamp == now)) return thumb->picture;
 			if(mThumbReader != nullptr) {
-				mWanted.append({entry.id, entry.source(), now});
+				mWanted.append({place, entry.source(), now});
 				if(!mThumbTimer->isActive()) mThumbTimer->start();
 			}
 			return QPixmap();
@@ -1192,7 +1366,7 @@ void EntryModel::loadThumbs()
 					if(mAsked.isEmpty()) break;
 					const Wanted one = mAsked.takeFirst();
 					mThumbs.insert(one.file, new Thumb{QPixmap::fromImage(picture), one.stamp}, 1 + picture.width() * picture.height() / 256);
-					const int row = rowOf(one.file);
+					const int row = (one.file < 0) ? rowOfFolder(-one.file) : rowOf(one.file);
 					if(row >= 0) emit dataChanged(index(row), index(row), {Qt::DecorationRole});
 				}
 				if(mAsked.isEmpty() && !mLater.isEmpty() && !mThumbTimer->isActive()) mThumbTimer->start();

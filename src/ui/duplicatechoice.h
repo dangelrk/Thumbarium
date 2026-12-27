@@ -27,6 +27,8 @@ struct DuplicateChoice {
 	// Folders that are not in the tree stay remembered if their medium is not either
 	void		save(const QString &catalog, const FolderTree &tree) const;
 
+	// The outermost folders with one of the names in "exceptions": what is directly in them is a series
+	QList<int> series(const FolderTree &tree) const;		// nodes
 	bool takes(const FolderTree &tree, DataBase::Id folder) const;
 	// "ticked" for this folder and all below, except for the names that are left out
 	void choose(const FolderTree &tree, DataBase::Id folder, bool ticked);

@@ -93,6 +93,7 @@ class TestUi : public QObject
 		void sortOrder();
 		void sortByQuality();
 		void duplicateFilms();
+		void duplicateSeries();
 		void deleteDuplicates();
 		void regexSearch();
 		void settingsChoices();
@@ -1286,6 +1287,60 @@ void TestUi::duplicateFilms()
 	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 0, 5000);
 	QVERIFY(choose([](DuplicatesWin *dialog) { dialog->findChild<QCheckBox *>("similar")->setChecked(true); }));
 	QCOMPARE(win.entries()->rowCount(), 2);
+}
+
+// Folders with the same name in what is called "Series"
+void TestUi::duplicateSeries()
+{
+	const QString file = mDir.filePath("series.thumbarium");
+	const auto	  write = [this](const QString &disk, const QString &folder, const QStringList &names) {
+		   for(const QString &name : names) if(!QDir(mDir.path()).mkpath(disk + '/' + folder) || !TestFiles::write(mDir.filePath(disk + '/' + folder + '/' + name), name.toUtf8())) return false;
+		   return true;
+	};
+	QVERIFY(write("s1", "Series/Airwolf/S1", {"101.mkv", "102.mkv", "103.mkv"}) && write("s1", "Series/Alf/S1", {"101.mkv"}) && write("s1", "Movies", {"Airwolf.mkv"}));
+	QVERIFY(write("s2", "x/Series to check/Airwolf 1080p x265", {"Airwolf S01E01.mkv", "Airwolf S01E02.mkv"}) && write("s2", "x/Series to check/Duck Tales", {"S01E01.mkv"}) && write("s2", "x/Series to check/Duck Tales (2017)", {"S01E01.mkv"}));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	for(const char *disk : {"s1", "s2"}) {
+		bool done = false;
+		QVERIFY(win.startJob(new ScanJob(file, mDir.filePath(disk), disk, FolderRecord::FR_HDD), [&done] { done = true; }));
+		QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
+		QVERIFY(ready(win));
+	}
+	QComboBox *type = win.findChild<QComboBox *>("type");
+	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortName);
+	win.findChild<QAction *>("duplicateSeries")->trigger();
+	QCOMPARE(type->currentIndex(), static_cast<int>(EntryModel::DuplicateSeries));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 4, 5000);
+	QVERIFY(ready(win));
+	const auto item = [&win](int row) { return win.entries()->item(row); };
+	QCOMPARE(item(0).name, QString("Airwolf"));
+	QVERIFY(item(0).best && item(0).missing.isEmpty() && (item(0).files == 3));
+	QCOMPARE(item(1).missing.size(), 1);
+	QVERIFY(win.entries()->index(1).data(Qt::ToolTipRole).toString().contains("S01E03"));
+	QCOMPARE(item(2).name, QString("Duck Tales"));
+	QVERIFY((item(2).level == Duplicates::Possible) || (item(3).level == Duplicates::Possible));
+	shot(&win, "17-series");
+
+	// nothing can be deleted here, not even in edit mode
+	win.findChild<QListView *>("files")->selectAll();
+	QVERIFY(!win.findChild<QAction *>("deleteOriginals")->isEnabled() && !win.findChild<QAction *>("selectSurplus")->isVisible() && !win.findChild<QAction *>("apart")->isVisible());
+
+	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortSize);
+	QCOMPARE(win.entries()->rowCount(), 4);
+	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortName);
+	win.findChild<QLineEdit *>("search")->setText("x265");
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 2, 5000);
+	QVERIFY(ready(win));
+
+	// a double click shows what is in it
+	win.findChild<QListView *>("files")->setCurrentIndex(win.entries()->index(1));
+	QVERIFY(QMetaObject::invokeMethod(&win, "activate"));
+	QVERIFY(ready(win));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 2, 5000);
+	QCOMPARE(item(0).name, QString("Airwolf S01E01.mkv"));
+	QVERIFY(type->currentIndex() == 0 && win.findChild<QLineEdit *>("search")->text().isEmpty());
 }
 
 // With real files: who has no partner any more disappears

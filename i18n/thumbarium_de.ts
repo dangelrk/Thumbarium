@@ -279,10 +279,6 @@
             <translation>Alle Medien</translation>
         </message>
         <message>
-            <source>&amp;Never search folders with these names, one in each line. For series, where the files have the same names everywhere:</source>
-            <translation>Ordner mit diesen Namen &amp;nie durchsuchen, einer je Zeile. Für Serien, bei denen die Dateien überall gleich heißen:</translation>
-        </message>
-        <message>
             <source>Also &amp;similar titles, for typing errors</source>
             <translation>Auch &amp;ähnliche Titel, wegen Tippfehlern</translation>
         </message>
@@ -309,6 +305,10 @@
             <source>Then the menu can take that back for the selected files</source>
             <translation>Im Menü lässt sich das dann für die ausgewählten Dateien zurücknehmen</translation>
         </message>
+        <message>
+            <source>&amp;Never search folders with these names, one in each line. For series, where the files have the same names everywhere. &quot;Find duplicate series&quot; compares the folders in them:</source>
+            <translation>Ordner mit diesen Namen &amp;nie durchsuchen, einer je Zeile. Für Serien, bei denen die Dateien überall gleich heißen. „Doppelte Serien suchen“ vergleicht die Ordner darin:</translation>
+        </message>
     </context>
     <context>
         <name>EntryDelegate</name>
@@ -316,6 +316,20 @@
             <source>%1 p.</source>
             <comment>number of pages</comment>
             <translation>%1 S.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n episode(s)</source>
+            <translation>
+                <numerusform>%n Folge</numerusform>
+                <numerusform>%n Folgen</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n missing</source>
+            <translation>
+                <numerusform>%n fehlt</numerusform>
+                <numerusform>%n fehlen</numerusform>
+            </translation>
         </message>
     </context>
     <context>
@@ -450,6 +464,14 @@
         <message>
             <source>Marked as no duplicate</source>
             <translation>Als „kein Duplikat“ markiert</translation>
+        </message>
+        <message>
+            <source>Only other copies have: %1</source>
+            <translation>Nur andere Kopien haben: %1</translation>
+        </message>
+        <message>
+            <source>Perhaps another series</source>
+            <translation>Vielleicht eine andere Serie</translation>
         </message>
     </context>
     <context>
@@ -1879,10 +1901,6 @@
             <translation>Alle außer der &amp;besten Kopie auswählen</translation>
         </message>
         <message>
-            <source>F&amp;olders for duplicate films ...</source>
-            <translation>&amp;Ordner für doppelte Filme ...</translation>
-        </message>
-        <message>
             <source>Choose folders</source>
             <translation>Ordner wählen</translation>
         </message>
@@ -1934,6 +1952,29 @@
         <message>
             <source>Of the selected films, or of all if none is selected. What may be another film or version, has a better picture or was not read yet is left out.</source>
             <translation>Von den ausgewählten Filmen, oder von allen, wenn keiner ausgewählt ist. Was ein anderer Film oder eine andere Fassung sein kann, ein besseres Bild hat oder noch nicht eingelesen ist, bleibt außen vor.</translation>
+        </message>
+        <message>
+            <source>Duplicate series</source>
+            <translation>Doppelte Serien</translation>
+        </message>
+        <message>
+            <source>Find duplicate &amp;series</source>
+            <translation>Doppelte &amp;Serien suchen</translation>
+        </message>
+        <message>
+            <source>F&amp;olders for duplicates ...</source>
+            <translation>&amp;Ordner für doppelte Filme und Serien ...</translation>
+        </message>
+        <message>
+            <source>No series is there more than once. They are looked for in the folders that are never searched for films.</source>
+            <translation>Keine Serie ist mehrfach vorhanden. Gesucht wird in den Ordnern, die für Filme nie durchsucht werden.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n series are there more than once. A copy may have episodes that the others lack.</source>
+            <translation>
+                <numerusform>%n Serie ist mehrfach vorhanden. Eine Kopie kann Folgen haben, die den anderen fehlen.</numerusform>
+                <numerusform>%n Serien sind mehrfach vorhanden. Eine Kopie kann Folgen haben, die den anderen fehlen.</numerusform>
+            </translation>
         </message>
     </context>
     <context>

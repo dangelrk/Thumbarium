@@ -1,6 +1,6 @@
 # Plan: doppelte Filme finden
 
-Stand: Dezember 2026. Schritt 1 bis 6 sind umgesetzt, offen ist nur, was unter „Später“ steht.
+Stand: Dezember 2026. Schritt 1 bis 7 sind umgesetzt, offen ist nur, was unter „Später“ steht.
 
 Eine Ansicht zeigt alle Filme, die es mehrfach gibt, mit Vorschaubildern und über alle Medien
 hinweg. Im Bearbeitungsmodus lassen sie sich dort löschen. Wer keinen Partner mehr hat,
@@ -188,27 +188,40 @@ mit dem Zeichen ≠, und „Doch ein Duplikat“ nimmt es zurück.
 5. Warnung vor dem Löschen aller Kopien, „Alle außer der besten auswählen“, blasse Kacheln (erledigt)
 6. Ähnliche Titel als Schalter im Fenster „Ordner wählen“ (erledigt)
 
+7. Doppelte Serien anzeigen (erledigt)
+
+## Doppelte Serien
+
+Hier sind nicht die Dateien doppelt, sondern Ordner. Dateinamen und Staffelordner (`S1`, `Staffel 2`)
+sind überall gleich und sagen nichts.
+
+- Gesucht wird in den Ordnern, die für Filme nie durchsucht werden (`Series`, `Series to check` ...).
+  Jeder Ordner direkt darin ist eine Serie. Verglichen wird nur sein Name, bereinigt wie ein
+  Filmtitel: `Series/Airwolf` und `Series to check/Airwolf 1080p x265` sind Partner.
+- Zwei verschiedene Jahre sind zwei Serien. Hat nur eine ein Jahr (`Duck Tales`, `Duck Tales (2017)`),
+  ist es „vielleicht eine andere Serie“.
+- Die Ansicht zeigt Ordner mit Zahl der Folgen, Auflösung, Codec und einem Vorschaubild.
+- `src/core/series` liest Staffel und Folge aus den Dateinamen (`S01E02`, `1x02`, `102`, `E12` ...)
+  und sagt, welche Folgen nur andere Kopien haben. Das geht nur, wenn vier Fünftel der Namen eine
+  Nummer haben und alle Kopien gleich zählen, sonst steht dort nichts.
+- Der Stern geht zuerst nach Vollständigkeit, dann nach dem Bild.
+- Gelöscht wird hier nichts: Eine schlechtere Kopie kann Folgen haben, die der besseren fehlen. Ein
+  Doppelklick öffnet den Ordner, dort geht es wie sonst auch.
+- Die Namen stehen im Ordnerbaum, gelesen werden nur Serien mit Partner. Gemessen mit 1.354 Serien:
+  0,04 Sekunden, gedrosselt 0,16.
+
 ## Später
 
 - Eigenes Namensschema je Auswahl, etwa `{Titel} ({Jahr}) {Rest}`, mit Vorschau an echten Dateien.
   Was nicht passt, erkennt weiter das Programm. Dazu eigene Wörter, die nicht zum Titel gehören.
-- Doppelte Serien, siehe unten.
+- Doppelte Musik, siehe unten. Ganze Serien löschen.
 - Listen „Originale“ und „Schrott“.
 - Fotos über den Fingerabdruck.
 
-### Serien und Musik: der Ordner zählt
+### Musik: der Ordner zählt
 
-Hier sind nicht die Dateien doppelt, sondern Ordner. Dateinamen und Staffelordner (`S1`,
-`Staffel 2`) sind überall gleich und sagen nichts.
-
-- Welche Ordner Serien oder Musik enthalten, wird wie bei den Filmen ausgewählt.
-- Serien: Der Ordner direkt unter dem gewählten Ordner ist die Serie. Verglichen wird nur sein Name,
-  bereinigt wie ein Filmtitel. `Series/Airwolf 720p` und `Series to check/Airwolf` sind Partner.
-- Musik: ebenso der Name des Ordners mit den Stücken, also des Albums. Scheiben (`CD1`, `CD2`)
+- Verglichen wird der Name des Ordners mit den Stücken, also des Albums. Scheiben (`CD1`, `CD2`)
   zählen zum Ordner darüber. Namen wie `Greatest Hits` brauchen zusätzlich den Interpreten.
-- Die Ansicht zeigt dann Ordner statt Dateien, mit Zahl der Dateien, Größe und Länge.
-- Schwierig bleibt, was gelöscht werden darf: Eine Kopie kann schlechter sein und trotzdem Folgen
-  haben, die der anderen fehlen. Bis das geklärt ist, wird nur angezeigt und nicht gelöscht.
 
 ## Entschieden
 

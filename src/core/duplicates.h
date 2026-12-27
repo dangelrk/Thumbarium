@@ -51,6 +51,9 @@ namespace Duplicates
 		Level		level = Same;	// the lowest one
 	};
 
+	// 1 for SD to 6 for 8K, 0: unknown. "lines" is what the name says, only if nothing else is known.
+	int resolution(int width, int height, int lines);
+
 	// Both have the same title, or a similar one
 	Level compare(const Film &a, const Film &b);
 

@@ -181,6 +181,12 @@ QList<Tag> Tags::of(const EntryModel::Item &item)
 {
 	QList<Tag> result;
 
+	if(item.isFolder) {		// only of a series something is known
+		if(!item.codec.isEmpty()) result << Tag{Tag::Codec, codecName(item.codec)};
+		const QString resolution = resolutionName(item.width, item.height);
+		if(!resolution.isEmpty()) result << Tag{Tag::Resolution, resolution};
+		return result;
+	}
 	if(item.type == FileType::GT_UNKNOWN) return result;
 
 	result << Tag{Tag::Type, typeName(item.name)};
@@ -210,7 +216,7 @@ static QList<Tag> versionTags(int marks)
 
 QList<Tag> Tags::versions(const EntryModel::Item &item)
 {
-	return (item.type == FileType::GT_VIDEO) ? versionTags(item.marks) : QList<Tag>();
+	return ((item.type == FileType::GT_VIDEO) || item.isFolder) ? versionTags(item.marks) : QList<Tag>();
 }
 
 QList<Tag> Tags::common()

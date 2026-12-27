@@ -53,6 +53,8 @@ class EntryModel : public QAbstractListModel
 			DataBase::Id		cover	 = 0;		// the file that has the picture of this one, 0: itself
 			bool				isFolder = false;
 			FolderRecord::Type	folderType = FolderRecord::FR_FOLDER;
+			int					files	 = 0;		// episodes, only of a series that is there more than once
+			QList<int>			missing;			// episodes that only other copies have, see Series
 			std::optional<QCollatorSortKey> key;	// of the name, made in the background
 
 			// only among films that are there more than once
@@ -89,7 +91,8 @@ class EntryModel : public QAbstractListModel
 			Archives,
 			Fonts,
 			Unreadable,
-			DuplicateFilms	// always all copies, if one of them matches
+			DuplicateFilms,	// always all copies, if one of them matches
+			DuplicateSeries	// their folders
 		};
 		struct Filter {
 			QString	   text;
@@ -155,6 +158,8 @@ class EntryModel : public QAbstractListModel
 			qint64 spare  = 0;		// bytes, if only the best copies stay
 		};
 		bool		 isDuplicates() const { return mFilter.type == DuplicateFilms; }
+		bool		 isSeries() const { return mFilter.type == DuplicateSeries; }
+		bool		 isGrouped() const { return isDuplicates() || isSeries(); }
 		DuplicateSum duplicateSum() const;
 		// All copies of the films these files belong to, to look what is left without them
 		QList<CopyCheck::File> copies(const QSet<DataBase::Id> &files) const;
@@ -245,6 +250,7 @@ class EntryModel : public QAbstractListModel
 		bool canSearch() const { return mPattern.isValid() && !mTooComplex; }
 		void start(bool quietly);
 		void startDuplicates(bool quietly);
+		void startSeries(bool quietly);
 		void receive(QList<Item> items, bool first, bool finished, bool quietly, bool sorted);
 		void replaceItems(const QList<Item> &items);
 		void loadThumbs();

@@ -1879,10 +1879,6 @@
             <translation>Alle außer der &amp;besten Kopie auswählen</translation>
         </message>
         <message>
-            <source>Of the selected films, or of all if none is selected. What may be another film or version is left out.</source>
-            <translation>Von den ausgewählten Filmen, oder von allen, wenn keiner ausgewählt ist. Was ein anderer Film oder eine andere Fassung sein kann, bleibt außen vor.</translation>
-        </message>
-        <message>
             <source>F&amp;olders for duplicate films ...</source>
             <translation>&amp;Ordner für doppelte Filme ...</translation>
         </message>
@@ -1890,22 +1886,11 @@
             <source>Choose folders</source>
             <translation>Ordner wählen</translation>
         </message>
-        <message>
-            <source>There is nothing to select: the other copies may be another film or version.</source>
-            <translation>Es gibt nichts auszuwählen: Die anderen Kopien können ein anderer Film oder eine andere Fassung sein.</translation>
-        </message>
         <message numerus="yes">
             <source>%n file(s) selected</source>
             <translation>
                 <numerusform>%n Datei ausgewählt</numerusform>
                 <numerusform>%n Dateien ausgewählt</numerusform>
-            </translation>
-        </message>
-        <message numerus="yes">
-            <source>Attention: no copy of %n film(s) would be left, or only one that may be another film:</source>
-            <translation>
-                <numerusform>Achtung: Von %n Film bliebe keine Kopie übrig, oder nur eine, die ein anderer Film sein kann:</numerusform>
-                <numerusform>Achtung: Von %n Filmen bliebe keine Kopie übrig, oder nur eine, die ein anderer Film sein kann:</numerusform>
             </translation>
         </message>
         <message>
@@ -1919,6 +1904,36 @@
         <message>
             <source>The selected files are other films than the rest of their group. If the whole group is selected, all of them are different.</source>
             <translation>Die ausgewählten Dateien sind andere Filme als der Rest ihrer Gruppe. Ist die ganze Gruppe ausgewählt, sind alle verschieden.</translation>
+        </message>
+        <message>
+            <source>Looking for the copies that stay ...</source>
+            <translation>Suche die Kopien, die bleiben ...</translation>
+        </message>
+        <message>
+            <source>Attention: it could not be checked whether other copies stay.</source>
+            <translation>Achtung: Es ließ sich nicht prüfen, ob andere Kopien bleiben.</translation>
+        </message>
+        <message numerus="yes">
+            <source>Attention: no other copy that is certain and undamaged would be left of %n file(s):</source>
+            <translation>
+                <numerusform>Achtung: Von %n Datei bliebe keine andere sichere und unbeschädigte Kopie übrig:</numerusform>
+                <numerusform>Achtung: Von %n Dateien bliebe keine andere sichere und unbeschädigte Kopie übrig:</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>The other copies of %n file(s) are on media that are not connected:</source>
+            <translation>
+                <numerusform>Die anderen Kopien von %n Datei liegen auf Medien, die nicht angeschlossen sind:</numerusform>
+                <numerusform>Die anderen Kopien von %n Dateien liegen auf Medien, die nicht angeschlossen sind:</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>There is nothing to select: the other copies may be another film or version, have a better picture or were not read yet.</source>
+            <translation>Es gibt nichts auszuwählen: Die anderen Kopien können ein anderer Film oder eine andere Fassung sein, haben ein besseres Bild oder sind noch nicht eingelesen.</translation>
+        </message>
+        <message>
+            <source>Of the selected films, or of all if none is selected. What may be another film or version, has a better picture or was not read yet is left out.</source>
+            <translation>Von den ausgewählten Filmen, oder von allen, wenn keiner ausgewählt ist. Was ein anderer Film oder eine andere Fassung sein kann, ein besseres Bild hat oder noch nicht eingelesen ist, bleibt außen vor.</translation>
         </message>
     </context>
     <context>

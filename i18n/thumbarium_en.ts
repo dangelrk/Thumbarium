@@ -1879,10 +1879,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Of the selected films, or of all if none is selected. What may be another film or version is left out.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>F&amp;olders for duplicate films ...</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1890,22 +1886,11 @@
             <source>Choose folders</source>
             <translation type="unfinished"></translation>
         </message>
-        <message>
-            <source>There is nothing to select: the other copies may be another film or version.</source>
-            <translation type="unfinished"></translation>
-        </message>
         <message numerus="yes">
             <source>%n file(s) selected</source>
             <translation>
                 <numerusform>%n file selected</numerusform>
                 <numerusform>%n files selected</numerusform>
-            </translation>
-        </message>
-        <message numerus="yes">
-            <source>Attention: no copy of %n film(s) would be left, or only one that may be another film:</source>
-            <translation>
-                <numerusform>Attention: no copy of %n film would be left, or only one that may be another film:</numerusform>
-                <numerusform>Attention: no copy of %n films would be left, or only one that may be another film:</numerusform>
             </translation>
         </message>
         <message>
@@ -1918,6 +1903,36 @@
         </message>
         <message>
             <source>The selected files are other films than the rest of their group. If the whole group is selected, all of them are different.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Looking for the copies that stay ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Attention: it could not be checked whether other copies stay.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>Attention: no other copy that is certain and undamaged would be left of %n file(s):</source>
+            <translation>
+                <numerusform>Attention: no other copy that is certain and undamaged would be left of %n file:</numerusform>
+                <numerusform>Attention: no other copy that is certain and undamaged would be left of %n files:</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>The other copies of %n file(s) are on media that are not connected:</source>
+            <translation>
+                <numerusform>The other copies of %n file are on media that are not connected:</numerusform>
+                <numerusform>The other copies of %n files are on media that are not connected:</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>There is nothing to select: the other copies may be another film or version, have a better picture or were not read yet.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Of the selected films, or of all if none is selected. What may be another film or version, has a better picture or was not read yet is left out.</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

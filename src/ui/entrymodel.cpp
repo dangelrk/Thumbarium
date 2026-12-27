@@ -885,6 +885,7 @@ void EntryModel::startDuplicates(bool quietly)
 					item.key   = natural.key(item.name);
 					item.group = number;
 					item.level = copy.level;
+					item.unsure = copy.unsure;
 					item.best  = (copy.film == group.copies.constFirst().film);
 					item.apart = choice.apart && std::any_of(different.cbegin(), different.cend(), [&](const auto &pair) {
 						const qsizetype other = (pair.first == copy.film) ? pair.second : (pair.second == copy.film) ? pair.first : -1;
@@ -931,24 +932,13 @@ EntryModel::DuplicateSum EntryModel::duplicateSum() const
 	return result;
 }
 
-QStringList EntryModel::lostWithout(const QSet<DataBase::Id> &files) const
+QList<CopyCheck::File> EntryModel::copies(const QSet<DataBase::Id> &files) const
 {
-	struct Left {
-		QString name;
-		bool	touched = false;
-		bool	certain = false;
-	};
-	QMap<int, Left> groups;
-	QStringList		result;
+	QSet<int>			   groups;
+	QList<CopyCheck::File> result;
 
-	for(const Item &item : mItems) {
-		if(item.group == 0) continue;
-		Left &left = groups[item.group];
-		if(item.best) left.name = item.name;
-		if(files.contains(item.id))					left.touched = true;
-		else if(item.level != Duplicates::Possible) left.certain = true;
-	}
-	for(const Left &left : std::as_const(groups)) if(left.touched && !left.certain) result << left.name;
+	for(const Item &item : mItems) if((item.group != 0) && files.contains(item.id)) groups << item.group;
+	for(const Item &item : mItems) if((item.group != 0) && groups.contains(item.group)) result << CopyCheck::File{item.ref(), item.group, files.contains(item.id), item.apart};
 	return result;
 }
 
@@ -973,7 +963,7 @@ QList<int> EntryModel::surplus(const QSet<int> &groups) const
 
 	for(int row = mFolderCount; row < mItems.size(); row++) {
 		const Item &item = mItems.at(row);
-		if((item.group != 0) && !item.best && (item.level != Duplicates::Possible) && (groups.isEmpty() || groups.contains(item.group))) result << row;
+		if((item.group != 0) && !item.best && !item.unsure && (item.level != Duplicates::Possible) && (groups.isEmpty() || groups.contains(item.group))) result << row;
 	}
 	return result;
 }
@@ -1081,6 +1071,7 @@ void EntryModel::refresh(int first, int last)
 				shown.level	 = before.level;
 				shown.best	 = before.best;
 				shown.apart	 = before.apart;
+				shown.unsure = before.unsure;
 				shown.shaded = before.shaded;
 				emit dataChanged(index(row), index(row));
 				emit itemRefreshed(item.id);

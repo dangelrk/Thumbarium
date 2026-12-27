@@ -1195,7 +1195,7 @@ void TestUi::duplicateFilms()
 		return QTest::qWaitFor([&] { return !win.isLoading() && (win.entries()->rowCount() == 8); }, 5000);
 	};
 	QVERIFY(choice(true));
-	QCOMPARE(win.entries()->surplus({}).size(), 1);		// only Heat is certain
+	QCOMPARE(win.entries()->surplus({}).size(), 0);		// nobody has read them
 	QVERIFY(win.entries()->item(0).apart && win.entries()->item(1).apart && !win.entries()->item(4).apart);
 	shot(&win, "16-apart");
 	pick({0, 6}, "togetherAgain");
@@ -1206,16 +1206,16 @@ void TestUi::duplicateFilms()
 	QListView *list = win.findChild<QListView *>("files");
 	list->clearSelection();
 	win.findChild<QAction *>("selectSurplus")->trigger();
+	QCOMPARE(list->selectionModel()->selectedIndexes().size(), 0);
+	QVERIFY(change(win, "INSERT OR REPLACE INTO Detail (entry, duration, width, height) SELECT id, 6000000, CASE WHEN filename LIKE '%1080p%' THEN 1920 ELSE 1280 END, 800 FROM Entry WHERE filename NOT LIKE '%UNCUT%'"));
+	QVERIFY(ready(win));
+	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 8, 5000);
+	win.findChild<QAction *>("selectSurplus")->trigger();
 	QCOMPARE(list->selectionModel()->selectedIndexes().size(), 4);
 	list->selectionModel()->select(win.entries()->index(5), QItemSelectionModel::ClearAndSelect);
 	win.findChild<QAction *>("selectSurplus")->trigger();
 	QCOMPARE(list->selectionModel()->selectedIndexes().size(), 1);
-	QCOMPARE(list->selectionModel()->selectedIndexes().constFirst().row(), 4);
-
-	// nothing certain would be left of Heat and of Zulu
-	const auto idOf = [&win](int row) { return win.entries()->item(row).id; };
-	QCOMPARE(win.entries()->lostWithout({idOf(0), idOf(1), idOf(2), idOf(4), idOf(6)}), QStringList());
-	QCOMPARE(win.entries()->lostWithout({idOf(4), idOf(5), idOf(7)}), QStringList({"Heat 720p.mkv", "Zulu UNCUT.mkv"}));
+	QVERIFY(!win.entries()->item(list->selectionModel()->selectedIndexes().constFirst().row()).best);
 
 	// none of these media has ever been connected
 	QTRY_VERIFY_WITH_TIMEOUT(win.entries()->index(0).data(EntryModel::OfflineRole).toBool(), 5000);
@@ -1250,7 +1250,13 @@ void TestUi::duplicateFilms()
 	QVERIFY(ready(win));
 	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Alien 1080p*|Alien Open|Alien"), 5000);
 	QVERIFY(choose([](DuplicatesWin *dialog) {
-		dialog->findChild<QTreeWidget *>("folders")->topLevelItem(0)->child(0)->setCheckState(0, Qt::Checked);
+		// ticked in part because of its series: the first click takes everything away
+		QTreeWidgetItem *disk = dialog->findChild<QTreeWidget *>("folders")->topLevelItem(0)->child(0);
+		QCOMPARE(disk->checkState(0), Qt::PartiallyChecked);
+		disk->setCheckState(0, Qt::Checked);
+		QCOMPARE(disk->checkState(0), Qt::Unchecked);
+		disk->setCheckState(0, Qt::Checked);
+		QVERIFY(disk->checkState(0) != Qt::Unchecked);
 		dialog->findChild<QPlainTextEdit *>("exceptions")->setPlainText("Movies");
 	}));
 	QCOMPARE(names(win), QString("Pilot*|Pilot"));
@@ -1259,14 +1265,15 @@ void TestUi::duplicateFilms()
 
 	// all copies of what is searched
 	text->setText("1995");
-	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Heat (1995)|Heat 720p*"), 5000);
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Heat (1995)*|Heat 720p"), 5000);
 	text->clear();
 	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 8, 5000);
 
 	// three of four are gone, or one has become another film
 	QVERIFY(change(win, "DELETE FROM Entry WHERE filename LIKE 'Alien%' AND filename <> 'Alien.avi' AND filename <> 'Alien 3.mkv'"));
 	type->setCurrentIndex(EntryModel::DuplicateFilms);
-	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Heat (1995)|Heat 720p*|Zulu 720p|Zulu UNCUT*"), 5000);
+	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Heat (1995)*|Heat 720p|Zulu 720p|Zulu UNCUT*"), 5000);
+	QVERIFY(change(win, "UPDATE Detail SET duration = 4000000 WHERE entry = (SELECT id FROM Entry WHERE filename = 'Heat 720p.mkv')"));		// as long as the other one it might be the same
 	QVERIFY(change(win, "UPDATE Entry SET filename = 'Heat (1986) 720p.mkv' WHERE filename = 'Heat 720p.mkv'"));
 	type->setCurrentIndex(EntryModel::DuplicateFilms);
 	QTRY_COMPARE_WITH_TIMEOUT(names(win), QString("Zulu 720p|Zulu UNCUT*"), 5000);
@@ -1296,6 +1303,11 @@ void TestUi::deleteDuplicates()
 	QVERIFY(win.startJob(new ScanJob(file, source.path(), "Disk", FolderRecord::FR_HDD), [&done] { done = true; }));
 	QTRY_VERIFY_WITH_TIMEOUT(done, 30000);
 	QVERIFY(ready(win));
+	{
+		DataBase db;		// as if they were films, one that cannot be read is no copy
+		db.setFile(file);
+		QVERIFY(db.init() && db.open() && db.newQuery().exec("UPDATE Entry SET status = 0"));
+	}
 	win.findChild<QComboBox *>("sort")->setCurrentIndex(EntryModel::SortName);
 	win.findChild<QComboBox *>("type")->setCurrentIndex(EntryModel::DuplicateFilms);
 	QTRY_COMPARE_WITH_TIMEOUT(win.entries()->rowCount(), 5, 5000);
@@ -1313,15 +1325,24 @@ void TestUi::deleteDuplicates()
 	mode->setChecked(true);
 	list->selectAll();
 	QString text;
-	QTimer::singleShot(150, qApp, [this, &text] {
+	const std::function<void()> ask = [&] {		// the disk is asked first
 		QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-		if(box == nullptr) return;
+		if(box == nullptr) {
+			QTimer::singleShot(50, qApp, ask);
+			return;
+		}
 		text = box->informativeText();
-		shot(box, "15-delete-all");
+		if(text.contains("Attention")) shot(box, "15-delete-all");
 		box->reject();
-	});
+	};
+	QTimer::singleShot(150, qApp, ask);
 	win.findChild<QAction *>("deleteOriginals")->trigger();
-	QVERIFY2(text.startsWith("Attention: no copy of 2 film(s)"), qPrintable(text));
+	QVERIFY2(text.startsWith("Attention: no other copy that is certain and undamaged would be left of 5 file(s)"), qPrintable(text));
+	list->clearSelection();
+	list->selectionModel()->select(win.entries()->index(0), QItemSelectionModel::Select);
+	QTimer::singleShot(150, qApp, ask);
+	win.findChild<QAction *>("deleteOriginals")->trigger();
+	QVERIFY2(!text.isEmpty() && !text.contains("Attention") && !text.contains("not connected"), qPrintable(text));
 
 	// for good and not to the recycle bin of whoever runs this
 	const auto remove = [&](const QList<int> &rows) {
@@ -2933,7 +2954,7 @@ void TestUi::searchWhileReading()
 	QDir		  source(mDir.filePath("live"));
 	QVERIFY(source.mkpath("tief/unten"));
 	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(1500, 1000), "JPG");
-	for(int i = 0; i < 200; i++) QVERIFY(TestFiles::write(source.filePath(QString("tief/unten/Bild %1.jpg").arg(i)), jpeg));
+	for(int i = 0; i < 600; i++) QVERIFY(TestFiles::write(source.filePath(QString("tief/unten/Bild %1.jpg").arg(i)), jpeg));		// fast computers were through with 200 before anybody looked
 
 	MainWin win;
 	show(win);

@@ -41,7 +41,11 @@ DuplicatesWin::DuplicatesWin(const FolderTreePointer &tree, const DuplicateChoic
 		refresh();
 	});
 	connect(mFolders, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *item) {
-		mChoice.choose(*mTree, mTree->nodes().at(item->data(0, Qt::UserRole).toInt()).id, item->checkState(0) == Qt::Checked);
+		const int		   node	  = item->data(0, Qt::UserRole).toInt();
+		const DataBase::Id folder = mTree->nodes().at(node).id;
+		// Qt ticks what was ticked in part, but with a series folder in it that is all it can be
+		const bool partly = (mStates.value(node, Qt::Unchecked) == Qt::PartiallyChecked) && mChoice.takes(*mTree, folder);
+		mChoice.choose(*mTree, folder, (item->checkState(0) == Qt::Checked) && !partly);
 		refresh();
 	});
 
@@ -140,7 +144,8 @@ void DuplicatesWin::refresh()
 		order << one.children;
 	}
 	// from the bottom: whether all below are the same
-	QList<Qt::CheckState> states(nodes.size());
+	QList<Qt::CheckState> &states = mStates;
+	states.fill(Qt::Unchecked, nodes.size());
 	for(qsizetype i = qMin(order.size(), nodes.size()) - 1; i >= 0; i--) {
 		const int node = order.at(i);
 		states[node] = taken.at(node) ? Qt::Checked : Qt::Unchecked;

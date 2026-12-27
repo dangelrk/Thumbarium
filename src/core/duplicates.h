@@ -43,12 +43,16 @@ namespace Duplicates
 	struct Copy {
 		qsizetype film	= 0;		// its place in the list
 		Level	  level = Same;		// compared with the best one, never Different
+		bool	  unsure = false;	// nothing to be selected by itself
 	};
 	struct Group {
 		QString		title;
 		QList<Copy> copies;			// the best one first, at least two
 		Level		level = Same;	// the lowest one
 	};
+
+	// Both have the same title, or a similar one
+	Level compare(const Film &a, const Film &b);
 
 	// "similar": also titles with typing errors, always Possible
 	// Those of these titles that are like another one, to load only their films

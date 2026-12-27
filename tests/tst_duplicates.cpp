@@ -63,7 +63,7 @@ void TestDuplicates::titles_data()
 	QTest::newRow("DC") << "DC League of Super-Pets AC3 1080p.mkv" << "dc league of super pets" << 0;
 	QTest::newRow("scene") << "Der.Film.2018.German.DL.1080p.BluRay.x265-WHO.mkv" << "der film" << 2018;
 	QTest::newRow("hyphen") << "The.X-Men.mkv" << "the 10 men" << 0;
-	QTest::newRow("only tags") << "AI AC3 1080p.mkv" << "ai ac3 1080p" << 0;
+	QTest::newRow("only tags") << "AI AC3 1080p.mkv" << "ai" << 0;
 	QTest::newRow("episode") << "S01E02.mkv" << "" << 0;
 	QTest::newRow("episode 2") << "1x02 720p.mkv" << "" << 0;
 	QTest::newRow("episode 3") << "title01.mkv" << "" << 0;
@@ -71,6 +71,14 @@ void TestDuplicates::titles_data()
 	QTest::newRow("without p") << "The lost Future AC3 720.mkv" << "the lost future" << 0;
 	QTest::newRow("one letter") << "X AC3 1080p.mkv" << "x" << 0;
 	QTest::newRow("Japanese") << QString::fromUtf8("\u304c\u3093 1080p.mkv") << QString::fromUtf8("\u304c\u3093").normalized(QString::NormalizationForm_KD) << 0;
+	// words that are tags elsewhere
+	for(const auto &[name, key] : {std::pair<const char *, const char *>("The Good German AC3.mkv", "the good german"), {"Johnny English AC3 1080p.mkv", "johnny english"}, {"A Complete Unknown 1080p.mkv", "a complete unknown"}, {"Pal Joey.avi", "pal joey"}, {"Washington DC AC3.mkv", "washington dc"},
+									 {"M3GAN 2.0 AC3 1080p.mkv", "m3gan 2 0"}, {"The Rip 1080p.mkv", "the rip"}, {"The Final Cut AC3.mkv", "the final cut"}, {"Der Film GERMAN AC3.mkv", "der film"}, {"Der Film AC3 German 5.1.mkv", "der film"},
+									 {"Saw III CUT AC3.mkv", "saw 3"}, {"Saw IV CUT AC3.mkv", "saw 4"}, {"Rocky II JAPAN FASSUNG.mkv", "rocky 2"}, {"Film 720p x265 [Teil 2].mkv", "film teil 2"}, {"Movie 43.mkv", "movie 43"}, {"10.000 BC.mkv", "10 000 bc"},
+									 // from cameras and disks
+									 {"IMG_0001.MOV", ""}, {"MVI_0001.MOV", ""}, {"DSC_0012.MOV", ""}, {"GOPR0001.MP4", ""}, {"GH010001.MP4", ""}, {"C0001.MP4", ""}, {"P1010001.MOV", ""}, {"VID_20200101_120000.mp4", ""}, {"2020-12-24 18.30.00.mp4", ""}, {"VTS_01_1.VOB", ""},
+									 {"VIDEO_TS.VOB", ""}, {"00001.m2ts", ""}, {"sample.mkv", ""}, {"trailer.mp4", ""}}) QTest::newRow(name) << name << key << 0;
+	QTest::newRow("year in brackets") << "Film 720p x265 [1992].mkv" << "film" << 1992;
 	QTest::newRow("nothing") << ".mkv" << "mkv" << 0;
 }
 
@@ -150,6 +158,8 @@ void TestDuplicates::levels()
 	QCOMPARE(level(film("Alien.mkv", 117), film("Alien.avi")), Likely);
 	QCOMPARE(level(film("Alien.mkv", 117), film("Alien UNCUT.mkv", 117)), Certain);
 	QCOMPARE(level(film("Alien.mkv", 117), film("Alien UNCUT.mkv", 118)), Possible);		// one minute more
+	QCOMPARE(level(film("Alien.mkv", 100), film("Alien UNCUT.mkv", 104)), Possible);		// not PAL
+	QCOMPARE(level(film("Alien.mkv"), film("Alien CD1.mkv")), Possible);
 	QCOMPARE(level(film("Alien.mkv"), film("Alien UNCUT.mkv")), Possible);
 	QCOMPARE(level(film("Alien.mkv"), film("Alien OPEN MATTE.mkv")), Likely);
 	QCOMPARE(level(film("Alien (1979).mkv", 117), film("Alien.avi", 117)), Likely);
@@ -217,6 +227,26 @@ void TestDuplicates::bestCopy()
 		QVERIFY2(groups.size() == 1, qPrintable(pair.first));
 		QVERIFY2(groups.constFirst().copies.constFirst().film == 1, qPrintable(pair.first + " / " + pair.second));
 	}
+
+	// what is really in it, if both are equally long
+	const auto picture = [](const QString &name, int width, int height, int minutes) {
+		Film result = film(name, minutes);
+		result.width  = width;
+		result.height = height;
+		return result;
+	};
+	for(const char *name : {"Film BDRip.mkv", "Film WEBRip.mkv", "Film.mkv"}) {
+		for(const char *other : {"Film.avi", "Film Remastered.avi", "Film UNCUT.avi"}) {
+			const Group group = find({picture(other, 640, 360, 100), picture(name, 1920, 800, 100)}).constFirst();
+			QCOMPARE(group.copies.constFirst().film, 1);
+			QVERIFY(!group.copies.at(1).unsure);
+		}
+	}
+	// nothing is selected that has a better picture, or that nobody has looked into
+	QVERIFY(find({picture("Film.avi", 640, 360, 100), picture("Film HDTV.mkv", 1920, 1080, 100)}).constFirst().copies.at(1).unsure);
+	QVERIFY(find({picture("Film.avi", 640, 360, 100), film("Film.mkv")}).constFirst().copies.at(1).unsure);
+	QCOMPARE(find({film("Film CD1.mkv"), film("Film.avi")}).constFirst().copies.constFirst().film, 1);
+	QCOMPARE(find({picture("Film upscaled 4k.mkv", 3840, 2160, 100), picture("Film.mkv", 1920, 1080, 100)}).constFirst().copies.constFirst().film, 1);
 
 	// what is in the file counts more than its name
 	Film a = film("X 1080p.mkv"), b = film("X 720p.mkv");

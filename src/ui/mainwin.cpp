@@ -194,7 +194,7 @@ void MainWin::createActions()
 	mDeleteOriginals->setObjectName("deleteOriginals");
 	mSelectSurplus = new QAction(tr("Select all copies but the &best"), this);
 	mSelectSurplus->setObjectName("selectSurplus");
-	mSelectSurplus->setToolTip(tr("Of the selected films, or of all if none is selected. What may be another film or version is left out."));
+	mSelectSurplus->setToolTip(tr("Of the selected films, or of all if none is selected. What may be another film or version, has a better picture or was not read yet is left out."));
 	connect(mSelectSurplus, &QAction::triggered, this, &MainWin::selectSurplus);
 	mApart = new QAction(tr("&No duplicate"), this);
 	mApart->setObjectName("apart");
@@ -784,6 +784,7 @@ void MainWin::replaceCatalog(DataBase *db)
 	mNewNames		= false;
 	mNewContent		= false;
 	mAskingMedia	= false;
+	mMediaAsked.invalidate();
 	mFolders->setTree(std::make_shared<FolderTree>());
 }
 
@@ -1472,7 +1473,7 @@ void MainWin::selectSurplus()
 		first = i + 1;
 	}
 	mList->selectionModel()->select(files, QItemSelectionModel::ClearAndSelect);
-	statusBar()->showMessage(rows.isEmpty() ? tr("There is nothing to select: the other copies may be another film or version.") : tr("%n file(s) selected", nullptr, static_cast<int>(rows.size())), 8000);
+	statusBar()->showMessage(rows.isEmpty() ? tr("There is nothing to select: the other copies may be another film or version, have a better picture or were not read yet.") : tr("%n file(s) selected", nullptr, static_cast<int>(rows.size())), 8000);
 }
 
 // Only the catalog knows, the files stay as they are
@@ -1500,6 +1501,8 @@ void MainWin::lookForMedia()
 	for(int row = 0; row < mEntries->rowCount(); row++) folders << mEntries->item(row).folder;
 	for(DataBase::Id folder : std::as_const(folders)) media << tree->medium(folder);
 	media.remove(FolderRecord::TopLevel);
+	// not for every letter that is typed: this may wake up disks
+	if(mMediaAsked.isValid() && (mMediaAsked.elapsed() < 60000) && mAskedMedia.contains(media)) return;
 	if(media.isEmpty()) return;
 	mAskingMedia = true;
 	mReaders->slow.add([this, media](const CatalogReader::Reading &reading) {
@@ -1509,8 +1512,10 @@ void MainWin::lookForMedia()
 			MediumRecord medium;
 			if(!medium.load(&reading.db, id) || medium.locate(true).isEmpty()) offline << id;
 		}
-		reading.deliver([this, offline] {
+		reading.deliver([this, offline, media] {
 			mAskingMedia = false;
+			mAskedMedia	 = media;
+			mMediaAsked.start();
 			mEntries->setOffline(offline);
 		});
 		return true;
@@ -1804,15 +1809,37 @@ void MainWin::deleteOriginals()
 
 	QSet<DataBase::Id> ids;
 	for(const OriginalJob::File &file : files) ids << file.ref.id;
-	const QStringList lost	  = mEntries->lostWithout(ids);
-	QString			  warning;
-	if(!lost.isEmpty()) {
-		const int	most = 10;
-		QStringList names;
-		for(const QString &name : lost.mid(0, most)) names << plain(name);
-		if(lost.size() > most) names << tr("... and %1 more").arg(lost.size() - most);
-		warning = tr("Attention: no copy of %n film(s) would be left, or only one that may be another film:", nullptr, static_cast<int>(lost.size())) + "\n" + names.join('\n') + "\n\n";
+	QString warning;
+	const QList<CopyCheck::File> copies = mEntries->isDuplicates() ? mEntries->copies(ids) : QList<CopyCheck::File>();
+	if(!copies.isEmpty()) {
+		// the list may be older than the catalog, and the catalog older than the disks
+		struct State {
+			std::atomic_bool  stopped = false;
+			bool			  ok	  = false;
+			CopyCheck::Result result;
+		};
+		const auto state = std::make_shared<State>();
+		if(!Background::run(this, tr("Looking for the copies that stay ..."), [state, copies, file = mDB->file()] {
+			DataBase db;
+			db.setFile(file);
+			state->ok = db.init() && db.open() && CopyCheck::run(&db, copies, state->result, [state] { return state->stopped.load(); });
+		})) {
+			state->stopped = true;
+			return;
+		}
+		const auto list = [](const QStringList &files) {
+			const int	most = 10;
+			QStringList names;
+			for(const QString &name : files.mid(0, most)) names << plain(name);
+			if(files.size() > most) names << tr("... and %1 more").arg(files.size() - most);
+			return "\n" + names.join('\n') + "\n\n";
+		};
+		const QStringList &lost = state->result.lost, &away = state->result.away;
+		if(!state->ok)		 warning = tr("Attention: it could not be checked whether other copies stay.") + "\n\n";
+		if(!lost.isEmpty()) warning += tr("Attention: no other copy that is certain and undamaged would be left of %n file(s):", nullptr, static_cast<int>(lost.size())) + list(lost);
+		if(!away.isEmpty()) warning += tr("The other copies of %n file(s) are on media that are not connected:", nullptr, static_cast<int>(away.size())) + list(away);
 	}
+	if(!mActive.isEmpty() || !mEditMode->isChecked()) return;
 
 	if(!confirmDelete(tr("Move %n original file(s) to the recycle bin?", nullptr, static_cast<int>(files.size())), tr("They also disappear from the catalog, with their previews and the details you entered."), tr("Move to recycle bin"), files, warning)) return;
 	changeOriginals(OriginalJob::Trash, files, QString(), [this, warning](const QList<OriginalJob::File> &left) {

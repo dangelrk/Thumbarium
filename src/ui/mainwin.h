@@ -138,6 +138,8 @@ class MainWin : public QMainWindow
 		};
 		std::unique_ptr<Readers> mReaders;
 		bool mAskingMedia = false;		// see lookForMedia()
+		QSet<DataBase::Id> mAskedMedia;
+		QElapsedTimer	   mMediaAsked;
 
 		bool finishWrites();		// before the catalog is closed; false: the user wants to stay
 		int	 mWriting = 0;			// not done yet

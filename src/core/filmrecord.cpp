@@ -12,7 +12,7 @@
 #include <algorithm>
 
 // To be raised whenever FilmTitle finds something else in a name: then all are made anew
-static const int Rules = 3;
+static const int Rules = 4;
 
 const char *const FilmRecord::Columns = "f.marks, f.key, f.year, f.part, f.lines, f.codec, f.audio";
 
@@ -41,7 +41,16 @@ bool FilmRecord::addTables(DataBase *db)
 {
 	QSqlQuery query = db->newQuery();
 
-	if(db->beginTransaction()) {
+	// Somebody else may be writing for long. Nobody waits for that: it works without, and the
+	// next time there is another chance.
+	const int  patience = db->patience();
+	db->setPatience(200);
+	query.exec("PRAGMA busy_timeout = 200");
+	const bool begun = db->beginTransaction();
+	db->setPatience(patience);
+	query.exec(QString("PRAGMA busy_timeout = %1").arg(patience));
+	query.finish();
+	if(begun) {
 		const QStringList all  = tableDefinitions();
 		const bool		  made = std::all_of(all.cbegin(), all.cend(), [&query](const QString &sql) { return query.exec(sql); });
 		query.finish();
@@ -51,9 +60,19 @@ bool FilmRecord::addTables(DataBase *db)
 	return query.exec(QString("CREATE TEMP TABLE Film (entry INTEGER PRIMARY KEY, ") + Fields) && query.exec("CREATE TEMP TABLE FilmApart (one INTEGER NOT NULL, " + QString(ApartFields).arg(QString()));
 }
 
+// Only as long as this connection is open, for a catalog that cannot be written
+static bool isTemporary(DataBase *db)
+{
+	QSqlQuery query = db->newQuery();
+
+	return query.exec("SELECT 1 FROM sqlite_temp_master WHERE type = 'table' AND name = 'Film'") && query.next();
+}
+
 bool FilmRecord::setApart(DataBase *db, const QList<std::pair<EntryRef, EntryRef>> &films, bool apart)
 {
 	const qsizetype portion = 500;		// a scan may be waiting
+
+	if(isTemporary(db)) return false;		// it would be forgotten
 
 	for(qsizetype i = 0; i < films.size(); i += portion) {
 		if(!db->beginTransaction()) return false;
@@ -122,8 +141,7 @@ bool FilmRecord::fill(DataBase *db, const std::function<bool()> &stop)
 	const int page = 2000;		// others want to write as well
 	QSqlQuery query = db->newQuery();
 
-	// New files have the highest numbers, so the last one tells. A gap in between, from an
-	// older program that has renamed a file, waits until there is something to do.
+	if(isTemporary(db)) return true;		// nobody would see it
 	if(!query.exec("SELECT rules FROM Film ORDER BY entry LIMIT 1")) return false;
 	const int rules = query.next() ? query.value(0).toInt() : Rules;
 	query.finish();
@@ -135,11 +153,9 @@ bool FilmRecord::fill(DataBase *db, const std::function<bool()> &stop)
 		}
 	}
 	const QString films = QString("generictype = %1").arg(FileType::GT_VIDEO);
-	if(!query.exec("SELECT max(id) FROM Entry WHERE " + films) || !query.next()) return false;
-	const DataBase::Id highest = query.value(0).toLongLong();
-	query.finish();
-	if(!query.exec(QString("SELECT 1 FROM Film WHERE entry = %1").arg(highest))) return false;
-	if((highest == 0) || query.next()) return true;
+	// also a gap in between, from an older program that has renamed a file
+	if(!query.exec("SELECT 1 FROM Entry WHERE " + films + " AND NOT EXISTS (SELECT 1 FROM Film WHERE entry = Entry.id) LIMIT 1")) return false;
+	if(!query.next()) return true;
 	query.finish();
 
 	QSqlQuery write = db->newQuery();

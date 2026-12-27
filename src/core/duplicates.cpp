@@ -12,11 +12,12 @@
 #include <numeric>
 
 static const double Similar = 0.9;
-static const int	Better	= FilmTitle::Extended | FilmTitle::DirectorsCut | FilmTitle::FinalCut | FilmTitle::Uncut | FilmTitle::Unrated | FilmTitle::Uncensored | FilmTitle::Special | FilmTitle::Remastered | FilmTitle::Imax;
+static const int	Better	= FilmTitle::Extended | FilmTitle::DirectorsCut | FilmTitle::FinalCut | FilmTitle::Uncut | FilmTitle::Unrated | FilmTitle::Uncensored | FilmTitle::Special;
 
 namespace {
 
-typedef std::array<qint64, 13> Rank;
+typedef std::array<qint64, 17> Rank;
+const int VersionPlace = 7;		// in it
 
 // Who belongs together, so far
 class Sets
@@ -66,13 +67,19 @@ static Rank rankOf(const Duplicates::Film &film, const FilmTitle &title)
 	const QStringList folders = film.folder.toLower().split('/');
 	const QString	  codec = film.codec.isEmpty() ? title.codec : film.codec, audio = film.audio.isEmpty() ? title.audio : film.audio;
 
+	const int version = title.is(Better) ? 2 : title.is(FilmTitle::Cut) ? 0 : 1;
+
 	return {film.failed ? 0 : 1,
 			title.is(FilmTitle::Incomplete) ? 0 : 1,
 			(folders.contains("preview") || folders.contains("previews")) ? 0 : 1,
+			(title.part != 0) ? 0 : 1,
 			title.is(FilmTitle::LineDubbed) ? 0 : 1,
 			title.is(FilmTitle::Recorded) ? 0 : 1,
-			title.is(Better) ? 2 : title.is(FilmTitle::Cut) ? 0 : 1,
+			title.is(FilmTitle::Upscaled) ? 0 : 1,
+			version,
 			resolution(film.width, film.height, title.lines),
+			version,		// if all are equally long
+			title.is(FilmTitle::Remastered | FilmTitle::Imax) ? 1 : 0,
 			codec.isEmpty() ? 2 : codecs.value(codec, 1),		// who says nothing mostly has H.264
 			sounds.value(audio, 0),
 			containers.value(film.name.section('.', -1).toLower(), 0),
@@ -87,6 +94,7 @@ static bool isSameLength(qint64 a, qint64 b, bool exactly)
 
 	// on television a film runs a little faster
 	const double most = exactly ? 1.005 : 1.02;
+	if(exactly) return ratio <= most;		// four minutes more may be another version
 	return (ratio <= most) || ((ratio >= pal / most) && (ratio <= pal * most));
 }
 
@@ -95,9 +103,10 @@ static bool isSameFile(const Duplicates::Film &a, const Duplicates::Film &b)
 	return !a.fingerprint.isEmpty() && (a.fingerprint == b.fingerprint) && (a.size == b.size);
 }
 
-// Both have the same title, or a similar one
-static Duplicates::Level compare(const Duplicates::Film &a, const FilmTitle &x, const Duplicates::Film &b, const FilmTitle &y)
+Duplicates::Level Duplicates::compare(const Film &a, const Film &b)
 {
+	const FilmTitle &x = a.title, &y = b.title;
+
 	if(isSameFile(a, b)) return Duplicates::Same;
 	if((x.is(FilmTitle::ThreeD) != y.is(FilmTitle::ThreeD)) || ((x.part != 0) && (y.part != 0) && (x.part != y.part))) return Duplicates::Different;
 
@@ -106,7 +115,7 @@ static Duplicates::Level compare(const Duplicates::Film &a, const FilmTitle &x, 
 	const bool known = (a.duration > 0) && (b.duration > 0), length = known && isSameLength(a.duration, b.duration, version);
 	// made once more, unless it is as long
 	if((x.year != 0) && (y.year != 0) && (x.year != y.year)) return length ? Duplicates::Possible : Duplicates::Different;
-	if((known ? !length : version) || (x.key != y.key)) return Duplicates::Possible;
+	if((known ? !length : version) || (x.key != y.key) || (x.part != y.part)) return Duplicates::Possible;
 	return (known && (x.year == y.year)) ? Duplicates::Certain : Duplicates::Likely;
 }
 
@@ -121,8 +130,10 @@ static QList<std::pair<QString, QString>> similarPairs(const QStringList &keys, 
 		words.removeIf([](const QString &word) { return small.contains(word); });
 		if(words.isEmpty()) words = key.split(' ');
 		const QString longest = *std::max_element(words.cbegin(), words.cend(), [](const QString &a, const QString &b) { return a.size() < b.size(); });
-		blocks[words.constFirst()] << key;
-		if(longest != words.constFirst()) blocks[longest] << key;
+		// with other numbers it is another film, however alike
+		const QString numbers = "\n" + FilmTitle::numbers(key);
+		blocks[words.constFirst() + numbers] << key;
+		if(longest != words.constFirst()) blocks[longest + numbers] << key;
 	}
 
 	QMap<std::pair<QString, QString>, double> found;
@@ -170,7 +181,7 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 		else						  files.insert({film.fingerprint, film.size}, i);
 	}
 
-	const auto level = [&](qsizetype a, qsizetype b) { return compare(films.at(a), films.at(a).title, films.at(b), films.at(b).title); };
+	const auto level = [&](qsizetype a, qsizetype b) { return compare(films.at(a), films.at(b)); };
 	for(const QList<qsizetype> &same : std::as_const(titles)) {
 		if(stop()) return {};
 		for(qsizetype i = 0; i < same.size(); i++) for(qsizetype k = i + 1; k < same.size(); k++) if((sets.find(same.at(i)) != sets.find(same.at(k))) && (level(same.at(i), same.at(k)) != Different)) sets.join(same.at(i), same.at(k));
@@ -203,6 +214,9 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 	QList<Group> result;
 	for(QList<qsizetype> &list : members) {
 		if(list.size() < 2) continue;
+		// of the same length it is the same version, whatever the name says: the picture counts
+		const auto [shortest, longest] = std::minmax_element(list.cbegin(), list.cend(), [&films](qsizetype a, qsizetype b) { return films.at(a).duration < films.at(b).duration; });
+		if((films.at(*shortest).duration > 0) && isSameLength(films.at(*shortest).duration, films.at(*longest).duration, true)) for(qsizetype i : std::as_const(list)) ranks[i][VersionPlace] = 0;
 		std::sort(list.begin(), list.end(), [&](qsizetype a, qsizetype b) { return (ranks.at(a) != ranks.at(b)) ? (ranks.at(a) > ranks.at(b)) : (a < b); });
 		Group group;
 		const FilmTitle &best = films.at(list.constFirst()).title;
@@ -211,7 +225,10 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 		for(qsizetype i : std::as_const(list)) {
 			// only a third one may connect it with the best
 			const Level found = (i == list.constFirst()) ? Same : qMax(Possible, level(list.constFirst(), i));
-			group.copies << Copy{i, found};
+			// not read so far, or with a better picture than the "best" one: only people can decide
+			const Film &one = films.at(i), &first = films.at(list.constFirst());
+			const bool	unsure = (found != Same) && ((one.duration <= 0) || (first.duration <= 0) || (one.width <= 0) || (first.width <= 0) || (resolution(one.width, one.height, 0) > resolution(first.width, first.height, 0)));
+			group.copies << Copy{i, found, unsure};
 			group.level = qMin(group.level, found);
 		}
 		result << group;

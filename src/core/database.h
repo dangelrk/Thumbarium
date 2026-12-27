@@ -63,6 +63,7 @@ class DataBase
 		bool checkBusy();		// whether it does right now
 		// How long to wait for another program, before open(). Nothing can be cancelled meanwhile.
 		void setPatience(int ms) { mPatience = ms; }
+		int	 patience() const { return mPatience; }
 		bool commit();
 		bool rollback();
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Ronny Krueger
 
+#include "copycheck.h"
 #include "catalogjobs.h"
 #include "catalogreader.h"
 #include "catalogsettings.h"
@@ -54,6 +55,7 @@ class TestCatalog : public QObject
 		void albumCover();
 		void smallPhotosFirst();
 		void filmRecords();
+		void copiesThatStay();
 		void olderCatalog();
 		void settingsByType();
 		void otherSettings();
@@ -403,6 +405,11 @@ void TestCatalog::filmRecords()
 	QVERIFY(FilmRecord::fill(mDB));
 	QCOMPARE(count("SELECT marks FROM Film WHERE key = 'heat 2'"), static_cast<int>(FilmTitle::Uncut));
 
+	// not the last one
+	count("UPDATE Entry SET filename = 'Zorro.mkv' WHERE id = (SELECT min(id) FROM Entry)");
+	QVERIFY(FilmRecord::fill(mDB));
+	QCOMPARE(count("SELECT count(*) FROM Film WHERE key = 'zorro'"), 1);
+
 	// made with older rules
 	count("UPDATE Film SET rules = 0, key = 'x'");
 	QVERIFY(FilmRecord::fill(mDB));
@@ -425,9 +432,79 @@ void TestCatalog::filmRecords()
 	QVERIFY(FilmRecord::setApart(mDB, {{films.at(1), films.at(0)}}, false));
 	QCOMPARE(count("SELECT count(*) FROM FilmApart"), 0);
 	QVERIFY(FilmRecord::setApart(mDB, {{films.at(0), films.at(1)}}, true));
+
+	// somebody else is writing for long: an old catalog opens all the same, only without the tables
+	count("DROP TABLE FilmApart");
+	count("DROP TABLE Film");
+	mDB->close();
+	{
+		DataBase other, late;
+		other.setFile(mFile);
+		QVERIFY(other.init() && other.open());
+		QVERIFY(other.newQuery().exec("DROP TABLE FilmApart") && other.newQuery().exec("DROP TABLE Film") && other.newQuery().exec("BEGIN IMMEDIATE"));
+		QElapsedTimer timer;
+		timer.start();
+		late.setFile(mFile);
+		QVERIFY(late.init() && late.open() && FilmRecord::fill(&late));
+		QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
+		QVERIFY(!FilmRecord::setApart(&late, {{films.at(0), films.at(1)}}, true));		// it would be forgotten
+		QVERIFY(other.newQuery().exec("COMMIT"));
+	}
+	QVERIFY(mDB->open() && FilmRecord::fill(mDB));
+	QVERIFY(FilmRecord::setApart(mDB, {{films.at(0), films.at(1)}}, true));
+	QCOMPARE(count("SELECT count(*) FROM FilmApart"), 1);
 	count("DELETE FROM Entry");
 	QCOMPARE(count("SELECT count(*) FROM Film"), 0);
 	QCOMPARE(count("SELECT count(*) FROM FilmApart"), 0);
+}
+
+// What the catalog calls a copy is not always one
+void TestCatalog::copiesThatStay()
+{
+	QVERIFY(QDir(mSource.path()).mkpath("Movies"));
+	const auto film = [this](const QString &name, const QByteArray &content) { return TestFiles::write(mSource.filePath("Movies/" + name), content); };
+	QByteArray good(400000, 'a'), broken = good;
+	for(qsizetype i = 200000; i < broken.size(); i++) broken[i] = '\0';
+	QVERIFY(film("Alien.avi", good) && film("Alien 720p.avi", good) && film("Heat.avi", good) && film("Heat 720p.avi", broken) && film("Zulu (1964).avi", "1") && film("Zulu.avi", "22") && film("Zulu (2007).avi", "333"));
+	scanSource();
+	// nothing in them can be read as a film, that is not the matter here
+	count("UPDATE Entry SET status = 0, fingerprint = CASE WHEN filename LIKE 'Zulu%' THEN NULL ELSE X'01' END");
+
+	const auto run = [this](const QString &group, const QStringList &removed) {
+		QList<CopyCheck::File> files;
+		QSqlQuery			   query = mDB->newQuery();
+		CopyCheck::Result	   result;
+		query.exec("SELECT id, folder, filename FROM Entry WHERE filename LIKE '" + group + "%' ORDER BY id");
+		QStringList still = removed;
+		while(query.next()) files << CopyCheck::File{{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()}, 1, still.removeOne(query.value(2).toString()), false};
+		query.finish();
+		if(!CopyCheck::run(mDB, files, result)) return QString("failed");
+		result.lost.sort();
+		return result.lost.join('|') + "/" + result.away.join('|');
+	};
+	QCOMPARE(run("Alien", {"Alien.avi"}), QString("/"));
+	QCOMPARE(run("Alien", {"Alien.avi", "Alien 720p.avi"}), QString("Alien 720p.avi|Alien.avi/"));
+	QCOMPARE(run("Heat", {"Heat.avi"}), QString("Heat.avi/"));		// the other one is empty behind the beginning
+	QCOMPARE(run("Zulu", {"Zulu (1964).avi"}), QString("/"));
+	QCOMPARE(run("Zulu", {"Zulu (1964).avi", "Zulu.avi"}), QString("Zulu (1964).avi/"));		// that of 2007 is another film
+	count("UPDATE Entry SET status = " + QString::number(EntryRecord::ES_FAILED) + " WHERE filename = 'Alien 720p.avi'");
+	QCOMPARE(run("Alien", {"Alien.avi"}), QString("Alien.avi/"));
+	count("UPDATE Entry SET status = 0");
+
+	// the same folder once more, as another medium: one file, two entries
+	ScanJob again(mFile, mSource.filePath("Movies"), "Movies again", FolderRecord::FR_HDD);
+	QSignalSpy spy(&again, &Job::finished);
+	again.start();
+	QVERIFY(spy.wait(30000));
+	count("UPDATE Entry SET status = 0, fingerprint = X'01' WHERE filename LIKE 'Alien%'");
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename = 'Alien.avi'"), 2);
+	count("DELETE FROM Entry WHERE filename = 'Alien 720p.avi'");
+	QCOMPARE(run("Alien", {"Alien.avi"}), QString("Alien.avi/"));
+
+	// gone meanwhile, or its disk is
+	count("UPDATE Entry SET fingerprint = X'02' WHERE filename = 'Alien.avi'");
+	QVERIFY(QFile::remove(mSource.filePath("Movies/Heat 720p.avi")));
+	QCOMPARE(run("Heat", {"Heat.avi"}), QString("/Heat.avi"));
 }
 
 // There is no way to take over a catalog of an older version, and it stays as it is

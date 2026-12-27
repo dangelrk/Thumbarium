@@ -22,7 +22,7 @@ etwa mit Dokus und Shows.
 
 | Stufe | Bedingung |
 |---|---|
-| gleiche Datei | Größe und Fingerabdruck gleich, auch bei anderem Namen |
+| gleiche Datei | Größe und Fingerabdruck gleich, auch bei anderem Namen. Der Fingerabdruck kennt nur den Anfang, deshalb wird vor dem Löschen genauer verglichen |
 | sicher | gleicher Titel, Jahr gleich oder überall ohne, Länge passt |
 | wahrscheinlich | gleicher Titel, aber Jahr nur bei einem Teil oder Länge unbekannt |
 | möglich | ähnlicher Titel (Tippfehler), oder gleicher Titel bei anderer Länge, oder anderes Jahr bei gleicher Länge |
@@ -34,9 +34,15 @@ etwa mit Dokus und Shows.
 - Fassungen (Extended, Director's Cut, Open Matte, IMAX ...) sind feste Kennzeichen, egal wie sie
   geschrieben sind. Sie stehen als Tags an den Kacheln, und die Suche nach `open matte` findet auch
   `Open.Matte`. Nennt nur eine Kopie eine andere Fassung, müssen die Längen auf 0,5 % passen.
-- Kürzel wie `UC`, `KF`, `OM` und `SE` gelten nur in Großbuchstaben. Was sonst in Großbuchstaben vor
-  `CUT`, `FASSUNG`, `EDITION` oder `VERSION` steht (`JAPAN FASSUNG`), ist „Other version“. `DOKU`
+- Kürzel wie `UC`, `KF`, `OM` und `SE` gelten nur in Großbuchstaben. Was sonst vor
+  `CUT`, `FASSUNG`, `EDITION` oder `VERSION` steht (`JAPAN FASSUNG`), ist „Other version“, aber nur bei
+  bekannten Wörtern: `Saw III CUT` und `Saw IV CUT` sind zwei Filme. `DOKU`
   gehört zum Titel, denn das ist ein anderer Film.
+- Wörter, die auch in Titeln vorkommen (`English`, `German`, `Complete`, `2.0` ...), zählen nur hinter
+  einer eindeutigen Angabe oder in Großbuchstaben. Sonst wäre `Johnny English` nur „johnny“. Lieber
+  fehlt ein Partner, als dass zwei Filme einer werden.
+- Namen von Kameras und Disks (`IMG_0001`, `VTS_01_1`, `00001`) sind kein Titel, dort zählt nur der
+  Fingerabdruck.
 - Eine längere Fassung (Extended, Director's Cut) ist ein Duplikat, aber nur „möglich“. Meist ist
   sie die, die man behalten will, deshalb steht sie bei der Bewertung vor der Auflösung.
 - `CD1` und `CD2` desselben Films sind keine Partner.
@@ -120,20 +126,25 @@ abschalten, dann ist es eine einfache Liste, in der trotzdem nur Duplikate stehe
 Alles bleibt, wie es ist: Bearbeitungsmodus, Rückfrage, Papierkorb, `OriginalJob` prüft Medium,
 Größe und Datum. Dazu kommt:
 
-- Sind alle Kopien eines Films ausgewählt, sagt die Rückfrage das deutlich und nennt die Titel.
-  Ebenso, wenn nur eine übrig bliebe, die ein anderer Film sein kann. Das gilt in der Ansicht
-  „Doppelte Filme“, anderswo sind die Gruppen nicht bekannt.
+- Vor der Rückfrage sieht `CopyCheck` nach, ob von jeder ausgewählten Datei wirklich eine andere
+  Kopie bleibt: noch im Katalog und auf der Platte, lesbar, mindestens „wahrscheinlich“ derselbe Film
+  wie genau diese Datei, und nicht dieselbe Datei über ein zweites Medium. Bei „gleiche Datei“
+  werden zwölf Stellen bis zum Ende verglichen, denn eine abgebrochene Kopie ist hinten leer. Bleibt
+  keine, sagt die Rückfrage das deutlich und nennt die Dateien. Liegen die anderen Kopien auf Medien,
+  die nicht angeschlossen sind, steht auch das da. Das gilt in der Ansicht „Doppelte Filme“,
+  anderswo sind die Gruppen nicht bekannt.
 - „Alle außer der besten auswählen“ wählt nur aus, für die ausgewählten Gruppen und nie bei
-  „möglich“. Gelöscht wird nichts von selbst.
+  „möglich“, bei einem besseren Bild als dem der „besten“ Kopie oder bei Dateien, die noch nicht
+  eingelesen sind. Gelöscht wird nichts von selbst.
 - Dateien auf Medien, die nicht angeschlossen sind, sind blasser. Löschen lassen sie sich erst,
   wenn die Platte da ist.
 
 ### Welche ist die beste?
 
-Der Reihe nach: lesbar, vollständig, nicht in einem Ordner `preview`, kein Line Dubbed, nicht aus dem
-Fernsehen (HDTV, TVRIP), Fassung
-(Uncut, Extended ... vor ohne Angabe vor Cut), Auflösung, H.265 oder AV1 vor H.264 vor älteren, Ton,
-mkv vor mp4 vor avi. Auflösung, Codec und Ton kommen aus der Datei. Nur wo sie noch nicht gelesen
+Der Reihe nach: lesbar, vollständig, nicht in einem Ordner `preview`, ein ganzer
+Film vor einer CD davon, kein Line Dubbed, nicht aus dem Fernsehen (HDTV, TVRIP), nicht hochgerechnet,
+Fassung (Uncut, Extended ... vor ohne Angabe vor Cut), Auflösung, Remastered oder IMAX, H.265 oder AV1 vor H.264 vor älteren, Ton,
+mkv vor mp4 vor avi. Sind alle gleich lang, ist es dieselbe Fassung, dann zählt die Auflösung zuerst. Auflösung, Codec und Ton kommen aus der Datei. Nur wo sie noch nicht gelesen
 ist, zählt der Name.
 
 ### Kein Duplikat
@@ -160,7 +171,7 @@ mit dem Zeichen ≠, und „Doch ein Duplikat“ nimmt es zurück.
   Es jedes Mal neu zu ermitteln, dauert bei 64.786 Videos 1,2 Sekunden, auf langsamen Rechnern 7.
   Vorhandene Kataloge bekommen sie beim ersten Öffnen. `user_version` bleibt 5: Ältere Programme
   kennen die Tabelle nicht, und ein Trigger entfernt den Eintrag, wenn sie eine Datei umbenennen.
-  Fehlt ein Eintrag, gilt der Name selbst. Erkennt `FilmTitle` künftig etwas anders, muss `Rules`
+  Was fehlt, wird beim nächsten Öffnen ergänzt. Erkennt `FilmTitle` künftig etwas anders, muss `Rules`
   in `filmrecord.cpp` erhöht werden, dann wird alles neu eingetragen.
 - SQLite sortiert alle Filme aus, deren Titel und Fingerabdruck nur einmal vorkommen. Geladen
   werden nur die übrigen. Gemessen mit 64.786 Videos: 0,13 Sekunden, gedrosselt 0,33, rund 5 MB.

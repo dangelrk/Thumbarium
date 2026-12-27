@@ -36,6 +36,7 @@ class DuplicatesWin : public QDialog
 		QPlainTextEdit *mExceptions;
 		QCheckBox	   *mSimilar;
 		QCheckBox	   *mApart;
+		QList<Qt::CheckState> mStates;		// of all folders, as they are shown
 		QLabel		   *mCount;
 
 		void addChildren(QTreeWidgetItem *item, int node);

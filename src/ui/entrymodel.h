@@ -11,6 +11,7 @@
 #include <QPixmap>
 #include <QRegularExpression>
 
+#include "copycheck.h"
 #include "catalogreader.h"
 #include "duplicatechoice.h"
 #include "duplicates.h"
@@ -58,6 +59,7 @@ class EntryModel : public QAbstractListModel
 			int					group  = 0;			// the same for all copies, 0: none
 			Duplicates::Level	level  = Duplicates::Different;		// compared with the best copy
 			bool				best   = false;
+			bool				unsure = false;		// not read so far, or with a better picture than the best
 			bool				apart  = false;		// somebody has marked it as different
 			bool				shaded = false;		// every other group, as they are sorted
 
@@ -154,8 +156,8 @@ class EntryModel : public QAbstractListModel
 		};
 		bool		 isDuplicates() const { return mFilter.type == DuplicateFilms; }
 		DuplicateSum duplicateSum() const;
-		// Films of which nothing certain would be left without these files
-		QStringList	 lostWithout(const QSet<DataBase::Id> &files) const;
+		// All copies of the films these files belong to, to look what is left without them
+		QList<CopyCheck::File> copies(const QSet<DataBase::Id> &files) const;
 		// Each of these files with all others of its group, or with each other if it is the whole group
 		QList<std::pair<EntryRef, EntryRef>> pairs(const QSet<DataBase::Id> &files) const;
 		// Rows of all copies but the best, of these groups or of all; none that may be another film

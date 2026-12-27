@@ -10,7 +10,7 @@
 // The rest is about this copy and only a hint, the file itself knows better.
 struct FilmTitle {
 	QString title;			// for people, without what is about the copy
-	QString key;			// the same for all ways to write it; empty: the name has no title
+	QString key;			// the same for all ways to write it; empty: the name has no title, or it comes from a camera
 	int		year = 0;		// 0: unknown
 	int		part = 0;		// of a film on several CDs
 
@@ -30,8 +30,9 @@ struct FilmTitle {
 		OpenMatte	 = 0x1000,
 		ThreeD		 = 0x2000,
 		LineDubbed	 = 0x4000,		// sound recorded in a cinema
-		Recorded	 = 0x8000,		// from television or a tape, or copied badly
+		Recorded	 = 0x8000,		// from television or a tape
 		Incomplete	 = 0x10000,
+		Upscaled	 = 0x40000,		// more pixels, but not more to see
 		Other		 = 0x20000,		// for another country, by a fan ...
 		// these may be longer or shorter than others
 		Versions	 = Extended | DirectorsCut | FinalCut | Uncut | Unrated | Uncensored | Special | FanCut | Theatrical | Cut | Other
@@ -49,5 +50,6 @@ struct FilmTitle {
 	static int searched(const QString &text);
 
 	bool isNumber() const;		// "300" is a film, but "101" next to "102" is not
+	static QString numbers(const QString &key);		// "rocky 2" and "rocky 3" are never similar
 	static double similarity(const QString &key, const QString &other);
 };

@@ -1267,6 +1267,8 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	query.addBindValue(task.name);
 	if(!query.exec()) return false;
 	if(query.numRowsAffected() == 0) return true;		// another program removed it
+	// its name did not say that it is a film
+	if((result.type == FileType::GT_VIDEO) && (task.type != FileType::GT_VIDEO) && !FilmRecord::store(&db, task.id, task.name)) return false;
 
 	// Nobody knows what is in it now, so what is known from before stays. The file may
 	// even be gone for good, then nothing else is left of it.

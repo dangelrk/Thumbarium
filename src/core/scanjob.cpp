@@ -3,7 +3,6 @@
 
 #include "scanjob.h"
 
-#include "comicreader.h"
 #include "database.h"
 #include "drive.h"
 #include "entrydetail.h"
@@ -15,6 +14,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QReadWriteLock>
+#include <QScopeGuard>
 #include <QSqlError>
 #include <QStorageInfo>
 #include <QThreadPool>
@@ -1600,6 +1600,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	QList<bool>			finished(tasks.size(), false);
 	QMutex				mutex;
 	QString				current;
+	QList<qsizetype>	busy;			// being read, the latest last
 	qint64				count  = 0;
 	double				effortDone = 0.0;
 	int					errors = 0;
@@ -1611,26 +1612,29 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	const auto start = [&](qsizetype i) {
 		pool.start([&, i] {
 			if(isCancelled()) return;
-			{
+			const auto begun = [&, i] {
 				QMutexLocker lock(&mutex);
-				current = tasks.at(i).path;
-			}
+				busy.removeAll(i);
+				busy << i;
+			};
+			begun();
+			const auto over = qScopeGuard([&, i] {
+				QMutexLocker lock(&mutex);
+				busy.removeAll(i);
+			});
 
 			// these are in memory as a whole, several at once could be too much
 			static QMutex			 largeFile;
 			std::unique_lock<QMutex> turn(largeFile, std::defer_lock);
 			const FileType::Generic	 type  = tasks.at(i).type;
 			const QString			 file  = FolderListing::filePath(mPath, tasks.at(i).path);
-			// one without an ending may turn out to be a photo
-			const bool				 whole = (type == FileType::GT_DOCUMENT) || (type == FileType::GT_COMIC) || (type == FileType::GT_FONT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_UNKNOWN);
-			qint64					 size  = whole ? QFileInfo(file).size() : 0;
-			// of a comic in a ZIP file only one page; a rotating disk reads one file at a time anyway
-			if((type == FileType::GT_COMIC) && (size > LargeFile) && !mRotating) {
-				QFile comic(file);
-				if(comic.open(QIODevice::ReadOnly) && !ComicReader::isRar(comic.read(8))) size = 0;
-			}
+			// of a comic only one page is read. One without an ending may turn out to be a photo
+			const bool				 whole = (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_UNKNOWN);
+			const qint64			 size  = whole ? QFileInfo(file).size() : 0;
 			const auto				 alone = [&] {
-				while(!turn.owns_lock() && !turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return false;
+				if(turn.owns_lock()) return true;
+				while(!turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return false;
+				begun();		// it was only waiting before
 				return true;
 			};
 			if((size > LargeFile) && !alone()) return;
@@ -1666,6 +1670,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			if(mRotating) {
 				options.begin = [&] {
 					while(!mDrive->tryLock(100)) if(isCancelled()) return false;
+					begun();
 					timer.restart();
 					return true;
 				};
@@ -1688,10 +1693,59 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	};
 	for(qsizetype i = 0; i < tasks.size(); i++) start(i);
 
+	// What is done already, as a single large file may hold up the others for minutes.
+	// Music waits for the end: its files share their pictures.
+	QList<bool>	  stored(tasks.size(), false);
+	QElapsedTimer sinceStored;
+	bool		  canStore = true;
+	const auto	  storeSome = [&] {
+		QList<qsizetype> ready;
+		{
+			QMutexLocker lock(&mutex);
+			for(qsizetype i = 0; i < tasks.size(); i++) {
+				const FileType::Generic type = tasks.at(i).type;
+				if(!finished.at(i) || stored.at(i) || (type == FileType::GT_AUDIO) || (type == FileType::GT_UNKNOWN)) continue;
+				if(!results.at(i).unread && results.at(i).coverKey.isEmpty()) ready << i;
+			}
+		}
+		// without the medium the results mean nothing, see below
+		if(ready.isEmpty() || !isMediumThere()) return;
+		canStore = attempt(db, true, [&] {
+			for(qsizetype i : std::as_const(ready)) if(!store(db, tasks.at(i), results.at(i))) return false;
+			return true;
+		});
+		if(!canStore) return;		// tried once more at the end, that tells what is wrong
+
+		QMutexLocker lock(&mutex);
+		for(qsizetype i : std::as_const(ready)) {
+			const MediaResult &result = results.at(i);
+			const double	   size	  = result.partial ? SmallEffort : effort(tasks.at(i).type);
+			stored[i]	= true;
+			effortDone -= size;
+			done	   += size;
+			if(!result.partial || (mPhotos == SmallOnly)) {
+				count--;
+				mState.count++;
+			}
+			if(!result.ok) {
+				errors--;
+				mState.errors++;
+			}
+		}
+		lock.unlock();
+		emit this->stored();
+	};
+
 	JobProgress state = mState;
 	const auto	wait  = [&] {
+		sinceStored.start();
 		while(!pool.waitForDone(100)) {
+			if(canStore && !isCancelled() && (sinceStored.elapsed() >= mStoreInterval)) {
+				storeSome();
+				sinceStored.start();
+			}
 			QMutexLocker lock(&mutex);
+			if(!busy.isEmpty()) current = tasks.at(busy.constLast()).path;
 			state.item	   = current;
 			state.count	   = mState.count + count;
 			state.errors   = mState.errors + errors;
@@ -1711,7 +1765,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	QList<qsizetype> again;
 	for(qsizetype i = 0; !mLost && (i < tasks.size()); i++) {
 		const MediaResult &result = results.at(i);
-		if(!finished.at(i) || !result.unread || (mOptical && !result.fingerprint.isEmpty())) continue;
+		if(!finished.at(i) || stored.at(i) || !result.unread || (mOptical && !result.fingerprint.isEmpty())) continue;
 		again << i;
 		finished[i] = false;
 		effortDone -= result.partial ? SmallEffort : effort(tasks.at(i).type);
@@ -1745,6 +1799,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 
 	const bool ok = attempt(db, true, [&] {
 		for(qsizetype i = 0; i < tasks.size(); i++) {
+			if(stored.at(i)) continue;
 			if(!(finished.at(i) ? store(db, tasks.at(i), results.at(i)) : setStatus(db, {tasks.at(i)}, waiting(tasks.at(i).status)))) return false;
 		}
 		return true;
@@ -1757,7 +1812,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	mState.item		 = current;
 	mState.fraction	 = (total > 0.0) ? done / total : 1.0;
 	report(mState);
-	emit stored();
+	emit this->stored();
 
 	return isCancelled() ? Cancelled : Succeeded;
 }

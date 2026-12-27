@@ -868,6 +868,18 @@
     <context>
         <name>JobsWin</name>
         <message>
+            <source>Current file</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Unreadable files ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Which files of this medium could not be read, and why</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Waiting for the medium, please connect it</source>
             <translation type="unfinished"></translation>
         </message>
@@ -970,6 +982,10 @@
     </context>
     <context>
         <name>MainWin</name>
+        <message>
+            <source>Sho&amp;w unreadable files ...</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>Waiting for the medium "%1", please connect it</source>
             <translation type="unfinished"></translation>
@@ -3112,6 +3128,60 @@
         <message>
             <source>Further suffixes:</source>
             <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>UnreadableWin</name>
+        <message>
+            <source>Unreadable files</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Reason</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Folder</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Copy list</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>No access to this folder</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Unknown</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Looking in the catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Only the first %1 unreadable files are shown.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>No unreadable files</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message numerus="yes">
+            <source>%n unreadable file(s)</source>
+            <translation>
+                <numerusform>%n unreadable file</numerusform>
+                <numerusform>%n unreadable files</numerusform>
+            </translation>
         </message>
     </context>
 </TS>

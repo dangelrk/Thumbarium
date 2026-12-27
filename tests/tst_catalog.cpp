@@ -120,6 +120,7 @@ class TestCatalog : public QObject
 		void contentOnly();
 		void newBeforeOutdated();
 		void preferredFolder();
+		void storedInBetween();
 		void manyFolders();
 		void lockedFileIsReadLater();
 		void cancelledFilm();
@@ -2765,6 +2766,37 @@ void TestCatalog::newBeforeOutdated()
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 200);
 	QCOMPARE(count("SELECT count(*) FROM Detail WHERE width = 2000"), 145);
 	QCOMPARE(count("SELECT count(*) FROM Preview"), 400);
+}
+
+// What is done can be seen before the whole portion is, and counts only once
+void TestCatalog::storedInBetween()
+{
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(6000, 4000), "JPG");
+	for(int i = 0; i < 12; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("%1.jpg").arg(i)), jpeg));
+	QVERIFY(TestFiles::write(mSource.filePath("bad.jpg"), "nothing"));
+	ScanJob job(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	job.setThreads(1);
+	job.setStoreInterval(0);
+	int	 times = 0;
+	bool between = false;
+	JobProgress last;
+	connect(&job, &ScanJob::stored, &job, [&] {
+		times++;
+		DataBase other;			// this is the thread of the job
+		other.setFile(mFile);
+		if(!other.init() || !other.open()) return;
+		QSqlQuery query = other.newQuery();
+		if(query.exec("SELECT sum(status = 0), sum(status = 2) FROM Entry") && query.next()) between = between || ((query.value(0).toInt() > 0) && (query.value(1).toInt() > 0));
+	}, Qt::DirectConnection);
+	connect(&job, &Job::progress, &job, [&last](const JobProgress &state) { last = state; }, Qt::DirectConnection);
+	QCOMPARE(run(job), Job::Succeeded);
+	QVERIFY(between);
+	QVERIFY(times > 2);
+	QCOMPARE(job.failedFiles(), 1);
+	QVERIFY(last.count <= 13);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 12);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 3"), 1);
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 12);
 }
 
 void TestCatalog::preferredFolder()

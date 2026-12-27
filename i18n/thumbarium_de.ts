@@ -868,6 +868,18 @@
     <context>
         <name>JobsWin</name>
         <message>
+            <source>Current file</source>
+            <translation>Aktuelle Datei</translation>
+        </message>
+        <message>
+            <source>Unreadable files ...</source>
+            <translation>Unlesbare Dateien ...</translation>
+        </message>
+        <message>
+            <source>Which files of this medium could not be read, and why</source>
+            <translation>Welche Dateien dieses Mediums sich nicht lesen ließen, und warum</translation>
+        </message>
+        <message>
             <source>Waiting for the medium, please connect it</source>
             <translation>Wartet auf das Medium, bitte anschließen</translation>
         </message>
@@ -970,6 +982,10 @@
     </context>
     <context>
         <name>MainWin</name>
+        <message>
+            <source>Sho&amp;w unreadable files ...</source>
+            <translation>Unlesbare Dateien an&amp;zeigen ...</translation>
+        </message>
         <message>
             <source>Waiting for the medium "%1", please connect it</source>
             <translation>Wartet auf das Medium „%1“, bitte anschließen</translation>
@@ -3112,6 +3128,60 @@
         <message>
             <source>Further suffixes:</source>
             <translation>Weitere Endungen:</translation>
+        </message>
+    </context>
+    <context>
+        <name>UnreadableWin</name>
+        <message>
+            <source>Unreadable files</source>
+            <translation>Unlesbare Dateien</translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation>Datei</translation>
+        </message>
+        <message>
+            <source>Reason</source>
+            <translation>Grund</translation>
+        </message>
+        <message>
+            <source>Folder</source>
+            <translation>Ordner</translation>
+        </message>
+        <message>
+            <source>Copy list</source>
+            <translation>Liste kopieren</translation>
+        </message>
+        <message>
+            <source>No access to this folder</source>
+            <translation>Kein Zugriff auf diesen Ordner</translation>
+        </message>
+        <message>
+            <source>Unknown</source>
+            <translation>Unbekannt</translation>
+        </message>
+        <message>
+            <source>Looking in the catalog ...</source>
+            <translation>Sucht im Katalog ...</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read.</source>
+            <translation>Der Katalog lässt sich nicht lesen.</translation>
+        </message>
+        <message>
+            <source>Only the first %1 unreadable files are shown.</source>
+            <translation>Nur die ersten %1 unlesbaren Dateien werden gezeigt.</translation>
+        </message>
+        <message>
+            <source>No unreadable files</source>
+            <translation>Keine unlesbaren Dateien</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n unreadable file(s)</source>
+            <translation>
+                <numerusform>%n unlesbare Datei</numerusform>
+                <numerusform>%n unlesbare Dateien</numerusform>
+            </translation>
         </message>
     </context>
 </TS>

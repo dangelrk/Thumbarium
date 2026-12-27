@@ -23,8 +23,9 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   im Katalog und zu finden, der Inhalt wird danach im Hintergrund gelesen, lässt sich
   anhalten und später fortsetzen, und verschwindet das Laufwerk, wartet Thumbarium
 - mehrere Medien auf einmal vormerken: Auf verschiedenen Laufwerken werden sie gleichzeitig
-  gelesen, auf demselben nacheinander. Das Fenster „Aufträge“ zeigt sie alle, und die Zahl der
-  Threads lässt sich je Auftrag einstellen
+  gelesen, auf demselben nacheinander. Das Fenster „Aufträge“ zeigt sie alle mit der
+  Datei, die gerade gelesen wird, und die Zahl der Threads lässt sich je Auftrag einstellen
+- nach dem Einlesen eine Liste der Dateien, die sich nicht lesen ließen, mit dem Grund
 - alles in einer einzigen Katalogdatei (`*.thumbarium`, SQLite), die man
   kopieren und mitnehmen kann
 - auf Wunsch mit Passwort: Bilder und persönliche Angaben (Kamera, Ort, Titel,

@@ -30,6 +30,7 @@
 #include "statisticswin.h"
 #include "tagcolorswin.h"
 #include "thumbnailrecord.h"
+#include "unreadablewin.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -154,6 +155,8 @@ void MainWin::createActions()
 	mAdd	  = action(tr("&Add medium ..."), QKeySequence("Ctrl+Shift+N"), &MainWin::addMedium);
 	mRefresh  = action(tr("&Refresh medium"), QKeySequence("F5"), &MainWin::refreshMedium);
 	mRetry	  = action(tr("Read &unreadable files again"), QKeySequence(), &MainWin::retryFailed);
+	mShowFailed = action(tr("Sho&w unreadable files ..."), QKeySequence(), &MainWin::showMediumUnreadable);
+	mShowFailed->setObjectName("showUnreadable");
 	mEdit	  = action(tr("Re&name medium or change its type ..."), QKeySequence("F2"), &MainWin::editMedium);
 	mMediumStatistics = action(tr("&Statistics of this medium ..."), QKeySequence("Ctrl+Shift+I"), &MainWin::showMediumStatistics);
 	mJobs	  = action(tr("&Jobs ..."), QKeySequence("Ctrl+J"), &MainWin::showJobs);
@@ -250,7 +253,7 @@ void MainWin::createActions()
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
 	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
-	mediumMenu->addActions({mAdd, mRefresh, mRetry, mJobs, mEdit, mMediumStatistics, mRemove});
+	mediumMenu->addActions({mAdd, mRefresh, mShowFailed, mRetry, mJobs, mEdit, mMediumStatistics, mRemove});
 	mediumMenu->addSeparator();
 	mediumMenu->addActions({mEditMode, mSelectSurplus, mApart, mTogetherAgain, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mediumMenu->setToolTipsVisible(true);
@@ -370,7 +373,7 @@ void MainWin::createWidgets()
 	mTree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
 	mTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	mTree->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mTree->addActions({mRefresh, mRetry, mEdit, mMediumStatistics, mRemove});
+	mTree->addActions({mRefresh, mShowFailed, mRetry, mEdit, mMediumStatistics, mRemove});
 	connect(mTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::folderChanged);
 	connect(mTree, &QTreeView::expanded, this, [this](const QModelIndex &index) { mExpanded << index.data(FolderModel::IdRole).toLongLong(); });
 	connect(mTree, &QTreeView::collapsed, this, [this](const QModelIndex &index) { mExpanded.remove(index.data(FolderModel::IdRole).toLongLong()); });
@@ -539,8 +542,8 @@ void MainWin::createWidgets()
 	connect(mJobBar, &JobBar::listRequested, this, &MainWin::showJobs);
 	// the button there means everything, or else the next one would start at once
 	connect(mJobBar, &JobBar::pauseRequested, this, [this] { mQueue->setAll(ScanOrder::Waiting, ScanOrder::Paused); });
-	connect(mJobBar, &JobBar::described, this, [this](const Job *job, const QString &text, double fraction) {
-		for(const Active &one : std::as_const(mActive)) if((one.job == job) && (one.order != 0)) mQueue->showProgress(one.order, text, fraction);
+	connect(mJobBar, &JobBar::described, this, [this](const Job *job, const QString &text, const QString &item, double fraction) {
+		for(const Active &one : std::as_const(mActive)) if((one.job == job) && (one.order != 0)) mQueue->showProgress(one.order, text, item, fraction);
 	});
 	connect(mQueue, &ScanQueue::changed, this, [this] {
 		mJobBar->setWaiting(mQueue->count(ScanOrder::Waiting));
@@ -636,6 +639,7 @@ void MainWin::updateActions()
 	mAdd->setEnabled(open && scans);
 	mRefresh->setEnabled(medium && scans);
 	mRetry->setEnabled(medium && scans);
+	mShowFailed->setEnabled(medium);
 	mJobs->setEnabled(open);
 	mEdit->setEnabled(medium && idle);
 	mMediumStatistics->setEnabled(medium);
@@ -780,6 +784,8 @@ void MainWin::replaceCatalog(DataBase *db)
 
 	mEntries->setReaders(nullptr, nullptr, nullptr);
 	mDetail->clear();
+	delete mUnreadableWin;
+	mUnreadableWin = nullptr;
 	mReaders.reset();
 	mWriting = 0;
 	mDB		 = db;
@@ -2414,6 +2420,7 @@ void MainWin::startOrder(const ScanOrder &order)
 		if(isNew) changed.token = token;		// remembered before it is in the catalog
 		changed.state = ScanOrder::Running;
 		changed.text.clear();
+		changed.item.clear();
 		changed.fraction = -1.0;
 	});
 	const bool isNew = (order.medium == 0);
@@ -2421,18 +2428,20 @@ void MainWin::startOrder(const ScanOrder &order)
 	active.job		= job;
 	active.order	= number;
 	active.disks	= order.disks;
-	active.finished = [this, job, name, isNew, choose, medium = order.medium, retry = order.retryFailed] {
-		const auto &summary = job->summary();
+	active.finished = [this, job, number, name, isNew, choose, medium = order.medium, retry = order.retryFailed] {
+		const auto		&summary = job->summary();
+		const ScanOrder *done	 = mQueue->find(number);		// also what was found before it was paused
 		if(mCloseAfterJob) return;
+		if((job->result() == Job::Succeeded) && ((((done != nullptr) ? done->failed : job->failedFiles()) > 0) || (isNew && !summary.unreadable.isEmpty()))) {
+			showUnreadable(job->medium(), name, summary.unreadable, false);
+		}
 		if(!isNew) {
 			if(*choose) QTimer::singleShot(0, this, [this, medium, name, retry] { refresh(medium, name, retry, true); });
 			if(job->result() != Job::Cancelled) statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
 			return;
 		}
 		if(job->result() == Job::Cancelled) return;		// the status bar offers to continue
-		const QString text = resultText(*job, true);
-		if(((job->failedFiles() > 0) || !summary.unreadable.isEmpty()) && !isListed()) QMessageBox::warning(this, job->title(), text);
-		else statusBar()->showMessage(text.section('\n', 0, 0), 10000);
+		statusBar()->showMessage(resultText(*job, true).section('\n', 0, 0), 10000);
 	};
 	run(active);
 	shareProcessor();
@@ -2471,6 +2480,7 @@ bool MainWin::orderFinished(const Active &active)
 	}
 	mQueue->change(number, [&](ScanOrder &changed) {
 		changed.disks.clear();
+		changed.failed += job->failedFiles();
 		if(job->medium() != 0) {
 			changed.medium = job->medium();
 			changed.token  = job->token();
@@ -2529,6 +2539,10 @@ void MainWin::showJobs()
 		mJobsWin->setObjectName("jobsWindow");
 		connect(mJobsWin, &JobsWin::pauseRequested, this, &MainWin::pauseOrder);
 		connect(mJobsWin, &JobsWin::continueRequested, this, &MainWin::continueOrder);
+		connect(mJobsWin, &JobsWin::unreadableRequested, this, [this](quint64 number) {
+			const ScanOrder *order = mQueue->find(number);
+			if((order != nullptr) && (order->medium != 0)) showUnreadable(order->medium, order->name, {}, true);
+		});
 		connect(mJobsWin, &JobsWin::parallelChanged, this, &MainWin::startNext);
 		connect(mJobsWin, &JobsWin::threadsChanged, this, [this](quint64 number, int threads) {
 			mQueue->change(number, [threads](ScanOrder &changed) { changed.threads = threads; });
@@ -2573,6 +2587,7 @@ void MainWin::closeEvent(QCloseEvent *event)
 	settings.setValue("keepTogether", mTogether->isChecked());
 	settings.setValue("enlargePreview", mEnlarge->isChecked());
 	if(mJobsWin != nullptr) mJobsWin->close();
+	if(mUnreadableWin != nullptr) mUnreadableWin->close();
 	mQueue->setAll(ScanOrder::Waiting, ScanOrder::Paused);		// nothing starts any more, they are remembered
 	event->accept();
 }
@@ -2716,6 +2731,38 @@ void MainWin::retryFailed()
 	QString			   name;
 	const DataBase::Id medium = currentMedium(&name);
 	refresh(medium, name, true);
+}
+
+void MainWin::showMediumUnreadable()
+{
+	QString			   name;
+	const DataBase::Id medium = currentMedium(&name);
+	if(medium != FolderRecord::TopLevel) showUnreadable(medium, name, {}, true);
+}
+
+// Not a dialog that has to be closed first: other media may still be read
+void MainWin::showUnreadable(DataBase::Id medium, const QString &name, const QStringList &folders, bool asked)
+{
+	if(mReaders == nullptr) return;
+	if(mUnreadableWin == nullptr) {
+		mUnreadableWin = new UnreadableWin(this);
+		mUnreadableWin->setObjectName("unreadableWindow");
+	}
+	if(!mUnreadableWin->isVisible() || asked) mUnreadableWin->clear();
+	mUnreadableWin->add(medium, name, folders);
+
+	mReaders->slow.add([window = QPointer<UnreadableWin>(mUnreadableWin), medium](const CatalogReader::Reading &reading) {
+		UnreadableWin::Files files;
+		if(!UnreadableWin::load(reading.db, medium, files)) return false;
+		reading.deliver([window, medium, files] { if(window != nullptr) window->setFiles(medium, files); });
+		return true;
+	}, [window = QPointer<UnreadableWin>(mUnreadableWin), medium] { if(window != nullptr) window->setFailed(medium); });
+
+	// it must not take away the keyboard while somebody types
+	mUnreadableWin->setAttribute(Qt::WA_ShowWithoutActivating, !asked);
+	mUnreadableWin->show();
+	mUnreadableWin->raise();
+	if(asked) mUnreadableWin->activateWindow();
 }
 
 // The medium is given: the selection may be another one by the time it asks again

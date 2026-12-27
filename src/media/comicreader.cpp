@@ -13,6 +13,9 @@
 
 #include <memory>
 
+static const qint64 MostExcerpt = 1024LL * 1024 * 1024;		// only solid ones can need so much
+static const qint64 MaxHead		= 16 * 1024 * 1024;			// comments and the like
+
 namespace {
 
 struct Closer {
@@ -99,6 +102,265 @@ QByteArray ComicReader::readZip(QIODevice *device, MediaResult &result, const St
 	const QByteArray page = zip.content(first, MaxPage);
 	if(page.isEmpty()) result.error = QCoreApplication::translate("MediaReader", "The comic is damaged or of a kind that cannot be read");
 	return page;
+}
+
+namespace {
+
+// A part of a RAR file: its header, and what belongs to it
+struct Block {
+	enum Kind {
+		Other,
+		Main,
+		File,
+		Locked,
+		End
+	};
+	Kind	kind   = Other;
+	qint64	header = 0;			// so many bytes
+	quint64 data   = 0;			// behind it
+	QString name;				// of a file, empty for a folder
+	bool	solid  = false;		// needs the files before it
+	bool	part   = false;		// the rest is in another volume
+};
+
+// Numbers of a RAR header one after the other; once it is too short everything is 0
+class Fields
+{
+	public:
+		explicit Fields(const QByteArray &data, qsizetype at) : mData(data), mAt(at) {}
+
+		bool	  isGood() const { return mGood; }
+		qsizetype at() const { return mAt; }
+
+		quint64 number(int bytes)
+		{
+			quint64 value = 0;
+			if(!has(bytes)) return 0;
+			for(int i = 0; i < bytes; i++) value |= static_cast<quint64>(static_cast<uchar>(mData.at(mAt++))) << (8 * i);
+			return value;
+		}
+		// 7 bits in each byte, as in RAR 5
+		quint64 variable()
+		{
+			quint64 value = 0;
+			for(int shift = 0; shift < 64; shift += 7) {
+				if(!has(1)) return 0;
+				const uchar byte = static_cast<uchar>(mData.at(mAt++));
+				value |= static_cast<quint64>(byte & 0x7f) << shift;
+				if(!(byte & 0x80)) return value;
+			}
+			mGood = false;
+			return 0;
+		}
+		QByteArray text(quint64 bytes)
+		{
+			if((bytes > static_cast<quint64>(mData.size())) || !has(static_cast<qsizetype>(bytes))) return QByteArray();
+			const QByteArray result = mData.mid(mAt, static_cast<qsizetype>(bytes));
+			mAt += result.size();
+			return result;
+		}
+
+	private:
+		const QByteArray &mData;
+		qsizetype		  mAt;
+		bool			  mGood = true;
+
+		bool has(qsizetype bytes)
+		{
+			mGood = mGood && (mData.size() - mAt >= bytes);
+			return mGood;
+		}
+};
+
+} // namespace
+
+// The name of a file in RAR 4: for old programs, and behind a zero the difference to Unicode
+static QString rar4Name(const QByteArray &data, bool unicode)
+{
+	const qsizetype zero = data.indexOf('\0');
+	if(!unicode) return QString::fromLatin1((zero < 0) ? data : data.left(zero));		// the order is still right
+	if(zero < 0) return QString::fromUtf8(data);
+
+	const auto byte = [&data](qsizetype at) { return (at < data.size()) ? static_cast<uchar>(data.at(at)) : uchar(0); };
+	QString	   name;
+	qsizetype  at	 = zero + 1;
+	const int  high	 = byte(at++) << 8;
+	int		   flags = 0, bits = 0;
+	while((at < data.size()) && (name.size() < data.size())) {
+		if(bits == 0) {
+			flags = byte(at++);
+			bits  = 8;
+			if(at >= data.size()) break;
+		}
+		bits -= 2;
+		switch((flags >> bits) & 3) {
+			case 0: name += QChar(byte(at++)); break;
+			case 1: name += QChar(high | byte(at++)); break;
+			case 2:
+				name += QChar(byte(at) | (byte(at + 1) << 8));
+				at += 2;
+				break;
+			case 3: {		// the same as in the old name
+				const int length = byte(at++);
+				const int more	 = (length & 0x80) ? byte(at++) : 0;
+				for(int i = 0; (i < (length & 0x7f) + 2) && (name.size() < data.size()); i++) {
+					const int old = (name.size() < zero) ? byte(name.size()) : 0;
+					name += QChar((length & 0x80) ? (high | ((old + more) & 0xff)) : old);
+				}
+				break;
+			}
+		}
+	}
+	return name;
+}
+
+static bool readRar4(QIODevice *device, Block &block)
+{
+	QByteArray header = device->read(7);
+	Fields	   start(header, 2);
+	const int  type = static_cast<int>(start.number(1)), flags = static_cast<int>(start.number(2)), size = static_cast<int>(start.number(2));
+
+	if(!start.isGood() || (size < 7)) return false;
+	header += device->read(size - 7);
+	if(header.size() != size) return false;
+	block.header = size;
+
+	Fields fields(header, 7);
+	switch(type) {
+		case 0x73:
+			block.kind = (flags & 0x80) ? Block::Locked : Block::Main;
+			return true;
+		case 0x7b:
+			block.kind = Block::End;
+			return true;
+		case 0x74:
+		case 0x7a: {
+			block.data = fields.number(4);
+			fields.text(4 + 1 + 4 + 4 + 1 + 1);		// size, system, checksum, time, version, method
+			const quint64 length = fields.number(2);
+			fields.number(4);
+			if(flags & 0x100) {
+				block.data |= fields.number(4) << 32;
+				fields.number(4);
+			}
+			const QByteArray name = fields.text(length);
+			if(!fields.isGood()) return false;
+			if(type == 0x7a) return true;
+			block.kind	= Block::File;
+			block.solid = flags & 0x10;
+			block.part	= flags & 0x03;
+			if((flags & 0xe0) != 0xe0) block.name = rar4Name(name, flags & 0x200);
+			return true;
+		}
+		default:
+			if(flags & 0x8000) block.data = fields.number(4);
+			return fields.isGood();
+	}
+}
+
+static bool readRar5(QIODevice *device, Block &block)
+{
+	QByteArray	  header = device->peek(4 + 10);
+	Fields		  start(header, 4);
+	const quint64 size = start.variable();
+
+	if(!start.isGood() || (size == 0) || (size > 2 * 1024 * 1024)) return false;
+	block.header = start.at() + static_cast<qint64>(size);
+	header		 = device->read(block.header);
+	if(header.size() != block.header) return false;
+
+	Fields		  fields(header, start.at());
+	const quint64 type = fields.variable(), flags = fields.variable();
+	if(flags & 1) fields.variable();		// more behind the name
+	if(flags & 2) block.data = fields.variable();
+	if(type == 1) block.kind = Block::Main;
+	if(type == 4) block.kind = Block::Locked;
+	if(type == 5) block.kind = Block::End;
+	if(type != 2) return fields.isGood();
+
+	const quint64 kind = fields.variable();
+	fields.variable();						// size
+	fields.variable();						// attributes
+	if(kind & 2) fields.number(4);			// time
+	if(kind & 4) fields.number(4);			// checksum
+	block.kind	= Block::File;
+	block.solid = fields.variable() & 0x40;
+	block.part	= flags & 0x18;
+	fields.variable();						// system
+	const QByteArray name = fields.text(fields.variable());
+	if(!(kind & 1)) block.name = QString::fromUtf8(name);
+	return fields.isGood();
+}
+
+ComicReader::Excerpt ComicReader::excerptRar(QIODevice *device, const StopFunction &stop, const std::function<bool()> &large)
+{
+	struct Place {
+		qint64 group = 0;		// where the files begin that it needs
+		qint64 end	 = 0;
+		bool   part	 = false;
+	};
+	Excerpt			 result;
+	QStringList		 names;
+	QList<Place>	 places;
+	qint64			 group = 0, files = 0;		// the first file
+	const qint64	 size  = device->size();
+
+	if(!device->seek(0)) return result;
+	const bool isNew = (device->peek(8) == QByteArray("Rar!\x1a\x07\1\0", 8));
+	for(qint64 at = isNew ? 8 : 7; !stop();) {
+		if(at == size) {		// old ones may have no end
+			result.complete = true;
+			break;
+		}
+		Block block;
+		if(!device->seek(at) || !(isNew ? readRar5(device, block) : readRar4(device, block))) break;
+		if(block.kind == Block::Locked) {
+			result.locked = true;
+			return result;
+		}
+		if(block.kind == Block::End) {
+			result.complete = true;
+			break;
+		}
+		const quint64 left = static_cast<quint64>(size - at - block.header);
+		if((block.header > size - at) || (block.data > left)) break;
+		const qint64 end = at + block.header + static_cast<qint64>(block.data);
+		if(block.kind == Block::File) {
+			if(files == 0) files = at;
+			if(!block.solid || (group == 0)) group = at;
+			names << block.name;
+			places << Place{group, end, block.part};
+		}
+		at = end;
+	}
+
+	const Pages found = pages(names);
+	result.pages = found.count;
+	if((found.count == 0) || stop()) return result;
+
+	const Place &place = places.at(found.first);
+	if(place.part) {
+		result.complete = false;
+		return result;
+	}
+	if(place.end - place.group > MostExcerpt) {
+		result.tooLarge = true;
+		return result;
+	}
+	if((place.end - place.group > Large) && large && !large()) return result;
+	// what stands in front of the files belongs to all of them
+	if((files > MaxHead) || !device->seek(0)) return result;
+	QByteArray data = device->read(files);
+	if((data.size() != files) || !device->seek(place.group)) return result;
+	const qint64 whole = files + place.end - place.group;
+	data.reserve(whole);
+	while((data.size() < whole) && !stop()) {
+		const QByteArray part = device->read(qMin<qint64>(1024 * 1024, whole - data.size()));
+		if(part.isEmpty()) return result;
+		data += part;
+	}
+	if(data.size() == whole) result.data = data;
+	return result;
 }
 
 static Archive opened(const QByteArray &data)

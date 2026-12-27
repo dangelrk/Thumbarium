@@ -11,6 +11,8 @@
 #include <QProgressBar>
 #include <QToolButton>
 
+#include <algorithm>
+
 JobBar::JobBar(QWidget *parent) : QWidget(parent)
 {
 	mText	= new QLabel;
@@ -95,14 +97,20 @@ void JobBar::update()
 	mButton->setToolTip(first.canPause ? tr("What has been read is kept") : QString());
 	mButton->setEnabled(!cancelled);
 	mButton->show();
-	mList->setVisible((mWaiting > 0) || (mLines.size() > 1));
+	updateList();
 	show();
+}
+
+// Media are in the list of jobs, also a single one: there it says which file is being read
+void JobBar::updateList()
+{
+	mList->setVisible((mWaiting > 0) || std::any_of(mLines.cbegin(), mLines.cend(), [](const Line &line) { return line.canPause; }));
 }
 
 void JobBar::setWaiting(int jobs)
 {
 	mWaiting = jobs;
-	mList->setVisible((mWaiting > 0) || (mLines.size() > 1));
+	updateList();
 	update();
 }
 
@@ -155,7 +163,7 @@ void JobBar::cancelJob(Job *job)
 		line.text	  = tr("Stopping, waiting for the drive ...");
 		line.tip.clear();
 		line.fraction = -1.0;
-		emit described(line.job, line.text, line.fraction);
+		emit described(line.job, line.text, QString(), line.fraction);
 	}
 	update();
 }
@@ -202,5 +210,5 @@ void JobBar::showProgress(Job *job, const JobProgress &state)
 	line->tip	   = job->title() + item;
 	line->fraction = fraction;
 	update();
-	emit described(job, parts.join(", ") + item, fraction);
+	emit described(job, line->text, state.item, fraction);
 }

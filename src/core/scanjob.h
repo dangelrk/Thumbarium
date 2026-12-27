@@ -102,6 +102,9 @@ class ScanJob final : public Job
 		// it. From any thread.
 		void prefer(DataBase::Id folder) { mPreferred = folder; }
 
+		// What is read goes into the catalog this often, even if others of its portion take longer
+		void setStoreInterval(int ms) { mStoreInterval = ms; }
+
 		// The medium somebody meant, if this may start much later: until it is there, the job
 		// waits, or fails if it is not patient. Another CD in the same drive is not taken for it.
 		void setExpected(const MediumRecord &volume) { mExpected = volume; }
@@ -255,6 +258,7 @@ class ScanJob final : public Job
 		bool			   mPatient		= false;
 		bool			   mListed		= false;
 		bool			   mSolid		= false;
+		int				   mStoreInterval = 2000;
 		std::atomic<int>   mThreads{0};
 		std::atomic<int>   mShare{1};
 		std::optional<MediumRecord> mExpected;

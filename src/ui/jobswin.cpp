@@ -32,10 +32,11 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 	mList->setRootIsDecorated(false);
 	mList->setUniformRowHeights(true);
 	mList->setAlternatingRowColors(true);
-	mList->setHeaderLabels({tr("Medium"), tr("State"), tr("Progress"), tr("Threads")});
+	mList->setHeaderLabels({tr("Medium"), tr("State"), tr("Progress"), tr("Threads"), tr("Current file")});
 	mList->header()->setStretchLastSection(false);
 	mList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-	mList->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+	for(int column : {1, 4}) mList->header()->setSectionResizeMode(column, QHeaderView::Stretch);
+	mList->setTextElideMode(Qt::ElideMiddle);		// the end of a path is its name
 
 	const auto button = [this](const QString &text, const char *name, auto slot) {
 		QPushButton *result = new QPushButton(text);
@@ -52,6 +53,8 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 	mPauseAll = button(tr("Pause all"), "pauseAll", [this] { emit pauseRequested(0); });
 	mContinueAll = button(tr("Continue all"), "continueAll", [this] { emit continueRequested(0); });
 	mClear	  = button(tr("Remove finished"), "clear", [this] { mQueue->removeFinished(); });
+	mUnreadable = button(tr("Unreadable files ..."), "unreadable", [this] { emit unreadableRequested(current()); });
+	mUnreadable->setToolTip(tr("Which files of this medium could not be read, and why"));
 	mRemove->setToolTip(tr("Only from this list. What has been read stays in the catalog."));
 
 	mThreads = new QSpinBox;
@@ -73,7 +76,7 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 	});
 
 	QHBoxLayout *one = new QHBoxLayout;
-	for(QPushButton *widget : {mPause, mContinue, mRemove, mUp, mDown}) one->addWidget(widget);
+	for(QPushButton *widget : {mPause, mContinue, mRemove, mUp, mDown, mUnreadable}) one->addWidget(widget);
 	one->addStretch();
 	one->addWidget(new QLabel(tr("Threads:")));
 	one->addWidget(mThreads);
@@ -90,7 +93,7 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 	last->addWidget(mParallel);
 	last->addWidget(all, 1);
 	layout->addLayout(last);
-	resize(760, 320);
+	resize(980, 320);
 	restoreGeometry(AppSettings().value("jobsGeometry").toByteArray());
 	connect(this, &QDialog::finished, this, [this] { AppSettings().setValue("jobsGeometry", saveGeometry()); });
 
@@ -136,13 +139,16 @@ void JobsWin::showOrder(QTreeWidgetItem *item, const ScanOrder &order)
 	else if(order.state == ScanOrder::Paused) state = tr("Paused");
 	else if(state.isEmpty())				  state = (order.state == ScanOrder::Running) ? tr("Starting ...") : (order.state == ScanOrder::Done) ? tr("Done") : tr("Failed");
 
-	const QString one = QString(state).replace(QRegularExpression("\\n+"), QString::fromUtf8(" \xe2\x80\x93 "));
+	const QString file = (order.state == ScanOrder::Running) ? order.item : QString();
+	const QString one  = QString(state).replace(QRegularExpression("\\n+"), QString::fromUtf8(" \xe2\x80\x93 "));
 	item->setText(0, order.name);
 	item->setToolTip(0, "<span>" + order.path.toHtmlEscaped() + "</span>");
 	item->setText(1, one);
 	item->setToolTip(1, "<span>" + state.toHtmlEscaped().replace('\n', "<br>") + "</span>");
 	item->setText(2, (order.state == ScanOrder::Done) ? "100 %" : (order.fraction >= 0.0) ? QString("%1 %").arg(static_cast<int>(order.fraction * 100)) : QString());
 	item->setText(3, (order.threads > 0) ? QString::number(order.threads) : tr("Automatic"));
+	item->setText(4, file);
+	item->setToolTip(4, file.isEmpty() ? QString() : "<span>" + file.toHtmlEscaped() + "</span>");
 	item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
 }
 
@@ -156,6 +162,7 @@ void JobsWin::updateButtons()
 	mPause->setEnabled(open && (order->state != ScanOrder::Paused));
 	mContinue->setEnabled((order != nullptr) && ((order->state == ScanOrder::Paused) || (order->state == ScanOrder::Failed)));
 	mRemove->setEnabled((order != nullptr) && !running);
+	mUnreadable->setEnabled((order != nullptr) && (order->medium != 0));
 	mUp->setEnabled(open && !running && (index > 0));
 	mDown->setEnabled(open && !running && (index + 1 < mList->topLevelItemCount()));
 	mPauseAll->setEnabled(mQueue->count(ScanOrder::Waiting) + mQueue->count(ScanOrder::Running) > 0);

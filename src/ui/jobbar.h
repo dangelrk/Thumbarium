@@ -38,7 +38,7 @@ class JobBar : public QWidget
 		void continueRequested();
 		void pauseRequested();		// by the button, before the jobs are cancelled
 		void listRequested();
-		void described(Job *job, const QString &text, double fraction);
+		void described(Job *job, const QString &text, const QString &item, double fraction);		// "item": the current file
 
 	private:
 		struct Line {
@@ -61,5 +61,6 @@ class JobBar : public QWidget
 		Line *lineOf(const Job *job);
 		void  showProgress(Job *job, const JobProgress &state);
 		void  update();
+		void  updateList();
 		void setText(const QString &text, const QString &tip);
 };

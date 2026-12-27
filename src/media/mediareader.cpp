@@ -413,7 +413,16 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 	QBuffer	   buffer(&data);
 	QIODevice *device = &file;
 	const bool rar	 = (type == FileType::GT_COMIC) && ComicReader::isRar(file.peek(8));
-	const bool whole = rar || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT);
+	ComicReader::Excerpt comic;
+	if(rar) {
+		comic = ComicReader::excerptRar(&file, stop, options.large);
+		if(stop()) return result;
+		file.seek(0);
+	}
+	// of a damaged one the library may find more, if it gets everything
+	const bool damaged = rar && !comic.complete && !comic.locked && (file.size() <= MaxPhotoInMemory);
+	if(damaged && (file.size() > ComicReader::Large) && options.large && !options.large()) return result;
+	const bool whole = damaged || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT);
 	if(whole && (file.size() <= MaxPhotoInMemory)) {
 		// in portions, a CD needs long enough for a large photo to be cancelled
 		data.reserve(file.size());
@@ -456,11 +465,25 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 			else			   addPreviews(DocumentReader::read(data, result, settings, stop), result, settings);
 			break;
 		case FileType::GT_COMIC: {
-			if(rar && data.isEmpty()) {
-				result.error = QCoreApplication::translate("MediaReader", "The file is too large");
-				break;
+			QByteArray page;
+			if(!rar) {
+				page = ComicReader::readZip(device, result, stop);
+			} else if(!damaged) {
+				turn.release();
+				result.codec = "cbr";
+				result.pages = comic.complete ? comic.pages : 0;
+				if(comic.locked)				result.error = QCoreApplication::translate("MediaReader", "The comic is protected with a password");
+				else if(comic.tooLarge)			result.error = QCoreApplication::translate("MediaReader", "The file is too large");
+				else if(comic.complete && (comic.pages == 0)) result.error = QCoreApplication::translate("MediaReader", "There are no pictures in the comic");
+				else if(comic.data.isEmpty())	result.error = QCoreApplication::translate("MediaReader", "The comic is damaged or of a kind that cannot be read");
+				if(!result.error.isEmpty()) break;
+				const int pages = result.pages;		// the excerpt has fewer
+				page		 = DocumentReader::readComic(comic.data, result, settings, stop);
+				result.pages = pages;
+				comic.data	 = QByteArray();
+			} else {
+				page = DocumentReader::readComic(data, result, settings, stop);
 			}
-			QByteArray page = rar ? DocumentReader::readComic(data, result, settings, stop) : ComicReader::readZip(device, result, stop);
 			turn.release();
 			buffer.close();
 			data = QByteArray();		// the picture may need the room

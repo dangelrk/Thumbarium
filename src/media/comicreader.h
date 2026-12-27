@@ -24,6 +24,20 @@ namespace ComicReader
 	// its directory and this page are read.
 	QByteArray readZip(QIODevice *device, MediaResult &result, const StopFunction &stop);
 
+	// The first page of a RAR file as a small RAR file of its own. There is no directory in
+	// it, but every file in it says how long it is: only that is read, and this page. In
+	// a "solid" one a page may need what is in front of it.
+	struct Excerpt {
+		QByteArray data;				// empty: no page was found
+		int		   pages	= 0;
+		bool	   complete = false;	// read to the end, so the number is right
+		bool	   locked	= false;	// even the names
+		bool	   tooLarge = false;
+	};
+	// "large" is asked before it takes much memory, see ReadOptions
+	Excerpt excerptRar(QIODevice *device, const StopFunction &stop, const std::function<bool()> &large = nullptr);
+	static constexpr qint64 Large = 100LL * 1024 * 1024;
+
 	// Used only in the helper process of DocumentReader, which can be ended at any time
 	struct Unpacked {
 		int		   pages  = 0;			// 0 without an error: there are none

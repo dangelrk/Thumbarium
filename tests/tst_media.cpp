@@ -15,6 +15,12 @@
 #include <QImageWriter>
 #include <QtTest>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <winioctl.h>
+#include <io.h>
+#endif
+
 class TestMedia : public QObject
 {
 	Q_OBJECT
@@ -77,6 +83,7 @@ class TestMedia : public QObject
 		void comicPages();
 		void comicProblems();
 		void damagedComics();
+		void largeComics();
 
 	private:
 		QTemporaryDir mDir;
@@ -934,6 +941,11 @@ void TestMedia::damagedComics()
 			data[i] = '\xff';
 			ComicReader::unpackRar(data);
 			ComicReader::unpackRar(good.left(i));
+			for(QByteArray part : {data, good.left(i)}) {
+				QBuffer buffer(&part);
+				buffer.open(QIODevice::ReadOnly);
+				ComicReader::excerptRar(&buffer, [] { return false; });
+			}
 		}
 	}
 
@@ -944,6 +956,79 @@ void TestMedia::damagedComics()
 	endless.replace(at + 32, 4, TestFiles::number(0xffffffff));
 	endless.replace(at + 26, 2, TestFiles::word(4));
 	QCOMPARE(ComicReader::unpackRar(endless).pages, 1);
+}
+
+// Only the headers and page 1 are read, so the size does not matter
+void TestMedia::largeComics()
+{
+	class Counting : public QFile
+	{
+		public:
+			using QFile::QFile;
+			qint64 bytes = 0;
+
+		protected:
+			qint64 readData(char *data, qint64 size) override
+			{
+				const qint64 count = QFile::readData(data, size);
+				bytes += qMax<qint64>(0, count);
+				return count;
+			}
+	};
+	const QByteArray first = TestFiles::encoded(TestFiles::picture(300, 450), "JPG"), other(20 * 1024 * 1024, 'x');
+	const auto		 never = [] { return false; };
+	const QList<QPair<QByteArray, QByteArray>> files = {{"3.jpg", other}, {"1.jpg", first}, {"2.jpg", other}};
+	int number = 0;
+	for(const QByteArray &data : {TestFiles::rar4(files), TestFiles::rar5(files)}) {
+		const QString name = QString("large%1.cbr").arg(number++);
+		QVERIFY(TestFiles::write(mDir.filePath(name), data));
+		Counting file(mDir.filePath(name));
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const ComicReader::Excerpt excerpt = ComicReader::excerptRar(&file, never);
+		QVERIFY(excerpt.complete);
+		QCOMPARE(excerpt.pages, 3);
+		QVERIFY(excerpt.data.size() < first.size() + 200);
+		QVERIFY2(file.bytes < first.size() + 300 * 1024, qPrintable(QString::number(file.bytes)));
+		QCOMPARE(ComicReader::unpackRar(excerpt.data).first, first);
+		const MediaResult result = read(name, data);
+		QVERIFY2(result.ok, qPrintable(result.error));
+		QCOMPARE(result.pages, 3);
+	}
+
+	// a solid one needs what is in front of the page
+	QByteArray solid = TestFiles::rar4({{"2.jpg", "abc"}, {"1.jpg", "def"}, {"3.jpg", other}}, 0x10);
+	QBuffer	   buffer(&solid);
+	QVERIFY(buffer.open(QIODevice::ReadOnly));
+	const ComicReader::Excerpt needed = ComicReader::excerptRar(&buffer, never);
+	QCOMPARE(needed.pages, 3);
+	QVERIFY(needed.data.contains("abc") && needed.data.contains("def") && (needed.data.size() < 1000));
+
+	// more than 1 GB, with a hole in the middle
+	const QByteArray start = TestFiles::rar5({{"1.jpg", first}});
+	const QByteArray head  = start.chopped(8);		// without the end
+	const QString	 path  = mDir.filePath("huge.cbr");
+	const auto		 vint  = [](quint64 value) {
+		QByteArray data;
+		for(; value > 127; value >>= 7) data += static_cast<char>(0x80 | (value & 0x7f));
+		return data + static_cast<char>(value);
+	};
+	const quint64	 hole  = 5ULL * 1024 * 1024 * 1024;
+	const QByteArray rest  = vint(2) + vint(2) + vint(hole) + vint(0) + vint(hole) + vint(0x20) + vint(0) + vint(0) + vint(5) + "2.jpg";
+	const QByteArray block = vint(static_cast<quint64>(rest.size())) + rest;
+	const QByteArray second = head + TestFiles::number(TestFiles::crc32(block)) + block;
+	QFile huge(path);
+	QVERIFY(huge.open(QIODevice::WriteOnly));
+	huge.write(second);
+#ifdef Q_OS_WIN
+	DWORD done = 0;
+	DeviceIoControl(reinterpret_cast<HANDLE>(_get_osfhandle(huge.handle())), FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &done, nullptr);
+#endif
+	if(!huge.resize(second.size() + static_cast<qint64>(hole))) QSKIP("no room for a large file");
+	huge.close();
+	const MediaResult result = MediaReader::read(path, FileType::GT_COMIC, fixed(), never);
+	QFile::remove(path);
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QCOMPARE(result.pages, 2);
 }
 
 void TestMedia::transportStream()

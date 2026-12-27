@@ -27,6 +27,7 @@
 #include "statisticswin.h"
 #include "tagcolorswin.h"
 #include "testfiles.h"
+#include "unreadablewin.h"
 
 #include <QCheckBox>
 #include <QClipboard>
@@ -121,6 +122,7 @@ class TestUi : public QObject
 		void queueIsRemembered();
 		void parallelMedia();
 		void missingMedium();
+		void unreadableList();
 		void waitsForDialogs();
 		void otherDiscSameDrive();
 		void copyGoesOn();
@@ -2377,6 +2379,8 @@ void TestUi::jobQueue()
 	QCOMPARE(win.queue()->orders().at(0).threads, 1);
 	QTRY_VERIFY_WITH_TIMEOUT(win.queue()->orders().at(0).medium != 0, 20000);		// it is in the catalog now
 	QTRY_VERIFY(!win.queue()->orders().at(0).text.isEmpty());
+	QTRY_VERIFY(win.queue()->orders().at(0).item.endsWith(".jpg"));
+	QTRY_VERIFY(list->topLevelItem(0)->text(4).endsWith(".jpg"));
 	shot(jobs, "16-jobs");
 
 	// the paused one makes room for the next
@@ -2493,6 +2497,37 @@ void TestUi::parallelMedia()
 	answer(200, QMessageBox::Yes);
 	win.close();
 	QTRY_VERIFY_WITH_TIMEOUT(!win.isVisible(), 20000);
+}
+
+// After reading it says which files are damaged, and why
+void TestUi::unreadableList()
+{
+	QDir source(mDir.filePath("damaged"));
+	QVERIFY(source.mkpath("sub"));
+	QVERIFY(TestFiles::write(source.filePath("good.pdf"), TestFiles::pdf(2, 300, 400)));
+	QVERIFY(TestFiles::write(source.filePath("sub/bad.pdf"), "nothing"));
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, mDir.filePath("damaged.thumbarium")));
+	win.enqueue(orderFor(source.path(), "Eins"));
+	QVERIFY(win.findChild<QToolButton *>("jobs")->isVisibleTo(&win));		// also for one alone
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
+	QTRY_VERIFY(win.findChild<UnreadableWin *>() != nullptr);
+	UnreadableWin *window = win.findChild<UnreadableWin *>();
+	QVERIFY(window->isVisible());
+	QTreeWidget *files = window->findChild<QTreeWidget *>("files");
+	QTRY_COMPARE(files->topLevelItemCount(), 1);
+	QCOMPARE(files->topLevelItem(0)->text(0), QString("bad.pdf"));
+	QVERIFY(!files->topLevelItem(0)->text(1).isEmpty());
+	QCOMPARE(files->topLevelItem(0)->text(2), QString("Eins / sub"));
+	shot(window, "19-unreadable");
+	window->close();
+
+	// and again whenever somebody asks
+	win.findChild<QAction *>("showJobs")->trigger();
+	win.findChild<JobsWin *>()->findChild<QPushButton *>("unreadable")->click();
+	QVERIFY(window->isVisible());
+	QTRY_COMPARE(files->topLevelItemCount(), 1);
 }
 
 // It lets others go first and starts as soon as it is there

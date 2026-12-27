@@ -27,11 +27,12 @@ class JobsWin : public QDialog
 		void continueRequested(quint64 number);
 		void threadsChanged(quint64 number, int threads);
 		void parallelChanged();
+		void unreadableRequested(quint64 number);
 
 	private:
 		ScanQueue	*mQueue;
 		QTreeWidget *mList;
-		QPushButton *mPause, *mContinue, *mRemove, *mUp, *mDown, *mPauseAll, *mContinueAll, *mClear;
+		QPushButton *mPause, *mContinue, *mRemove, *mUp, *mDown, *mPauseAll, *mContinueAll, *mClear, *mUnreadable;
 		QSpinBox	*mThreads, *mParallel;
 
 		quint64 current() const;

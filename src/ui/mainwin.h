@@ -30,6 +30,7 @@ class QTimer;
 class QToolButton;
 class QTreeView;
 class JobsWin;
+class UnreadableWin;
 class ScanQueue;
 struct ScanOrder;
 
@@ -78,6 +79,7 @@ class MainWin : public QMainWindow
 		void continueReading();
 		void refreshMedium();
 		void retryFailed();
+		void showMediumUnreadable();
 		void editMedium();
 		void removeMedium();
 		void showMediumStatistics();
@@ -159,6 +161,9 @@ class MainWin : public QMainWindow
 		// media that are read one after the other
 		ScanQueue *mQueue;
 		JobsWin	  *mJobsWin = nullptr;
+		UnreadableWin *mUnreadableWin = nullptr;
+		// "folders": without access, "asked": by the user and not after reading
+		void showUnreadable(DataBase::Id medium, const QString &name, const QStringList &folders, bool asked);
 		QSet<quint64> mLooking;			// somebody looks for their media just now
 		QTimer	  *mLookAgain;			// for media that are not connected
 		QHash<quint64, QString> mSeen;	// the drives there were then, see ScanJob::findMedium()
@@ -218,7 +223,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QMenu	*mStart;
-		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRetry, *mEdit, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
+		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mShowFailed, *mRetry, *mEdit, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
 		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mChooseFolders, *mSelectSurplus, *mApart, *mTogetherAgain, *mNaming, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 

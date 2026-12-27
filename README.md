@@ -90,6 +90,7 @@ Die Bilder zeigen Thumbarium unter macOS mit einem Beispielkatalog.
 
 ![Fotos eines Ordners mit Vorschau und Angaben](docs/bilder/fotos-hell.png)
 ![Filme mit ihren Vorschaubildern, dunkles Erscheinungsbild](docs/bilder/filme-dunkel.png)
+![Doppelte Filme aus mehreren Medien, die beste Kopie mit Stern](docs/bilder/duplikate-dunkel.png)
 
 Weitere Bilder liegen in [docs/bilder](docs/bilder).
 
@@ -109,9 +110,9 @@ Umgekehrt kann die Version 0.1 neue Kataloge nicht öffnen.
 
 Version 0.2 ist das erste richtige Release. Ändert sich das Format in einem späteren,
 bringt Thumbarium einen Konverter mit, der Kataloge des vorigen Release übernimmt.
-Kataloge der Versionen 0.2 und 0.3 öffnet die Version 0.4 unverändert.
+Kataloge der Versionen 0.2 bis 0.4 öffnet die Version 0.5 unverändert.
 
-Comics (CBR, CBZ) sind seit dem Nachfolger der Version 0.4 eine eigene Gruppe. CBZ-Dateien, die
+Comics (CBR, CBZ) sind seit der Version 0.5 eine eigene Gruppe. CBZ-Dateien, die
 schon im Katalog stehen, bekommen ihr Bild beim nächsten Auffrischen des Mediums. CBR muss in
 vorhandenen Katalogen einmal bei den Dateitypen angekreuzt werden, bei Medien mit eigener Auswahl auch dort: Waren solche Dateien bisher über
 „Alle anderen Dateien“ nur mit ihrem Namen dabei, gelten sie ohne das Häkchen als nicht mehr gewünscht.

@@ -11,7 +11,7 @@
 #include <algorithm>
 
 // To be raised whenever FilmTitle finds something else in a name: then all are made anew
-static const int Rules = 1;
+static const int Rules = 2;
 
 const char *const FilmRecord::Columns = "f.marks, f.key, f.year, f.part, f.lines, f.codec, f.audio";
 

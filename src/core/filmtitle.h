@@ -32,8 +32,9 @@ struct FilmTitle {
 		LineDubbed	 = 0x4000,		// sound recorded in a cinema
 		Recorded	 = 0x8000,		// from television or a tape, or copied badly
 		Incomplete	 = 0x10000,
+		Other		 = 0x20000,		// for another country, by a fan ...
 		// these may be longer or shorter than others
-		Versions	 = Extended | DirectorsCut | FinalCut | Uncut | Unrated | Uncensored | Special | FanCut | Theatrical | Cut
+		Versions	 = Extended | DirectorsCut | FinalCut | Uncut | Unrated | Uncensored | Special | FanCut | Theatrical | Cut | Other
 	};
 	int		marks = 0;		// however they are written
 	int		lines = 0;		// 1080

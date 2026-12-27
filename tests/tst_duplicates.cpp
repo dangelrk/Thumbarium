@@ -101,6 +101,18 @@ void TestDuplicates::copies()
 	QCOMPARE(marks("Sully LD 720p.mkv"), QString("Line Dubbed"));
 	QCOMPARE(marks("X TVRIP AC3.mkv"), QString("TV/Rip"));
 	QCOMPARE(marks("X CUT AC3.mkv"), QString("Cut"));
+	for(const auto &[name, mark] : {std::pair<const char *, const char *>("Police Story 2 UC AC3 1080p.mkv", "Uncut"), {"Der Perser KF AC3.mkv", "Theatrical"}, {"Showgirls OM AC3.mkv", "Open Matte"}, {"Peter Pan SE AC3.mkv", "Special Edition"},
+									{"The Asphyx LANGFASSUNG AC3.mkv", "Extended"}, {"Das Boot FULL UNCUT AC3.mkv", "Uncut"}, {"Kill Bill Vol.1 JAPAN FASSUNG AC3.mkv", "Other version"}, {"Die Bestie US-CUT AC3.mkv", "Other version"},
+									{"Needful Things US-TV-FASSUNG AC3.mkv", "Other version"}, {"G.I.Joe EXTENDED ACTION CUT AC3.mkv", "Extended, Other version"}, {"Kong - Skull Island HSBS AC3.mkv", "3D"}, {"THE FINAL MASTER.mkv", ""}, {"Die Uc Se.mkv", ""}}) QCOMPARE(marks(name), QString(mark));
+	QCOMPARE(FilmTitle::of("Kill Bill Vol.1 JAPAN FASSUNG AC3.mkv").key, QString("kill bill vol 1"));
+	QCOMPARE(FilmTitle::of("Corpse Art UNCUT DOKU AC3.mkv").key, QString("corpse art doku"));		// about the film
+	QCOMPARE(FilmTitle::of("Charlotte's Web AC3.mkv").key, QString("charlottes web"));
+	QCOMPARE(FilmTitle::of("The.Show.S02E02.German.1080p.WEB.H264-WHO[site.re].mkv").key, QString("the show s02e02"));
+	QCOMPARE(FilmTitle::of("the.show.s02e02.1080p.web.h264-who.mkv").key, QString("the show s02e02"));
+	QCOMPARE(FilmTitle::of("Red Nights AC3 (Kopie 1).mkv").key, QString("red nights"));
+	QCOMPARE(FilmTitle::of("Red Nights AC3 1080p-Kopieren(1).mkv").key, QString("red nights"));
+	QCOMPARE(FilmTitle::searched("uc"), static_cast<int>(FilmTitle::Uncut));
+	QCOMPARE(FilmTitle::searched("us cut"), 0);
 	QCOMPARE(marks("A Trip to the Moon AC3.mkv"), QString());
 	QCOMPARE(FilmTitle::searched("open.matte"), static_cast<int>(FilmTitle::OpenMatte));
 	QCOMPARE(FilmTitle::searched("dc"), static_cast<int>(FilmTitle::DirectorsCut));

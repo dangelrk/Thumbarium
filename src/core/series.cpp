@@ -22,10 +22,14 @@ static const auto Options = QRegularExpression::CaseInsensitiveOption | QRegular
 
 int Series::seasonOf(const QString &folder)
 {
-	static const QRegularExpression pattern("(?<![\\p{L}\\p{N}])(?:(?:staffel|season)[ ._-]*(\\d{1,2})(?!\\d)|(\\d{1,2})[ ._-]{0,2}(?:staffel|season)|s(\\d{1,2})(?![\\p{L}\\p{N}]))", Options);
-	const QRegularExpressionMatch	match = pattern.match(folder);
+	// "Babylon 5 Season 3" is the third one, so the number behind the word comes first
+	static const std::array<QRegularExpression, 2> all = {QRegularExpression("(?<![\\p{L}\\p{N}])(?:(?:staffel|season)[ ._-]*|s)(\\d{1,2})(?![\\p{L}\\p{N}])", Options),
+														  QRegularExpression("(?<![\\p{L}\\p{N}])(\\d{1,2})[ ._-]{0,2}(?:staffel|season)", Options)};
 
-	for(int i = 1; match.hasMatch() && (i <= 3); i++) if(!match.captured(i).isEmpty()) return match.captured(i).toInt();
+	for(const QRegularExpression &pattern : all) {
+		const QRegularExpressionMatch match = pattern.match(folder);
+		if(match.hasMatch()) return match.captured(1).toInt();
+	}
 	return -1;
 }
 
@@ -37,8 +41,9 @@ QList<int> Series::episodesOf(const QString &fileName, int season)
 	static const QRegularExpression number("^(\\d{1,4})(?!\\d)");
 	// "0101-02" and "1-01_02", if the folder says that this is the season: it could be counted through
 	static const QRegularExpression both("^(?:(\\d{2})|(\\d{1,2})[-_.])(\\d{2})(?!\\d)");
-	// What may follow directly: "E03", "-E03", " & S01E03", "-03"
-	static const QRegularExpression more("\\G(?:([ ._]?[-+&_,]?[ ._]?)(?:s\\d{1,2}[ ._-]?)?ep?(\\d{1,3})|([-_])(?:\\d{1,2}x)?(\\d{2,3}))(?![\\dp])", Options);
+	// What may follow directly: "E03", "-E03", " & S01E03", "-1x03". A number alone may be anything
+	// ("-10bit", "_16 Uhr 50"), it has to be the next one.
+	static const QRegularExpression more("\\G(?:([ ._]?[-+&_,]?[ ._]?)(?:s\\d{1,2}[ ._-]?)?ep?(\\d{1,3})|([-_])(\\d{1,2}x)?(\\d{2,3})(?!\\p{L}|[ ._-]?bit|\\.\\d))(?![\\dp])", Options);
 	const int longest = 12;		// more is no range
 	const auto code	  = [](int part, int episode) { return (part >= 0) ? (part + 1) * Season + episode : episode; };
 	const auto from	  = [&](int part, int first, qsizetype end) {
@@ -48,8 +53,8 @@ QList<int> Series::episodesOf(const QString &fileName, int season)
 			const QRegularExpressionMatch match = more.match(fileName, end);
 			if(!match.hasMatch()) break;
 			const bool bare = match.captured(2).isEmpty();
-			const int  next = bare ? match.captured(4).toInt() : match.captured(2).toInt();
-			if((next <= last) || (next > last + longest)) break;
+			const int  next = bare ? match.captured(5).toInt() : match.captured(2).toInt();
+			if((next <= last) || (next > last + ((bare && match.captured(4).isEmpty()) ? 1 : longest))) break;
 			const bool range = (bare ? match.captured(3) : match.captured(1)).contains('-');
 			for(int episode = range ? last + 1 : next; episode <= next; episode++) result << code(part, episode);
 			last = next;
@@ -62,7 +67,12 @@ QList<int> Series::episodesOf(const QString &fileName, int season)
 	if(!match.hasMatch()) match = crossed.match(fileName);
 	if(match.hasMatch()) return from(match.captured(1).toInt(), match.captured(2).toInt(), match.capturedEnd());
 	match = both.match(fileName);
-	if(match.hasMatch() && (season >= 0) && ((match.captured(1) + match.captured(2)).toInt() == season)) return from(season, match.captured(3).toInt(), match.capturedEnd());
+	if(match.hasMatch() && (season >= 0) && ((match.captured(1) + match.captured(2)).toInt() == season)) {
+		QList<int> result = from(season, match.captured(3).toInt(), match.capturedEnd());
+		// "01-02" in the first season may also be both of them. If not, there is a "01-01" as well.
+		if(match.captured(1).isEmpty() && (match.captured(2).size() == 2) && (match.captured(3).toInt() == season + 1)) result.prepend(code(season, season));
+		return result;
+	}
 
 	match = alone.match(fileName);
 	if(match.hasMatch()) {

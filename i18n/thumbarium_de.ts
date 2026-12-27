@@ -267,12 +267,12 @@
     <context>
         <name>DuplicatesWin</name>
         <message>
-            <source>Search for duplicate films</source>
-            <translation>Doppelte Filme suchen</translation>
+            <source>Search for duplicates</source>
+            <translation>Duplikate suchen</translation>
         </message>
         <message>
-            <source>Every film in the ticked folders is compared with all others there. A tick applies to all folders below.</source>
-            <translation>Jeder Film in den angekreuzten Ordnern wird mit allen anderen dort verglichen. Ein Häkchen gilt für alle Ordner darunter.</translation>
+            <source>Every film in the ticked folders is compared with all others there, and so are photos and albums. A tick applies to all folders below.</source>
+            <translation>Jeder Film in den angekreuzten Ordnern wird mit allen anderen dort verglichen, ebenso Fotos und Alben. Ein Häkchen gilt für alle Ordner darunter.</translation>
         </message>
         <message>
             <source>All media</source>
@@ -2004,12 +2004,12 @@
             <translation>Doppelte &amp;Fotos suchen</translation>
         </message>
         <message>
-            <source>No album is there more than once.</source>
-            <translation>Kein Album ist mehrfach vorhanden.</translation>
+            <source>No album is there more than once in the chosen folders.</source>
+            <translation>In den gewählten Ordnern ist kein Album mehrfach vorhanden.</translation>
         </message>
         <message>
-            <source>No photo is there more than once.</source>
-            <translation>Kein Foto ist mehrfach vorhanden.</translation>
+            <source>No photo is there more than once in the chosen folders.</source>
+            <translation>In den gewählten Ordnern ist kein Foto mehrfach vorhanden.</translation>
         </message>
         <message numerus="yes">
             <source>%n photo(s) are there more than once. %1 would be free if only one of each stayed.</source>

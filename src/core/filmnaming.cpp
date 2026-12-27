@@ -28,11 +28,18 @@ static QRegularExpression compiled(const QString &pattern)
 		if(part.isEmpty() || known.contains(part)) return QRegularExpression("(");
 		known << part;
 		const QString before = literal(pattern.mid(last, match.capturedStart() - last));
+		const qsizetype start = last;
 		last = match.capturedEnd();
 		if(part == "title")		result += before + "(?<title>.+?)";
 		else if(part == "year") result += before + "(?<year>(?:19|20)\\d\\d)";
 		// many names have nothing more to say
-		else if(last == pattern.size()) result += "(?:" + before + "(?<rest>.*))?";
+		else if(last == pattern.size()) {
+			// "(1999)" ends with a bracket all the same, but " - " goes with the rest
+			const QString text = pattern.mid(start, match.capturedStart() - start);
+			qsizetype	  end  = text.size();
+			while((end > 0) && QStringLiteral(" -\u2013_.,;+|~").contains(text.at(end - 1))) end--;
+			result += literal(text.left(end)) + "(?:" + literal(text.mid(end)) + "(?<rest>.*))?";
+		}
 		else							result += before + "(?<rest>.*?)";
 	}
 	if(!known.contains("title")) return QRegularExpression("(");
@@ -42,7 +49,7 @@ static QRegularExpression compiled(const QString &pattern)
 FilmNaming::FilmNaming(const QStringList &patterns, const QStringList &words)
 {
 	for(const QString &line : patterns) {
-		const QString pattern = line.simplified();
+		const QString pattern = line.simplified().normalized(QString::NormalizationForm_C);
 		if(pattern.isEmpty() || mPatterns.contains(pattern)) continue;
 		const QRegularExpression expression = compiled(pattern);
 		if(!expression.isValid()) continue;

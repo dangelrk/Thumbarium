@@ -206,6 +206,12 @@ QString FilmTitle::bare(const QString &fileName)
 
 static FilmTitle recognized(const QString &fileName, const QRegularExpression &words);
 
+// "S01E02" and "IMG_0001" say nothing about what is in the file
+static bool isNoTitle(const QString &key)
+{
+	return key.contains(patterns().nameless) || key.contains(patterns().episode);
+}
+
 FilmTitle FilmTitle::of(const QString &fileName, const FilmNaming &naming)
 {
 	FilmNaming::Parts parts;
@@ -220,7 +226,8 @@ FilmTitle FilmTitle::of(const QString &fileName, const FilmNaming &naming)
 			result.year	 = 0;
 		}
 		if(parts.year != 0) result.year = parts.year;
-		if(!result.key.isEmpty()) return result;
+		// "12 - Name": many have such a number. With a year it is a film.
+		if(!result.key.isEmpty() && !isNoTitle(result.key) && ((parts.year != 0) || !result.isNumber())) return result;
 	}
 	return recognized(fileName, naming.wordPattern());
 }
@@ -319,8 +326,7 @@ static FilmTitle recognized(const QString &fileName, const QRegularExpression &w
 		result.title = trimmed(base);
 		result.key	 = keyOf(result.title);
 	}
-	if(result.key.contains(p.nameless)) result.key.clear();
-	if(result.key.contains(p.episode)) result.key.clear();		// says nothing about the series
+	if(isNoTitle(result.key)) result.key.clear();
 
 	return result;
 }

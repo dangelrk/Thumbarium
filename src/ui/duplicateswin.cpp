@@ -18,10 +18,10 @@
 
 DuplicatesWin::DuplicatesWin(const FolderTreePointer &tree, const DuplicateChoice &choice, QWidget *parent) : QDialog(parent), mTree(tree), mChoice(choice)
 {
-	setWindowTitle(tr("Search for duplicate films"));
+	setWindowTitle(tr("Search for duplicates"));
 	resize(620, 640);
 
-	QLabel *note = new QLabel(tr("Every film in the ticked folders is compared with all others there. A tick applies to all folders below."));
+	QLabel *note = new QLabel(tr("Every film in the ticked folders is compared with all others there, and so are photos and albums. A tick applies to all folders below."));
 	note->setWordWrap(true);
 
 	mFolders = new QTreeWidget;

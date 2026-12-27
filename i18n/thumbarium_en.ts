@@ -267,11 +267,11 @@
     <context>
         <name>DuplicatesWin</name>
         <message>
-            <source>Search for duplicate films</source>
+            <source>Search for duplicates</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Every film in the ticked folders is compared with all others there. A tick applies to all folders below.</source>
+            <source>Every film in the ticked folders is compared with all others there, and so are photos and albums. A tick applies to all folders below.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2004,11 +2004,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>No album is there more than once.</source>
+            <source>No album is there more than once in the chosen folders.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>No photo is there more than once.</source>
+            <source>No photo is there more than once in the chosen folders.</source>
             <translation type="unfinished"></translation>
         </message>
         <message numerus="yes">

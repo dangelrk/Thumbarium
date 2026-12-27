@@ -216,8 +216,9 @@ sind überall gleich und sagen nichts.
 - Album und Interpret kommen aus den Angaben in den Dateien, wenn alle dasselbe sagen, sonst aus
   dem Ordnernamen (`Interpret - Album (1999) [FLAC]`). In verschlüsselten Katalogen zählt nur der
   Ordnername.
-- Der Name macht nur Kandidaten. Die Stücke müssen es bestätigen, am Titel oder an der Länge
-  (höchstens eine Sekunde Unterschied). Zwei verschiedene `Greatest Hits` sind also kein Duplikat.
+- Der Name macht nur Kandidaten, die Stücke müssen es bestätigen. Hat eine Seite keine Titel
+  (`Track 01`), zählt die Länge auf eine Sekunde genau, dann aber bei drei Vierteln der Stücke.
+  Zwei verschiedene `Greatest Hits` sind also kein Duplikat.
 - Beste Kopie: am vollständigsten, dann verlustfrei, Bitrate, Größe. Fehlende Stücke werden genannt.
 - Gelöscht wird hier nichts, ein Doppelklick öffnet den Ordner.
 
@@ -232,7 +233,8 @@ Menü „Ansicht → Namen von Filmen ...“. Es gilt je Katalog und steht auch 
 
 - Muster mit `{titel}`, `{jahr}` und `{rest}` (auch englisch), eines je Zeile. Das erste, das passt,
   gilt. Was im Titel steht, bleibt im Titel, Fassung und Technik kommen aus dem Rest.
-- Was zu keinem Muster passt, erkennt weiter das Programm.
+- Was zu keinem Muster passt, erkennt weiter das Programm. Folgennummern (`S01E01`) und
+  Kameranamen werden auch mit einem Muster nie zum Titel.
 - Eigene Wörter, die nie zum Titel gehören.
 - Die Vorschau zeigt bis zu 300 Dateien aus dem Katalog. Nach dem Speichern werden die erkannten
   Titel im Hintergrund neu eingetragen.

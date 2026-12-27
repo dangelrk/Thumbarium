@@ -339,6 +339,14 @@ void TestDuplicates::episodes()
 	QCOMPARE(names("X 1x01-02.mkv"), QString("S01E01+S01E02"));
 	for(const char *name : {"X S01E01+E02.mkv", "X S01E01 E02.mkv", "X S01E01_E02.mkv", "X S01E01 & E02.mkv", "X S01E01-S01E02.mkv", "X.S01E01-02.mkv"}) QCOMPARE(names(name), QString("S01E01+S01E02"));
 	QCOMPARE(names("X S01E01 - 12 Monkeys.mkv"), QString("S01E01"));
+	for(const char *name : {"X S01E05-10bit.mkv", "X S01E05_10bit_x265.mkv", "X S01E05-06bit.mkv", "X S01E05-08.03.2019.mkv", "X S01E05-06.03.2019.mkv", "X_S01E05_12 Monkeys.mkv"}) QCOMPARE(names(name), QString("S01E05"));
+	QCOMPARE(names("Miss Marple_S02E05_16 Uhr 50 ab Paddington (1).mkv"), QString("S02E05"));
+	QCOMPARE(names("X 1x01-1x03.mkv"), QString("S01E01+S01E02+S01E03"));
+	QCOMPARE(names("01-02 Pilot.mkv", "Staffel 1"), QString("S01E01+S01E02"));
+	QCOMPARE(names("03-04 Foo.mkv", "Staffel 1"), QString("S01E03+S01E04"));
+	QCOMPARE(names("1-02 Foo.mkv", "S1"), QString("S01E02"));
+	QCOMPARE(Series::seasonOf("Babylon 5 Season 3"), 3);
+	QCOMPARE(Series::seasonOf("24 Staffel 3"), 3);
 	QCOMPARE(names("1970 Taxi nach Leipzig.mkv"), QString());
 	QCOMPARE(names("2019-05-01 Late.mkv"), QString());
 	QCOMPARE(Series::seasonOf("Extras"), -1);
@@ -404,6 +412,17 @@ void TestDuplicates::naming()
 	QCOMPARE(of("Ironheart UNCUT EM.mkv", {}, {"em"}), QString("ironheart/0/Uncut"));
 	QCOMPARE(of("Emma.mkv", {}, {"em"}), QString("emma/0/"));
 	QCOMPARE(of("Film Mein Archiv.mkv", {}, {"Mein Archiv"}), QString("film/0/"));
+	// numbers of episodes are no title, whatever the pattern says
+	QCOMPARE(of("S01E01 - Pilot.mkv", {"{title} - {rest}"}), of("S01E01 - Pilot.mkv", {}));
+	QCOMPARE(of("12 - Wale.mkv", {"{title} - {rest}"}), of("12 - Wale.mkv", {}));
+	QCOMPARE(of("S01E01 (2019) 1080p.mkv", usual), of("S01E01 (2019) 1080p.mkv", {}));
+	QCOMPARE(of("300 (2006) 1080p.mkv", usual), QString("300/2006/"));
+	QCOMPARE(of("Der Uncut Film (1999).mkv", usual), QString("der uncut film/1999/"));		// fits without a rest
+	QCOMPARE(of("Alien.mkv", {"{title} - {rest}"}), QString("alien/0/"));
+	const QString composed = QString::fromUtf8("F\u00fcr {title} - {rest}");
+	FilmNaming::Parts found;
+	QVERIFY(FilmNaming({composed.normalized(QString::NormalizationForm_D)}, {}).match(QString::fromUtf8("F\u00fcr Emma - x"), found));
+	QCOMPARE(found.title, QString("Emma"));
 	QCOMPARE(FilmNaming::wrong({"{title}", "", "{year} x"}), 2);
 	QCOMPARE(FilmNaming::wrong({"{title} {title}"}), 0);
 	QCOMPARE(FilmNaming::wrong({"{title} {foo}"}), 0);
@@ -432,7 +451,8 @@ void TestDuplicates::albumNames()
 	QCOMPARE(Albums::track("01 - Queen - Innuendo.mp3", QString(), 0).key, QString("innuendo"));
 	QCOMPARE(Albums::track("1-03_Headlong.mp3", QString(), 0).key, QString("headlong"));
 	QCOMPARE(Albums::track("99 Luftballons.mp3", "99 Luftballons", 0).key, QString("99 luftballons"));
-	QCOMPARE(Albums::track("07.flac", QString(), 0).key, QString("7"));
+	for(const char *name : {"07.flac", "Track 01.mp3", "Track01.mp3", "AudioTrack 01.mp3", "01 - Track 01.mp3", "Titel 3.mp3"}) QCOMPARE(Albums::track(name, QString(), 0).key, QString());
+	QCOMPARE(name("Queen - Innuendo", "Unknown Album"), QString("queen/innuendo"));
 }
 
 void TestDuplicates::albums()
@@ -462,6 +482,18 @@ void TestDuplicates::albums()
 	for(Albums::Track &track : second.tracks) track.duration += 3500;
 	QVERIFY(Albums::find({first, second}).isEmpty());
 	QVERIFY(Albums::find({album("Queen - Greatest Hits", innuendo, 192), album("Abba - Greatest Hits", innuendo, 192)}).isEmpty());
+	// "Track 01" is in all of them, and some lengths are the same by chance
+	const auto random = [](unsigned seed, bool titles) {
+		Albums::Album result = Albums::named("Greatest Hits", QString(), QString());
+		for(int i = 1; i <= 18; i++) {
+			seed = seed * 1103515245U + 12345U;
+			result.tracks << Albums::track(QString("Track %1.mp3").arg(i), titles ? QString("Song %1").arg(seed) : QString(), 150000 + (seed >> 8) % 180000);
+		}
+		return result;
+	};
+	for(unsigned i = 1; i <= 200; i++) QVERIFY(Albums::find({random(i, i % 2), random(i + 1000, i % 3)}).isEmpty());
+	QCOMPARE(Albums::find({random(5, false), random(5, true)}).constFirst().at(1).level, Likely);		// but one without titles is found
+
 	// before the tracks are read the names have to do
 	first.tracks.clear();
 	QCOMPARE(Albums::find({first, second}).size(), 1);

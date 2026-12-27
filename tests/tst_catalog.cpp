@@ -444,6 +444,22 @@ void TestCatalog::filmRecords()
 	QCOMPARE(count("SELECT count(*) FROM FilmApart"), 0);
 	QVERIFY(FilmRecord::setApart(mDB, {{films.at(0), films.at(1)}}, true));
 
+	// somebody else is writing while the catalog lacks only what came later: the marks are still seen
+	count("DROP TABLE FilmNaming");
+	{
+		DataBase other, late;
+		other.setFile(mFile);
+		QVERIFY(other.init() && other.open());
+		QVERIFY(other.newQuery().exec("DROP TABLE FilmNaming") && other.newQuery().exec("BEGIN IMMEDIATE"));
+		late.setFile(mFile);
+		QVERIFY(late.init() && late.open());
+		QList<FilmRecord::Pair> pairs;
+		QVERIFY(FilmRecord::loadApart(&late, pairs));
+		QCOMPARE(pairs.size(), 1);
+		QVERIFY(other.newQuery().exec("ROLLBACK"));
+		QVERIFY(FilmRecord::setNaming(&late, FilmNaming({}, {"Heat"})) && FilmRecord::setNaming(&late, FilmNaming()));		// made now
+	}
+
 	// somebody else is writing for long: an old catalog opens all the same, only without the tables
 	count("DROP TABLE FilmApart");
 	count("DROP TABLE Film");

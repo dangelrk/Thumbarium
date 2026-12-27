@@ -26,7 +26,7 @@ QStringList FilmRecord::tableDefinitions()
 	return {QString("CREATE TABLE IF NOT EXISTS Film (entry INTEGER PRIMARY KEY REFERENCES Entry (id) ON DELETE CASCADE, ") + Fields,
 			"CREATE INDEX IF NOT EXISTS FilmKey ON Film (key)",
 			QString("CREATE INDEX IF NOT EXISTS FilmContent ON Entry (filesize, fingerprint) WHERE generictype = %1").arg(FileType::GT_VIDEO),
-			QString("CREATE INDEX IF NOT EXISTS PhotoContent ON Entry (filesize, fingerprint) WHERE generictype IN (%1, %2)").arg(FileType::GT_IMAGE).arg(FileType::GT_RAWIMAGE),
+			QString("CREATE INDEX IF NOT EXISTS PhotoContent ON Entry (filesize, fingerprint, generictype) WHERE generictype IN (%1, %2)").arg(FileType::GT_IMAGE).arg(FileType::GT_RAWIMAGE),
 			QString("CREATE INDEX IF NOT EXISTS MusicFolder ON Entry (folder) WHERE generictype = %1").arg(FileType::GT_AUDIO),
 			"CREATE TRIGGER IF NOT EXISTS FilmRenamed AFTER UPDATE OF filename ON Entry WHEN old.filename <> new.filename BEGIN DELETE FROM Film WHERE entry = new.id; END",
 			"CREATE TABLE IF NOT EXISTS FilmApart (one INTEGER NOT NULL REFERENCES Entry (id) ON DELETE CASCADE, " + QString(ApartFields).arg(" REFERENCES Entry (id) ON DELETE CASCADE"),
@@ -61,22 +61,25 @@ bool FilmRecord::addTables(DataBase *db)
 		if(made && db->commit()) return true;
 		db->rollback();
 	}
-	return query.exec(QString("CREATE TEMP TABLE Film (entry INTEGER PRIMARY KEY, ") + Fields) && query.exec("CREATE TEMP TABLE FilmApart (one INTEGER NOT NULL, " + QString(ApartFields).arg(QString()));
+	// only what is missing: a temporary one would hide what is in the catalog
+	const auto missing = [&query](const char *name) { return query.exec(QString("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '%1'").arg(QString::fromLatin1(name))) && query.next() && (query.value(0).toInt() == 0); };
+	if(missing("Film") && !query.exec(QString("CREATE TEMP TABLE Film (entry INTEGER PRIMARY KEY, ") + Fields)) return false;
+	return !missing("FilmApart") || query.exec("CREATE TEMP TABLE FilmApart (one INTEGER NOT NULL, " + QString(ApartFields).arg(QString()));
 }
 
 // Only as long as this connection is open, for a catalog that cannot be written
-static bool isTemporary(DataBase *db)
+static bool isTemporary(DataBase *db, const char *table = "Film")
 {
 	QSqlQuery query = db->newQuery();
 
-	return query.exec("SELECT 1 FROM sqlite_temp_master WHERE type = 'table' AND name = 'Film'") && query.next();
+	return query.exec(QString("SELECT 1 FROM sqlite_temp_master WHERE type = 'table' AND name = '%1'").arg(QString::fromLatin1(table))) && query.next();
 }
 
 bool FilmRecord::setApart(DataBase *db, const QList<std::pair<EntryRef, EntryRef>> &films, bool apart)
 {
 	const qsizetype portion = 500;		// a scan may be waiting
 
-	if(isTemporary(db)) return false;		// it would be forgotten
+	if(isTemporary(db, "FilmApart")) return false;		// it would be forgotten
 
 	for(qsizetype i = 0; i < films.size(); i += portion) {
 		if(!db->beginTransaction()) return false;
@@ -133,7 +136,9 @@ bool FilmRecord::loadNaming(DataBase *db, FilmNaming &naming)
 
 bool FilmRecord::setNaming(DataBase *db, const FilmNaming &naming)
 {
-	if(isTemporary(db) || !db->beginTransaction()) return false;
+	if(isTemporary(db)) return false;
+	if(!hasTables(db)) addTables(db);		// somebody was writing when this was opened
+	if(!db->beginTransaction()) return false;
 	QSqlQuery query = db->newQuery();
 	query.prepare("INSERT OR REPLACE INTO FilmNaming (id, patterns, words) VALUES (1, ?, ?)");
 	// joined, an empty list is a null string, and that would be NULL

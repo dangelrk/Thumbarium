@@ -1360,7 +1360,7 @@ void MainWin::updateCount()
 		else if(mFolders->rowCount(mFolders->index(0, 0)) == 0) hint = tr("The catalog is still empty. \"Add medium\" reads a CD, a disk or a folder.");
 		else if(mEntries->isTooComplex())				   hint = tooComplexText();
 		else if(!mEntries->filterError().isEmpty())		   hint = tr("This is not a valid regular expression: %1").arg(mEntries->filterError());
-		else if(mEntries->isSearch())					   hint = (mEntries->type() == EntryModel::DuplicateAlbums) ? tr("No album is there more than once.") : (mEntries->type() == EntryModel::DuplicatePhotos) ? tr("No photo is there more than once.") : mEntries->isFolders() ? tr("No series is there more than once. They are looked for in the folders that are never searched for films.") : mEntries->isDuplicates() ? tr("No film is there more than once.") : tr("Nothing found.");
+		else if(mEntries->isSearch())					   hint = (mEntries->type() == EntryModel::DuplicateAlbums) ? tr("No album is there more than once in the chosen folders.") : (mEntries->type() == EntryModel::DuplicatePhotos) ? tr("No photo is there more than once in the chosen folders.") : mEntries->isFolders() ? tr("No series is there more than once. They are looked for in the folders that are never searched for films.") : mEntries->isDuplicates() ? tr("No film is there more than once.") : tr("Nothing found.");
 		else											   hint = tr("There are no files here.");
 	}
 	mHint->setText(hint);
@@ -2164,6 +2164,8 @@ void MainWin::jobFinished(Job *job)
 	loadFolders();
 	loadFileTypes();
 	loadUnfinished();
+	// it may have begun before the names of films were read in another way
+	if((mDB != nullptr) && !mDB->getSettings()->naming().isEmpty()) write([](DataBase &db) { return FilmRecord::fill(&db); }, [](bool) {});
 	const bool told = orderFinished(done);
 	updateActions();
 

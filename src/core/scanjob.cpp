@@ -1413,14 +1413,15 @@ Job::Result ScanJob::readFiles(DataBase &db)
 
 	// Only what is left over from before. A file without fingerprint could not even
 	// be opened, e.g. because another program locked it: that is worth another try,
-	// a damaged one only on demand. With an empty fingerprint the program ended while
-	// it was read alone. The first time that may have been a power cut.
+	// a damaged one when the medium is refreshed: a newer version may be able to read
+	// it. With an empty fingerprint the program ended while it was read alone. The first
+	// time that may have been a power cut, after that it is read only on demand.
 	const auto collect = [&](const QString &where, QList<Task> &tasks) {
 		DataBase::Id last = 0;
 		return nextTasks(db, where, last, all, tasks);
 	};
 	const bool ok = collect(mRetryFailed ? "(status = 2 OR (status = 3 AND length(fingerprint) = 0))" : "status = 2", suspects)
-					&& collect(mRetryFailed ? "status = 3 AND ifnull(length(fingerprint), 1) > 0" : "status = 3 AND fingerprint IS NULL", failed)
+					&& collect((mRetryFailed || mRetryDamaged) ? "status = 3 AND ifnull(length(fingerprint), 1) > 0" : "status = 3 AND fingerprint IS NULL", failed)
 					&& collect("status = 4 AND length(fingerprint) = 0", crashed)
 					&& collect("status = 4 AND ifnull(length(fingerprint), 1) > 0", again)
 					&& attempt(db, false, [&] {

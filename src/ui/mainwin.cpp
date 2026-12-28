@@ -154,6 +154,7 @@ void MainWin::createActions()
 	mClose->setObjectName("closeCatalog");
 	mAdd	  = action(tr("&Add medium ..."), QKeySequence("Ctrl+Shift+N"), &MainWin::addMedium);
 	mRefresh  = action(tr("&Refresh medium"), QKeySequence("F5"), &MainWin::refreshMedium);
+	mRefresh->setObjectName("refresh");
 	mRetry	  = action(tr("Read &unreadable files again"), QKeySequence(), &MainWin::retryFailed);
 	mShowFailed = action(tr("Sho&w unreadable files ..."), QKeySequence(), &MainWin::showMediumUnreadable);
 	mShowFailed->setObjectName("showUnreadable");
@@ -2211,6 +2212,7 @@ void MainWin::enqueue(const ScanOrder &order)
 		if(wanted.photos == ScanJob::Automatic) wanted.photos = known->photos;
 		wanted.threads	   = known->threads;
 		wanted.retryFailed = wanted.retryFailed || known->retryFailed;
+		wanted.retryDamaged = wanted.retryDamaged || known->retryDamaged;
 		mQueue->remove(known->number);
 	}
 	for(const ScanOrder &known : mQueue->orders()) {
@@ -2387,6 +2389,7 @@ void MainWin::startOrder(const ScanOrder &order)
 	job->setExpected(order.volume);
 	job->setAnyVolume(order.anyVolume);
 	job->setRetryFailed(order.retryFailed);
+	job->setRetryDamaged(order.retryDamaged);
 	job->setContentOnly(order.contentOnly);
 	job->setPhotos(order.photos);
 	job->setThreads(order.threads);
@@ -2780,6 +2783,7 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 			// what was asked for last is done as well
 			mQueue->change(known->number, [retryFailed, contentOnly](ScanOrder &changed) {
 				changed.retryFailed = changed.retryFailed || retryFailed;
+				changed.retryDamaged = changed.retryDamaged || !contentOnly;
 				changed.contentOnly = changed.contentOnly && contentOnly;
 			});
 		}
@@ -2818,6 +2822,7 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	order.medium	  = medium;
 	order.anyVolume	  = anyVolume;
 	order.retryFailed = retryFailed;
+	order.retryDamaged = !contentOnly;		// kept if it is paused before it gets to them
 	order.contentOnly = contentOnly;
 	QSqlQuery query = mDB->newQuery();
 	query.prepare("SELECT token FROM Folder WHERE id = ?");

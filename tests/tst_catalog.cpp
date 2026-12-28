@@ -2848,10 +2848,21 @@ void TestCatalog::lockedFileIsReadLater()
 	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'a.jpg'"), 0);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE error = 'old'"), 1);
 
+	// one that made the program crash twice is left alone when the medium is refreshed
+	QVERIFY(TestFiles::write(mSource.filePath("crash.jpg"), "x"));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	count("UPDATE Entry SET fingerprint = x'', error = 'crash' WHERE filename = 'crash.jpg'");
+	ScanJob damaged(mFile, mSource.path(), medium, nullptr);
+	damaged.setRetryDamaged(true);
+	QCOMPARE(run(damaged), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE error = 'old'"), 0);
+	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'broken.jpg'"), 3);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE error = 'crash'"), 1);
+
 	ScanJob again(mFile, mSource.path(), medium, nullptr);
 	again.setRetryFailed(true);
 	QCOMPARE(run(again), Job::Succeeded);
-	QCOMPARE(count("SELECT count(*) FROM Entry WHERE error = 'old'"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE error = 'crash'"), 0);
 	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'broken.jpg'"), 3);
 }
 

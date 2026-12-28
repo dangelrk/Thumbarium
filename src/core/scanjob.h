@@ -79,8 +79,9 @@ class ScanJob final : public Job
 		// Its content is compared, see Summary::doubtful.
 		void setAnyVolume(bool any) { mAnyVolume = any; }
 
-		// read damaged files again, too, e.g. after cleaning a CD
-		void setRetryFailed(bool retry) { mRetryFailed = retry; }
+		// read damaged files again, too, e.g. after cleaning a CD or with a newer version
+		void setRetryFailed(bool retry) { mRetryFailed = retry; }		// also those that made the program crash
+		void setRetryDamaged(bool retry) { mRetryDamaged = retry; }		// without those
 
 		// only continue with the content, without looking for new files
 		void setContentOnly(bool only) { mContentOnly = only; }
@@ -217,6 +218,7 @@ class ScanJob final : public Job
 		bool			   mIsNew  = true;
 		bool			   mAnyVolume = false;
 		bool			   mRetryFailed = false;
+		bool			   mRetryDamaged = false;
 		ConfirmFunction	   mConfirm;
 
 		Summary			   mSummary;

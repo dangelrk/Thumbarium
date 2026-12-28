@@ -2528,6 +2528,25 @@ void TestUi::unreadableList()
 	win.findChild<JobsWin *>()->findChild<QPushButton *>("unreadable")->click();
 	QVERIFY(window->isVisible());
 	QTRY_COMPARE(files->topLevelItemCount(), 1);
+	window->close();
+
+	// Refreshing tries them once more, though the file is still the same: as if this
+	// version could read what an older one could not
+	{
+		DataBase db;
+		db.setFile(mDir.filePath("damaged.thumbarium"));
+		QVERIFY(db.init() && db.open());
+		QSqlQuery query = db.newQuery();
+		QVERIFY(query.exec("UPDATE Entry SET status = 3, error = 'old', fingerprint = x'01' WHERE filename IN ('good.pdf', 'bad.pdf')"));
+	}
+	QTreeView *tree = win.centralWidget()->findChild<QTreeView *>();
+	QTRY_VERIFY(tree->model()->rowCount(tree->model()->index(0, 0)) == 1);
+	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
+	win.findChild<QAction *>("refresh")->trigger();
+	QTRY_VERIFY_WITH_TIMEOUT(window->isVisible(), 30000);
+	QTRY_COMPARE(files->topLevelItemCount(), 1);
+	QCOMPARE(files->topLevelItem(0)->text(0), QString("bad.pdf"));
+	QVERIFY(files->topLevelItem(0)->text(1) != "old");
 }
 
 // It lets others go first and starts as soon as it is there

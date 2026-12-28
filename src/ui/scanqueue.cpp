@@ -22,7 +22,7 @@ static QJsonObject toJson(const ScanOrder &order)
 	volume.insert("serials", serials);
 
 	QJsonObject result{{"name", order.name}, {"path", order.path}, {"volume", volume}, {"medium", QString::number(order.medium)}, {"token", order.token}, {"type", static_cast<int>(order.type)},
-					   {"photos", static_cast<int>(order.photos)}, {"anyVolume", order.anyVolume}, {"retryFailed", order.retryFailed}, {"contentOnly", order.contentOnly}, {"threads", order.threads}};
+					   {"photos", static_cast<int>(order.photos)}, {"anyVolume", order.anyVolume}, {"retryFailed", order.retryFailed}, {"retryDamaged", order.retryDamaged}, {"contentOnly", order.contentOnly}, {"threads", order.threads}};
 	if(order.selection) result.insert("selection", order.selection->toText());
 	return result;
 }
@@ -42,6 +42,7 @@ static ScanOrder fromJson(const QJsonObject &object)
 	order.photos = static_cast<ScanJob::Photos>(qBound(0, object.value("photos").toInt(), static_cast<int>(ScanJob::SmallOnly)));
 	order.anyVolume	  = object.value("anyVolume").toBool();
 	order.retryFailed = object.value("retryFailed").toBool();
+	order.retryDamaged = object.value("retryDamaged").toBool();
 	order.contentOnly = object.value("contentOnly").toBool();
 	order.threads	  = qMax(0, object.value("threads").toInt());
 	if(object.contains("selection")) order.selection = TypeSelection::fromText(object.value("selection").toString());

@@ -33,6 +33,7 @@ struct ScanOrder {
 	ScanJob::Photos	photos		= ScanJob::Automatic;
 	bool			anyVolume	= false;
 	bool			retryFailed = false;
+	bool			retryDamaged = false;
 	bool			contentOnly = false;
 	int				threads		= 0;	// 0: as it suits the drive
 

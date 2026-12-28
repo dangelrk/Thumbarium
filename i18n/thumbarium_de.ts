@@ -987,11 +987,11 @@
             <translation>Unlesbare Dateien an&amp;zeigen ...</translation>
         </message>
         <message>
-            <source>Waiting for the medium "%1", please connect it</source>
+            <source>Waiting for the medium &quot;%1&quot;, please connect it</source>
             <translation>Wartet auf das Medium „%1“, bitte anschließen</translation>
         </message>
         <message>
-            <source>This folder is already in the list of jobs, as "%1".</source>
+            <source>This folder is already in the list of jobs, as &quot;%1&quot;.</source>
             <translation>Dieser Ordner steht schon in der Liste der Aufträge, als „%1“.</translation>
         </message>
         <message>
@@ -1063,7 +1063,7 @@
         </message>
         <message>
             <source>&amp;Settings of this catalog ...</source>
-            <translation>&amp;Einstellungen dieses Katalogs ...</translation>
+            <translation>Einstellun&amp;gen dieses Katalogs ...</translation>
         </message>
         <message>
             <source>Change pass&amp;word ...</source>
@@ -1079,30 +1079,30 @@
         </message>
         <message>
             <source>&amp;Preview</source>
-            <translation>&amp;Vorschau</translation>
+            <translation>Vors&amp;chau</translation>
         </message>
         <message>
-            <source>&amp;Open original</source>
-            <translation>&amp;Original öffnen</translation>
+            <source>Open or&amp;iginal</source>
+            <translation>Original öffn&amp;en</translation>
         </message>
         <message>
-            <source>Open &amp;folder</source>
-            <translation>Or&amp;dner öffnen</translation>
+            <source>Open folde&amp;r</source>
+            <translation>O&amp;rdner öffnen</translation>
         </message>
         <message>
             <source>&amp;Edit details ...</source>
-            <translation>&amp;Angaben bearbeiten ...</translation>
+            <translation>Angaben bearbe&amp;iten ...</translation>
         </message>
         <message>
-            <source>Pictures of the &amp;film ...</source>
-            <translation>&amp;Bilder des Films ...</translation>
+            <source>Pictures of the fi&amp;lm ...</source>
+            <translation>Bi&amp;lder des Films ...</translation>
         </message>
         <message>
             <source>Change &amp;originals (edit mode)</source>
             <translation>&amp;Originale bearbeiten (Bearbeitungsmodus)</translation>
         </message>
         <message>
-            <source>Rena&amp;me original ...</source>
+            <source>Rename or&amp;iginal ...</source>
             <translation>Original u&amp;mbenennen ...</translation>
         </message>
         <message>
@@ -1119,10 +1119,10 @@
         </message>
         <message>
             <source>Show &amp;tags</source>
-            <translation>&amp;Tags anzeigen</translation>
+            <translation>Ta&amp;gs anzeigen</translation>
         </message>
         <message>
-            <source>Preview in &amp;full width</source>
+            <source>Preview in full &amp;width</source>
             <translation>Vorschau in &amp;voller Breite</translation>
         </message>
         <message>
@@ -1142,7 +1142,7 @@
             <translation>&amp;Katalog</translation>
         </message>
         <message>
-            <source>When the program &amp;starts</source>
+            <source>When the &amp;program starts</source>
             <translation>Beim &amp;Programmstart</translation>
         </message>
         <message>
@@ -1162,7 +1162,7 @@
             <translation>&amp;Ansicht</translation>
         </message>
         <message>
-            <source>&amp;Sound of films in the tags</source>
+            <source>Sound of films in the ta&amp;gs</source>
             <translation>&amp;Ton von Filmen in den Tags</translation>
         </message>
         <message>
@@ -1183,7 +1183,7 @@
         </message>
         <message>
             <source>&amp;Appearance</source>
-            <translation>&amp;Erscheinungsbild</translation>
+            <translation>Ersc&amp;heinungsbild</translation>
         </message>
         <message>
             <source>Like the &amp;system</source>
@@ -1590,6 +1590,10 @@
             <translation>Behalten</translation>
         </message>
         <message>
+            <source>This medium is being read just now. Please try again when it is done.</source>
+            <translation>Dieses Medium wird gerade gelesen. Bitte noch einmal versuchen, wenn es fertig ist.</translation>
+        </message>
+        <message>
             <source>Several connected drives could be the medium &quot;%1&quot;.</source>
             <translation>Mehrere angeschlossene Laufwerke könnten das Medium „%1“ sein.</translation>
         </message>
@@ -1925,7 +1929,7 @@
         </message>
         <message>
             <source>Select all copies but the &amp;best</source>
-            <translation>Alle außer der &amp;besten Kopie auswählen</translation>
+            <translation>Alle außer der besten Kopie aus&amp;wählen</translation>
         </message>
         <message>
             <source>Choose folders</source>
@@ -1939,11 +1943,11 @@
             </translation>
         </message>
         <message>
-            <source>&amp;No duplicate</source>
-            <translation>&amp;Kein Duplikat</translation>
+            <source>No &amp;duplicate</source>
+            <translation>Kein Dupl&amp;ikat</translation>
         </message>
         <message>
-            <source>A duplicate after a&amp;ll</source>
+            <source>A duplicate a&amp;fter all</source>
             <translation>Doch ein &amp;Duplikat</translation>
         </message>
         <message>
@@ -1990,7 +1994,7 @@
         </message>
         <message>
             <source>F&amp;olders for duplicates ...</source>
-            <translation>&amp;Ordner für doppelte Filme und Serien ...</translation>
+            <translation>Ordner für D&amp;uplikate ...</translation>
         </message>
         <message>
             <source>No series is there more than once. They are looked for in the folders that are never searched for films.</source>
@@ -2012,12 +2016,12 @@
             <translation>Doppelte Fotos</translation>
         </message>
         <message>
-            <source>Find duplicate &amp;albums</source>
-            <translation>Doppelte &amp;Alben suchen</translation>
+            <source>Find duplicate al&amp;bums</source>
+            <translation>Doppelte Al&amp;ben suchen</translation>
         </message>
         <message>
-            <source>Find duplicate &amp;photos</source>
-            <translation>Doppelte &amp;Fotos suchen</translation>
+            <source>Find duplicate p&amp;hotos</source>
+            <translation>Do&amp;ppelte Fotos suchen</translation>
         </message>
         <message>
             <source>No album is there more than once in the chosen folders.</source>
@@ -2231,6 +2235,45 @@
         </message>
     </context>
     <context>
+        <name>NamingWin</name>
+        <message>
+            <source>Names of films</source>
+            <translation>Namen von Filmen</translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation>Datei</translation>
+        </message>
+        <message>
+            <source>Title</source>
+            <translation>Titel</translation>
+        </message>
+        <message>
+            <source>Year</source>
+            <translation>Jahr</translation>
+        </message>
+        <message>
+            <source>Version</source>
+            <translation>Fassung</translation>
+        </message>
+        <message>
+            <source>Duplicate films are found by their title. Thumbarium recognizes it by itself; only if that goes wrong, write here how you name films, one pattern in each line. {title}, {year} and {rest} stand for the parts of a name. What fits to none of them is recognized as before.</source>
+            <translation>Doppelte Filme werden am Titel gefunden. Thumbarium erkennt ihn von selbst. Nur wenn das nicht klappt, schreib hier auf, wie du Filme benennst, ein Muster je Zeile. {titel}, {jahr} und {rest} stehen für die Teile eines Namens. Was zu keinem Muster passt, wird wie bisher erkannt.</translation>
+        </message>
+        <message>
+            <source>Words that never belong to a title, one in each line:</source>
+            <translation>Wörter, die nie zum Titel gehören, eines je Zeile:</translation>
+        </message>
+        <message>
+            <source>Line %1 is no pattern: it needs {title}, and each part only once.</source>
+            <translation>Zeile %1 ist kein Muster: Es braucht {titel}, und jeden Teil nur einmal.</translation>
+        </message>
+        <message>
+            <source>%1 of %2 names fit to a pattern</source>
+            <translation>%1 von %2 Namen passen zu einem Muster</translation>
+        </message>
+    </context>
+    <context>
         <name>OfficeReader</name>
         <message numerus="yes">
             <source>%n entry(s)</source>
@@ -2430,8 +2473,8 @@
             <translation>Ohne das Passwort sind die Bilder verloren, niemand kann sie wiederherstellen.</translation>
         </message>
         <message>
-            <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.</source>
-            <translation>Verschlüsselt werden alle Bilder, Kamera und Position von Fotos sowie Titel und Autor von Dokumenten. Datei- und Ordnernamen, Größen und Datum bleiben lesbar, ebenso technische Angaben wie die Länge von Filmen, die Größe von Bildern und Sprachen. Das lässt sich nur jetzt festlegen, nicht später.</translation>
+            <source>Encrypted are all pictures and what is known about the content: camera, lens and position of photos, title, author, album and short summaries, and all details you enter yourself. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.</source>
+            <translation>Verschlüsselt werden alle Bilder und was über den Inhalt bekannt ist: Kamera, Objektiv und Position von Fotos, Titel, Autor, Album und kurze Inhaltsangaben sowie alle eigenen Angaben. Datei- und Ordnernamen, Größen und Datum bleiben lesbar, ebenso technische Angaben wie die Länge von Filmen, die Größe von Bildern und Sprachen. Das lässt sich nur jetzt festlegen, nicht später.</translation>
         </message>
         <message>
             <source>Older copies of the catalog can still be opened with the old password.</source>
@@ -2490,45 +2533,6 @@
         </message>
     </context>
     <context>
-        <name>NamingWin</name>
-        <message>
-            <source>Names of films</source>
-            <translation>Namen von Filmen</translation>
-        </message>
-        <message>
-            <source>File</source>
-            <translation>Datei</translation>
-        </message>
-        <message>
-            <source>Title</source>
-            <translation>Titel</translation>
-        </message>
-        <message>
-            <source>Year</source>
-            <translation>Jahr</translation>
-        </message>
-        <message>
-            <source>Version</source>
-            <translation>Fassung</translation>
-        </message>
-        <message>
-            <source>Duplicate films are found by their title. Thumbarium recognizes it by itself; only if that goes wrong, write here how you name films, one pattern in each line. {title}, {year} and {rest} stand for the parts of a name. What fits to none of them is recognized as before.</source>
-            <translation>Doppelte Filme werden am Titel gefunden. Thumbarium erkennt ihn von selbst. Nur wenn das nicht klappt, schreib hier auf, wie du Filme benennst, ein Muster je Zeile. {titel}, {jahr} und {rest} stehen für die Teile eines Namens. Was zu keinem Muster passt, wird wie bisher erkannt.</translation>
-        </message>
-        <message>
-            <source>Words that never belong to a title, one in each line:</source>
-            <translation>Wörter, die nie zum Titel gehören, eines je Zeile:</translation>
-        </message>
-        <message>
-            <source>Line %1 is no pattern: it needs {title}, and each part only once.</source>
-            <translation>Zeile %1 ist kein Muster: Es braucht {titel}, und jeden Teil nur einmal.</translation>
-        </message>
-        <message>
-            <source>%1 of %2 names fit to a pattern</source>
-            <translation>%1 von %2 Namen passen zu einem Muster</translation>
-        </message>
-    </context>
-    <context>
         <name>PreviewWin</name>
         <message>
             <source>Previous (Page Up)</source>
@@ -2566,7 +2570,7 @@
         </message>
         <message>
             <source>The medium &quot;%1&quot; is no longer in the catalog as it was, another program has changed it.</source>
-            <translation>Das Medium „%1“ ist nicht mehr so im Katalog wie vorher, ein anderes Programm hat ihn geändert.</translation>
+            <translation>Das Medium „%1“ ist nicht mehr so im Katalog wie vorher, ein anderes Programm hat es geändert.</translation>
         </message>
     </context>
     <context>
@@ -2994,6 +2998,10 @@
         <message>
             <source>Pictures in it:</source>
             <translation>Bilder darin:</translation>
+        </message>
+        <message>
+            <source>Without an ending</source>
+            <translation>Ohne Endung</translation>
         </message>
         <message>
             <source>Pictures in the catalog:</source>

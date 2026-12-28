@@ -1493,14 +1493,17 @@ Job::Result ScanJob::readFiles(DataBase &db)
 
 	// If the medium disappears it is tried again, as soon as it is there
 	const auto read = [&](const std::function<bool(QList<Task> &)> &fetch, int readers, bool alone, bool quick, bool &empty) {
+		QSet<DataBase::Id> stored;		// before it disappeared, they may be in a fixed list
 		for(;;) {
 			QList<Task> tasks;
 			if(!fetch(tasks)) return catalogError();
 			if(isCancelled()) return Cancelled;
 			empty = tasks.isEmpty();
-			if(empty) return Succeeded;
+			tasks.removeIf([&stored](const Task &task) { return stored.contains(task.id); });
+			if(tasks.isEmpty()) return Succeeded;
 			const Result res = readShared(db, tasks, readers, alone, quick, done, total);
 			if(!mLost) return res;
+			stored += mStored;
 			if(!waitForMedium()) return isCancelled() ? Cancelled : fail(lostText());
 		}
 	};
@@ -1592,6 +1595,7 @@ Job::Result ScanJob::readShared(DataBase &db, const QList<Task> &tasks, int thre
 Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, bool quick, double &done, double total)
 {
 	mLost = false;
+	mStored.clear();
 
 	// the mark must be on the disk before a file can do any harm
 	const int working = alone ? EntryRecord::ES_SUSPECT : EntryRecord::ES_WORKING;
@@ -1606,7 +1610,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	double				effortDone = 0.0;
 	int					errors = 0;
 	QThreadPool			pool;
-	const Cipher	   &cipher = db.cipher();
+	const Cipher		cipher = db.cipher();		// that one loses its key while it connects again
 	QHash<CoverKey, qsizetype> claimed;		// covers, and who in this portion takes care of them
 
 	pool.setMaxThreadCount(threads);
@@ -1631,14 +1635,14 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			const QString			 file  = FolderListing::filePath(mPath, tasks.at(i).path);
 			// of a comic only one page is read. One without an ending may turn out to be a photo
 			const bool				 whole = (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT) || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_UNKNOWN);
-			const qint64			 size  = whole ? QFileInfo(file).size() : 0;
+			const qint64			 size  = (whole || (type == FileType::GT_COMIC)) ? QFileInfo(file).size() : 0;		// a damaged comic is
 			const auto				 alone = [&] {
 				if(turn.owns_lock()) return true;
 				while(!turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return false;
 				begun();		// it was only waiting before
 				return true;
 			};
-			if((size > LargeFile) && !alone()) return;
+			if(whole && (size > LargeFile) && !alone()) return;
 
 			// a slow drive needs its time to deliver a large one, here 1 MB/s
 			const qint64  timeout = FileTimeout + qMin(size, MostInMemory) / 1000;
@@ -1722,6 +1726,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			const MediaResult &result = results.at(i);
 			const double	   size	  = result.partial ? SmallEffort : effort(tasks.at(i).type);
 			stored[i]	= true;
+			mStored << tasks.at(i).id;
 			effortDone -= size;
 			done	   += size;
 			if(!result.partial || (mPhotos == SmallOnly)) {

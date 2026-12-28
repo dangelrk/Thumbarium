@@ -852,6 +852,7 @@ void EntryModel::startDuplicates(bool quietly)
 			film.height		 = item.height;
 			film.codec		 = item.codec;
 			film.audio		 = Tags::audioCodec(item.audio, language);
+			film.foreign	 = Tags::isForeign(item.audio, language);
 			film.failed		 = (item.status == EntryRecord::ES_FAILED);
 			if(film.title.isNumber()) {
 				if(!numbered.contains(place)) {

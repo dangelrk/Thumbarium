@@ -65,12 +65,13 @@ cp "$MINGW/licenses/mingw-w64/COPYING.MinGW-w64-runtime.txt" "$L/MinGW-w64-runti
 "$ISCC" -q "-dAppVer=$VERSION" "-dStage=$(cygpath -w "$PWD/$S")" \
     "-o$(cygpath -w "$PWD/build/release")" "$(cygpath -w "$PWD/install/windows/Thumbarium.iss")"
 
-# Mit portable.ini daneben liegen auch die Einstellungen im Programmordner
+# Mit portable.txt daneben liegen auch die Einstellungen im Programmordner, in portable.ini.
+# Die darf nicht im Paket sein: Beim Entpacken über eine ältere Version wären sie sonst weg.
 P=$S/zip/Thumbarium
 mkdir -p "$P"
 cp -r "$S/app/." "$P/"
 cp -r "$L" "$P/licenses"
-: > "$P/portable.ini"
+echo "Thumbarium: Einstellungen in diesem Ordner / settings in this folder (portable.ini)" > "$P/portable.txt"
 ZIP=$PWD/build/release/Thumbarium-$VERSION-portable.zip
 rm -f "$ZIP"
 (cd "$S/zip" && cmake -E tar cf "$(cygpath -m "$ZIP")" --format=zip Thumbarium)

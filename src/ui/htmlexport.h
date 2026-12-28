@@ -74,6 +74,7 @@ class HtmlExport final : public Job
 		QList<File>		mFiles;
 		QList<Folder>	mFolders;		// parents first
 		QHash<DataBase::Id, int> mIndex;
+		QSet<QString>	mDamaged;		// pictures that could not be written
 		QHash<DataBase::Id, bool> mSources;		// looked at, true: has a small picture
 		JobProgress		mState;
 

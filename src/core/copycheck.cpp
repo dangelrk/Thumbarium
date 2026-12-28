@@ -18,6 +18,7 @@
 #include <QMap>
 #include <QSqlQuery>
 #include <QVariant>
+#include <QtEndian>
 
 #include <algorithm>
 #include <optional>
@@ -146,7 +147,7 @@ bool Checker::isSameContent(const Copy &a, const Copy &b)
 	const qint64 length = 65536;
 	QFile		 one(a.path), other(b.path);
 
-	if(a.path.isEmpty()) return true;		// then it is not deleted either
+	if(a.path.isEmpty()) return false;		// it may be connected before somebody answers
 	if(!one.open(QIODevice::ReadOnly) || !other.open(QIODevice::ReadOnly)) return false;
 	if(one.size() <= parts * length) {		// a photo: nothing is left out
 		while(!one.atEnd()) {
@@ -165,13 +166,66 @@ bool Checker::isSameContent(const Copy &a, const Copy &b)
 	return true;
 }
 
-// The catalog may say so, but that was some time ago
+// Whether the end is there that the beginning tells of. For what has no such number: true.
+static bool isWhole(QFile &file)
+{
+	const QByteArray head = file.seek(0) ? file.read(64) : QByteArray();
+	const qint64	 size = file.size();
+
+	if(head.size() < 64) return !head.isEmpty();
+	if(head.startsWith("RIFF")) {
+		const qint64 length = qFromLittleEndian<quint32>(head.constData() + 4);
+		return (length == 0) || (length == 0xffffffffLL) || (length <= size - 8);
+	}
+	if(head.startsWith("\x1a\x45\xdf\xa3")) {		// Matroska: a head, then everything else in one piece
+		qsizetype  at	  = 4;
+		const auto number = [&head, &at](bool &known) {
+			const int first = (at < head.size()) ? static_cast<uchar>(head.at(at)) : 0;
+			int		  bytes = 1;
+			while((bytes <= 8) && !(first & (0x100 >> bytes))) bytes++;
+			if((bytes > 8) || (at + bytes > head.size())) return qint64(-1);
+			qint64 value = first & ((0x100 >> bytes) - 1);
+			for(int i = 1; i < bytes; i++) value = (value << 8) | static_cast<uchar>(head.at(at + i));
+			at += bytes;
+			known = value != (qint64(1) << (7 * bytes)) - 1;
+			return value;
+		};
+		bool		 known = false;
+		const qint64 skip  = number(known);
+		if((skip < 0) || (skip > head.size() - at)) return true;
+		at += skip;
+		if(head.mid(at, 4) != "\x18\x53\x80\x67") return true;
+		at += 4;
+		const qint64 length = number(known);
+		return (length < 0) || !known || (length <= size - at);
+	}
+	if(head.mid(4, 4) == "ftyp") {		// MP4: one piece behind the other
+		qint64 at = 0;
+		for(int i = 0; (i < 1000) && (size - at >= 8); i++) {
+			const QByteArray piece = file.seek(at) ? file.read(16) : QByteArray();
+			if(piece.size() < 8) return false;
+			quint64 length = qFromBigEndian<quint32>(piece.constData());
+			if(length == 0) return true;		// up to the end
+			if((length == 1) && (piece.size() == 16)) length = qFromBigEndian<quint64>(piece.constData() + 8);
+			if(length < 8) return true;
+			if(length > static_cast<quint64>(size - at)) return false;
+			at += static_cast<qint64>(length);
+		}
+	}
+	return true;
+}
+
+// The catalog may say so, but that was some time ago. A copy that was interrupted is
+// shorter than it should be, or has its size and nothing in the end.
 bool Checker::isReadable(const Copy &copy)
 {
 	QFile file(copy.path);
 
 	if((file.size() == 0) || !file.open(QIODevice::ReadOnly) || file.read(4096).isEmpty()) return false;
-	return file.seek(qMax<qint64>(0, file.size() - 4096)) && !file.read(4096).isEmpty();
+	const qint64 length = 65536;
+	if(!file.seek(qMax<qint64>(0, file.size() - length))) return false;
+	const QByteArray end = file.read(length);
+	return !end.isEmpty() && (end.count('\0') < end.size()) && isWhole(file);
 }
 
 bool CopyCheck::run(DataBase *db, const QList<File> &files, Result &result, const std::function<bool()> &stop)

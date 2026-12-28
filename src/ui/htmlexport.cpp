@@ -281,7 +281,7 @@ QString HtmlExport::trail(int folder, const QString &up, bool withLast) const
 
 QString HtmlExport::page(const QString &heading, const QString &body, const QString &up) const
 {
-	const QString language = QLocale().bcp47Name().section('-', 0, 0);
+	const QString language = (QLocale::system().language() == QLocale::German) ? "de" : "en";		// as in main(): that of the texts
 
 	return "<!DOCTYPE html>\n<html lang=\"" + html(language) + "\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>" + html(heading)
 		   + "</title>\n<link rel=\"stylesheet\" href=\"" + up + "style.css\">\n</head>\n<body data-up=\"" + up + "\">\n<header><a class=\"home\" href=\"" + up + "index.html\">" + html(mOptions.title)
@@ -381,10 +381,14 @@ bool HtmlExport::writeFile(DataBase &db, int number, int before, int next, QStri
 			const auto kind = static_cast<MediaPreview::Kind>(query.value(3).toInt());
 			if((kind != MediaPreview::Thumb) && !(mOptions.pages && mOptions.large)) continue;
 			const QString name = "pictures/" + part(source) + ((kind == MediaPreview::Thumb) ? QString() : (kind == MediaPreview::Large) ? QString("-large") : "-" + QString::number(query.value(4).toInt())) + ".jpg";
+			if(mDamaged.contains(name)) continue;
 			if(!written) {
 				ThumbnailRecord record(&db);
 				record.setFromQuery(query);
-				if(record.getPreview().jpeg.isEmpty()) continue;		// damaged
+				if(record.getPreview().jpeg.isEmpty()) {
+					mDamaged << name;
+					continue;
+				}
 				if(!write(name, record.getPreview().jpeg)) return false;
 			}
 			if(kind == MediaPreview::Thumb) thumb = true;

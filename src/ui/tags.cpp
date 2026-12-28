@@ -146,16 +146,28 @@ void Tags::setAudioLanguage(const QString &code)
 	AppSettings().setValue("audioLanguage", code.isEmpty() ? QString("first") : code);
 }
 
+static bool speaks(const QString &track, int index)
+{
+	const QStringList words = track.split(' ', Qt::SkipEmptyParts).mid(1);
+
+	return std::any_of(words.cbegin(), words.cend(), [index](const QString &word) { return Tags::languages().at(index).tags.contains(word.section('-', 0, 0), Qt::CaseInsensitive); });		// also "de-AT"
+}
+
+bool Tags::isForeign(const QString &tracks, const QString &language)
+{
+	static const QRegularExpression code("^(?!und|mul|mis|zxx)[a-z]{2,3}(?:-\\w+)?$", QRegularExpression::CaseInsensitiveOption);
+	const int		  index = languageIndex(language);
+	const QStringList list	= tracks.split(", ", Qt::SkipEmptyParts);
+
+	return (index >= 0) && !list.isEmpty() && std::all_of(list.cbegin(), list.cend(), [index](const QString &track) { return code.match(track.section(' ', 1, 1)).hasMatch() && !speaks(track, index); });
+}
+
 static QString audioTrack(const QString &tracks, const QString &language)
 {
 	const int		  index = languageIndex(language);
 	const QStringList list	= tracks.split(", ", Qt::SkipEmptyParts);
 
-	for(const QString &track : list) {
-		if(index < 0) break;
-		const QStringList words = track.split(' ', Qt::SkipEmptyParts).mid(1);
-		for(const QString &word : words) if(Tags::languages().at(index).tags.contains(word.section('-', 0, 0), Qt::CaseInsensitive)) return track;		// also "de-AT"
-	}
+	for(const QString &track : list) if((index >= 0) && speaks(track, index)) return track;
 	return list.isEmpty() ? QString() : list.constFirst();
 }
 
@@ -189,10 +201,11 @@ QList<Tag> Tags::of(const EntryModel::Item &item)
 	}
 	if(item.type == FileType::GT_UNKNOWN) return result;
 
-	result << Tag{Tag::Type, typeName(item.name)};
+	const QString type = typeName(item.name);		// one without an ending may be known by its content
+	if(!type.isEmpty()) result << Tag{Tag::Type, type};
 	if(!item.codec.isEmpty()) {
 		const QString codec = codecName(item.codec);
-		if(codec != result.constFirst().text) result << Tag{Tag::Codec, codec};
+		if(codec != type) result << Tag{Tag::Codec, codec};
 	}
 	if(item.type == FileType::GT_VIDEO) {
 		const QString resolution = resolutionName(item.width, item.height);

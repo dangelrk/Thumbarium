@@ -29,6 +29,7 @@ namespace Duplicates
 		int		   height	= 0;
 		QString	   codec;			// as FFmpeg calls it
 		QString	   audio;			// codec of the track that counts
+		bool	   foreign	= false;	// has no sound in the chosen language
 		bool	   failed	= false;	// cannot be read
 	};
 

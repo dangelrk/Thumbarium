@@ -987,11 +987,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Waiting for the medium "%1", please connect it</source>
+            <source>Waiting for the medium &quot;%1&quot;, please connect it</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>This folder is already in the list of jobs, as "%1".</source>
+            <source>This folder is already in the list of jobs, as &quot;%1&quot;.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1082,11 +1082,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>&amp;Open original</source>
+            <source>Open or&amp;iginal</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Open &amp;folder</source>
+            <source>Open folde&amp;r</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1094,7 +1094,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Pictures of the &amp;film ...</source>
+            <source>Pictures of the fi&amp;lm ...</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1102,7 +1102,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Rena&amp;me original ...</source>
+            <source>Rename or&amp;iginal ...</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1122,7 +1122,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Preview in &amp;full width</source>
+            <source>Preview in full &amp;width</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1142,7 +1142,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>When the program &amp;starts</source>
+            <source>When the &amp;program starts</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1162,7 +1162,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>&amp;Sound of films in the tags</source>
+            <source>Sound of films in the ta&amp;gs</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1590,6 +1590,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>This medium is being read just now. Please try again when it is done.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Several connected drives could be the medium &quot;%1&quot;.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1939,11 +1943,11 @@
             </translation>
         </message>
         <message>
-            <source>&amp;No duplicate</source>
+            <source>No &amp;duplicate</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>A duplicate after a&amp;ll</source>
+            <source>A duplicate a&amp;fter all</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2012,11 +2016,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Find duplicate &amp;albums</source>
+            <source>Find duplicate al&amp;bums</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Find duplicate &amp;photos</source>
+            <source>Find duplicate p&amp;hotos</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2231,6 +2235,45 @@
         </message>
     </context>
     <context>
+        <name>NamingWin</name>
+        <message>
+            <source>Names of films</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Title</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Year</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Version</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Duplicate films are found by their title. Thumbarium recognizes it by itself; only if that goes wrong, write here how you name films, one pattern in each line. {title}, {year} and {rest} stand for the parts of a name. What fits to none of them is recognized as before.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Words that never belong to a title, one in each line:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Line %1 is no pattern: it needs {title}, and each part only once.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 of %2 names fit to a pattern</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>OfficeReader</name>
         <message numerus="yes">
             <source>%n entry(s)</source>
@@ -2430,7 +2473,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Encrypted are all pictures, camera and position of photos, title and author of documents. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.</source>
+            <source>Encrypted are all pictures and what is known about the content: camera, lens and position of photos, title, author, album and short summaries, and all details you enter yourself. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2486,45 +2529,6 @@
         </message>
         <message>
             <source>No preview</source>
-            <translation type="unfinished"></translation>
-        </message>
-    </context>
-    <context>
-        <name>NamingWin</name>
-        <message>
-            <source>Names of films</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>File</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Title</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Year</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Version</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Duplicate films are found by their title. Thumbarium recognizes it by itself; only if that goes wrong, write here how you name films, one pattern in each line. {title}, {year} and {rest} stand for the parts of a name. What fits to none of them is recognized as before.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Words that never belong to a title, one in each line:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Line %1 is no pattern: it needs {title}, and each part only once.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>%1 of %2 names fit to a pattern</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -2993,6 +2997,10 @@
         </message>
         <message>
             <source>Pictures in it:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Without an ending</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

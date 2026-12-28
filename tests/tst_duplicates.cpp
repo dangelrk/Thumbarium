@@ -27,6 +27,9 @@ class TestDuplicates : public QObject
 		void episodes();
 		void series();
 		void naming();
+		void partsStayApart_data();
+		void partsStayApart();
+		void onlyInTheLanguage();
 		void albumNames();
 		void albums();
 };
@@ -39,6 +42,58 @@ static Film film(const QString &name, int minutes = 0, const QString &folder = "
 	result.title	= FilmTitle::of(name);
 	result.duration = minutes * 60000LL;
 	return result;
+}
+
+// Two halves of a film or two episodes, as long as each other: never the same film
+void TestDuplicates::partsStayApart_data()
+{
+	QTest::addColumn<QString>("one");
+	QTest::addColumn<QString>("other");
+	QTest::addColumn<QString>("pattern");
+	for(const auto &[one, other, pattern] : {std::tuple<const char *, const char *, const char *>("Der.Film.German.XviD-CD1.avi", "Der.Film.German.XviD-CD2.avi", ""), {"Der.Film.1080p-Teil1.mkv", "Der.Film.1080p-Teil2.mkv", ""}, {"Der.Film.1080p-PartII.mkv", "Der.Film.1080p-PartIII.mkv", ""},
+											 {"Show.720p-E01.mkv", "Show.720p-E02.mkv", ""}, {"Show.720p-S01E01E02.mkv", "Show.720p-S01E03E04.mkv", ""}, {"Show.720p-03.mkv", "Show.720p-04.mkv", ""}, {"Film.XviD-DVD1.avi", "Film.XviD-DVD2.avi", ""},
+											 {"Show 720p [Folge 3].mkv", "Show 720p [Folge 4].mkv", ""}, {"Show x265 [S01E03].mkv", "Show x265 [S01E04].mkv", ""}, {"Show x265 [1x03].mkv", "Show x265 [1x04].mkv", ""}, {"Show x265 [03].mkv", "Show x265 [04].mkv", ""},
+											 {"Film (CD1 XviD).avi", "Film (CD2 XviD).avi", ""}, {"Film (Teil 1, DivX).avi", "Film (Teil 2, DivX).avi", ""}, {"Film (1 of 2, DivX).avi", "Film (2 of 2, DivX).avi", ""},
+											 {"Nibelungen (2004) Teil 1.mkv", "Nibelungen (2004) Teil 2.mkv", "{title} ({year}) {rest}"}, {"Show (2019) - Folge 3.mkv", "Show (2019) - Folge 4.mkv", "{title} ({year}) {rest}"},
+											 {"Show (2019) S01E03 720p.mkv", "Show (2019) S01E04 720p.mkv", "{title} ({year}) {rest}"}, {"Show (2019) - 03 - Name.mkv", "Show (2019) - 04 - Name.mkv", "{title} ({year}) {rest}"}, {"Show (2019) CD1.mkv", "Show (2019) CD2.mkv", "{title} ({year}) {rest}"}}) QTest::newRow(one) << one << other << pattern;
+}
+
+void TestDuplicates::partsStayApart()
+{
+	QFETCH(QString, one);
+	QFETCH(QString, other);
+	QFETCH(QString, pattern);
+	const FilmNaming naming = pattern.isEmpty() ? FilmNaming() : FilmNaming({pattern}, {});
+	Film a = film(one, 90), b = film(other, 90);
+	a.title = FilmTitle::of(one, naming);
+	b.title = FilmTitle::of(other, naming);
+	QVERIFY2(!a.title.key.isEmpty(), qPrintable(a.title.key));
+	QVERIFY2(compare(a, b) < Likely, qPrintable(a.title.key + " / " + b.title.key));
+
+	// the same part in another copy is still found
+	Film again = a;
+	again.name = "x";
+	QCOMPARE(compare(a, again), Certain);
+	// and who made it is still left out
+	QCOMPARE(FilmTitle::of("Der.Film.1080p-WHO.mkv").key, QString("der film"));
+	QCOMPARE(FilmTitle::of("Der Film 1080p x264 [site.re].mkv").key, QString("der film"));
+	QCOMPARE(FilmTitle::of("Der Film (25 fps, DivX).avi").key, QString("der film"));
+	QCOMPARE(FilmTitle::of("Film (2004) AC3 5.1 720p.mkv", FilmNaming({"{title} ({year}) {rest}"}, {})).key, QString("film"));
+}
+
+// The better picture is no use without the language: nobody loses the only copy that has it
+void TestDuplicates::onlyInTheLanguage()
+{
+	QList<Film> films = {film("Alien 1080p.mkv", 100), film("Alien 720p.mkv", 100)};
+	films[0].width = 1920; films[0].height = 1080;
+	films[1].width = 1280; films[1].height = 720;
+	QCOMPARE(find(films).at(0).copies.at(1).unsure, false);
+	films[0].foreign = true;
+	const Group group = find(films).at(0);
+	QCOMPARE(group.copies.at(0).film, 0);
+	QCOMPARE(group.copies.at(1).unsure, true);
+	films[1].foreign = true;
+	QCOMPARE(find(films).at(0).copies.at(1).unsure, false);
 }
 
 static QStringList namesOf(const QList<Film> &films, const Group &group)

@@ -33,6 +33,7 @@ class PictureLabel : public QWidget
 		QRectF		   target() const;		// where the picture is drawn
 		bool		   isFitted() const { return mZoom == 0.0; }
 		double		   zoom() const;		// 1.0: one pixel of the picture is one on the screen
+		double		   fittedZoom() const;
 		void		   setZoom(double zoom, const QPointF &anchor);
 		void		   setZoom(double zoom) { setZoom(zoom, QRectF(rect()).center()); }
 

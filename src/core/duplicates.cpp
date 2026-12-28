@@ -249,9 +249,10 @@ QList<Duplicates::Group> Duplicates::find(const QList<Film> &films, bool similar
 		for(qsizetype i : std::as_const(list)) {
 			// only a third one may connect it with the best
 			const Level found = (i == list.constFirst()) ? Same : qMax(Possible, level(list.constFirst(), i));
-			// not read so far, or with a better picture than the "best" one: only people can decide
+			// not read so far, with a better picture than the "best" one or the only one in the
+			// chosen language: only people can decide
 			const Film &one = films.at(i), &first = films.at(list.constFirst());
-			const bool	unsure = (found != Same) && ((one.duration <= 0) || (first.duration <= 0) || (one.width <= 0) || (first.width <= 0) || (Duplicates::resolution(one.width, one.height, 0) > Duplicates::resolution(first.width, first.height, 0)));
+			const bool	unsure = (found != Same) && ((one.duration <= 0) || (first.duration <= 0) || (one.width <= 0) || (first.width <= 0) || (Duplicates::resolution(one.width, one.height, 0) > Duplicates::resolution(first.width, first.height, 0)) || (first.foreign && !one.foreign));
 			group.copies << Copy{i, found, unsure};
 			group.level = qMin(group.level, found);
 		}

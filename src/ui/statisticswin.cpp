@@ -123,6 +123,12 @@ StatisticsWin::Data StatisticsWin::collect(DataBase *db, DataBase::Id medium, co
 			else if(status != EntryRecord::ES_OK) data.pending++;
 
 			const QList<Tag> tags = Tags::of(item);
+			if((item.type != FileType::GT_UNKNOWN) && Tags::typeName(item.name).isEmpty()) {
+				Row &row  = types[QString()];
+				row.name  = tr("Without an ending");
+				row.color = Tags::color(Tag{Tag::Type, QString()});
+				row.sum.add(item.size, item.duration);
+			}
 			for(const Tag &tag : tags) {
 				if(tag.group == Tag::Audio) continue;		// has no table
 				Row &row = ((tag.group == Tag::Type) ? types : (tag.group == Tag::Codec) ? codecs : resolutions)[tag.text];

@@ -46,6 +46,7 @@
 #include <QSlider>
 #include <QListWidget>
 #include <QMenu>
+#include <QMenuBar>
 #include <QAction>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -123,6 +124,7 @@ class TestUi : public QObject
 		void parallelMedia();
 		void missingMedium();
 		void unreadableList();
+		void menuKeys();
 		void waitsForDialogs();
 		void otherDiscSameDrive();
 		void copyGoesOn();
@@ -2547,6 +2549,32 @@ void TestUi::unreadableList()
 	QTRY_COMPARE(files->topLevelItemCount(), 1);
 	QCOMPARE(files->topLevelItem(0)->text(0), QString("bad.pdf"));
 	QVERIFY(files->topLevelItem(0)->text(1) != "old");
+}
+
+// Each letter once in a menu, also with the entries that are not always there
+void TestUi::menuKeys()
+{
+	for(const QString &language : {QString("de"), QString("en")}) {
+		QTranslator texts;
+		QVERIFY(texts.load("thumbarium_" + language, TRANSLATIONS));
+		QCoreApplication::installTranslator(&texts);
+		{
+			MainWin win;
+			const QList<QAction *> menus = win.menuBar()->actions();
+			for(const QAction *menu : menus) {
+				QHash<QChar, QString> keys;
+				for(const QAction *action : menu->menu()->actions()) {
+					const QString	text = action->text();
+					const qsizetype at	 = text.indexOf('&');
+					if(at < 0) continue;
+					const QChar key = text.at(at + 1).toLower();
+					QVERIFY2(!keys.contains(key), qPrintable(language + ": " + keys.value(key) + " / " + text));
+					keys.insert(key, text);
+				}
+			}
+		}
+		QCoreApplication::removeTranslator(&texts);
+	}
 }
 
 // It lets others go first and starts as soon as it is there

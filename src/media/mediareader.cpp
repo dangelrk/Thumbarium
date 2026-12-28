@@ -47,6 +47,16 @@ class Turn
 			if(mHeld && mOptions.end) mOptions.end();
 			mHeld = false;
 		}
+		// Waits until no other one needs so much memory. Never with the turn in the hand: who
+		// is about to read a large file waits for it. False if it was cancelled.
+		bool large()
+		{
+			if(!mOptions.large) return true;
+			release();
+			if(!mOptions.large()) return false;
+			mHeld = !mOptions.begin || mOptions.begin();
+			return mHeld;
+		}
 
 	private:
 		const ReadOptions &mOptions;
@@ -415,13 +425,14 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 	const bool rar	 = (type == FileType::GT_COMIC) && ComicReader::isRar(file.peek(8));
 	ComicReader::Excerpt comic;
 	if(rar) {
-		comic = ComicReader::excerptRar(&file, stop, options.large);
+		comic = ComicReader::excerptRar(&file, stop, [&turn] { return turn.large(); });
+		if(!turn.isHeld()) return result;
 		if(stop()) return result;
 		file.seek(0);
 	}
 	// of a damaged one the library may find more, if it gets everything
 	const bool damaged = rar && !comic.complete && !comic.locked && (file.size() <= MaxPhotoInMemory);
-	if(damaged && (file.size() > ComicReader::Large) && options.large && !options.large()) return result;
+	if(damaged && (file.size() > ComicReader::Large) && !turn.large()) return result;
 	const bool whole = damaged || (type == FileType::GT_IMAGE) || (type == FileType::GT_RAWIMAGE) || (type == FileType::GT_DOCUMENT) || (type == FileType::GT_FONT);
 	if(whole && (file.size() <= MaxPhotoInMemory)) {
 		// in portions, a CD needs long enough for a large photo to be cancelled

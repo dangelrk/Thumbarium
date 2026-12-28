@@ -248,15 +248,20 @@ bool Film::open(bool photo)
 
 QSize Film::displaySize() const
 {
+	const auto fits = [](double width, double height) { return width * height <= static_cast<double>(MaxPixels); };
 	int				 width	= mStream->codecpar->width;
 	int				 height = mStream->codecpar->height;
 	const AVRational sar	= av_guess_sample_aspect_ratio(mFormat, mStream, nullptr);
 
 	// pixels ten times as wide as high are a damaged header
 	if((sar.num > 0) && (sar.den > 0) && (av_q2d(sar) < 10.0) && (av_q2d(sar) > 0.1)) {
+		const double shape = av_q2d(sar);
 		// few lines as on the screen of an Amiga: better to enlarge them than to lose columns
-		if(isIff() && (av_q2d(sar) < 1.0)) height = static_cast<int>(std::lround(height / av_q2d(sar)));
-		else							   width = static_cast<int>(std::lround(width * av_q2d(sar)));
+		if(isIff() && (shape < 1.0)) {
+			if(fits(width, height / shape)) height = static_cast<int>(std::lround(height / shape));
+		} else if(fits(width * shape, height)) {
+			width = static_cast<int>(std::lround(width * shape));
+		}
 	}
 
 	return QSize(width, height);

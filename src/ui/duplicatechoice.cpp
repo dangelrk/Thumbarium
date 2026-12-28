@@ -8,19 +8,29 @@
 
 #include <QCryptographicHash>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
 #include <QSet>
 
 #include <algorithm>
 
 static QString keyOf(const QString &catalog)
 {
-	const QFileInfo file(catalog);
-	const QString	path = file.canonicalFilePath().isEmpty() ? file.absoluteFilePath() : file.canonicalFilePath();
+	// asked for each time the folders are loaded, and a drive that is gone would take long
+	static QMutex				   mutex;
+	static QHash<QString, QString> known;
+	QMutexLocker				   lock(&mutex);
+	if(const auto found = known.constFind(catalog); found != known.cend()) return *found;
 
-	return "duplicates/" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+	const QFileInfo file(catalog);
+	const bool		there = !file.canonicalFilePath().isEmpty();
+	const QString	path = !there ? file.absoluteFilePath() : file.canonicalFilePath();
+	const QString	key = "duplicates/" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+	if(there) known.insert(catalog, key);
+	return key;
 }
 
 // A medium that was imported has no number, only a name

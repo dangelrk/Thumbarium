@@ -1,7 +1,7 @@
 # Thumbarium selbst bauen
 
 *How to build Thumbarium yourself: install the tools listed below, get the
-source, run three scripts that download and build the libraries, then CMake. The
+source, run four scripts that download and build the libraries, then CMake. The
 guide covers Windows and macOS; Linux will follow. The text is in German.*
 
 Wer Thumbarium nur benutzen möchte, braucht das alles nicht, dafür gibt es
@@ -80,7 +80,8 @@ sh install/windows/make_setup.sh
 
 Danach liegen in `build/release/` der Installer `Thumbarium-Setup-<version>.exe`
 und `Thumbarium-<version>-portable.zip`. Das ZIP braucht keine Installation und
-behält auch die Einstellungen im eigenen Ordner (`portable.ini`). Die Version
+behält auch die Einstellungen im eigenen Ordner (`portable.ini`, dafür sorgt `portable.txt`). Zum Aktualisieren reicht es, die neue
+Version darüber zu entpacken. Die Version
 steht in `CMakeLists.txt`, den Zeitpunkt des Kompilierens zeigt der Über-Dialog.
 Beide Pakete sind nicht signiert, Windows warnt deshalb beim ersten Start.
 

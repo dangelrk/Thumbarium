@@ -86,7 +86,7 @@ void PreviewWin::go(int row)
 	mRow   = row;
 	mEntry = mModel->item(row).id;
 	mStamp = EntryModel::stamp(mModel->item(row));
-	setWindowTitle(tr("%1 (%2 of %3)").arg(mModel->item(row).name).arg(row + 1 - mModel->folderCount()).arg(mModel->fileCount()));
+	setWindowTitle(tr("%1 (%2 of %3)").arg(mModel->item(row).name, QString::number(row + 1 - mModel->folderCount()), QString::number(mModel->fileCount())));
 	if((mEntry == before) && (mStamp == stamp)) return;		// only its row has changed
 	if(mEntry != before) mClear->start();
 	load();

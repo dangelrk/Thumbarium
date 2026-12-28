@@ -84,6 +84,7 @@ class TestMedia : public QObject
 		void comicProblems();
 		void damagedComics();
 		void largeComics();
+		void turnOnTheDrive();
 
 	private:
 		QTemporaryDir mDir;
@@ -1029,6 +1030,35 @@ void TestMedia::largeComics()
 	QFile::remove(path);
 	QVERIFY2(result.ok, qPrintable(result.error));
 	QCOMPARE(result.pages, 2);
+}
+
+// Whoever waits for the memory must not hold the drive: the one that has the memory may be
+// waiting for just that
+void TestMedia::turnOnTheDrive()
+{
+	const QByteArray first = TestFiles::encoded(TestFiles::picture(300, 450), "JPG"), large(101 * 1024 * 1024, 'x');
+	const auto		 never = [] { return false; };
+	bool held = false, wrong = false;
+	int	 asked = 0, turns = 0;
+	ReadOptions options;
+	options.begin = [&] { wrong = wrong || held; held = true; turns++; return true; };
+	options.end	  = [&] { wrong = wrong || !held; held = false; };
+	options.large = [&] { wrong = wrong || held; asked++; return true; };
+
+	// a solid one that needs much, and one without its end
+	for(const QByteArray &data : {TestFiles::rar4({{"2.jpg", large}, {"1.jpg", first}}, 0x10), TestFiles::rar4({{"1.jpg", first}, {"2.jpg", large}}).chopped(1000)}) {
+		asked = turns = 0;
+		QVERIFY(TestFiles::write(mDir.filePath("turn.cbr"), data));
+		MediaReader::read(mDir.filePath("turn.cbr"), FileType::GT_COMIC, fixed(), never, options);
+		QVERIFY(!wrong && !held);
+		QVERIFY(asked > 0);
+		QCOMPARE(turns, 2);
+	}
+	// cancelled while it waits: the turn is not given back twice
+	options.large = [&] { wrong = wrong || held; return false; };
+	QVERIFY(!MediaReader::read(mDir.filePath("turn.cbr"), FileType::GT_COMIC, fixed(), never, options).ok);
+	QVERIFY(!wrong && !held);
+	QFile::remove(mDir.filePath("turn.cbr"));
 }
 
 void TestMedia::transportStream()

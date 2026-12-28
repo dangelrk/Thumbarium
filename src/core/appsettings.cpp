@@ -8,7 +8,7 @@
 #include <QFile>
 #include <QStandardPaths>
 
-static QString portableFile()
+static QString portableFile(const char *name)
 {
 	QDir dir(QCoreApplication::applicationDirPath());
 
@@ -25,17 +25,17 @@ static QString portableFile()
 	if(!appImage.isEmpty()) dir = QFileInfo(appImage).absoluteDir();
 #endif
 
-	return dir.filePath("portable.ini");
+	return dir.filePath(QString::fromLatin1(name));
 }
 
 bool AppSettings::isPortable()
 {
-	return QFile::exists(portableFile());
+	return QFile::exists(portableFile("portable.ini")) || QFile::exists(portableFile("portable.txt"));
 }
 
 QString AppSettings::fileName()
 {
-	if(isPortable()) return portableFile();
+	if(isPortable()) return portableFile("portable.ini");
 
 	return QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)).filePath("thumbarium.ini");
 }

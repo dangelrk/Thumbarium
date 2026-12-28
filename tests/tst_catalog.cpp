@@ -27,6 +27,7 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QStorageInfo>
+#include <QtEndian>
 #include <QtTest>
 
 #include <atomic>
@@ -519,6 +520,34 @@ void TestCatalog::copiesThatStay()
 	count("UPDATE Entry SET status = " + QString::number(EntryRecord::ES_FAILED) + " WHERE filename = 'Alien 720p.avi'");
 	QCOMPARE(run("Alien", {"Alien.avi"}), QString("Alien.avi/"));
 	count("UPDATE Entry SET status = 0");
+	// Another copy of the same film: its end is missing, though it has its full size, or it is
+	// shorter than it says itself
+	{
+		const QString	 other = mSource.filePath("Movies/Zulu.avi");
+		QFile file(other);
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const QByteArray good = file.readAll();
+		file.close();
+		const auto with = [&](const QByteArray &data) {
+			const bool ok = TestFiles::write(other, data);
+			count("UPDATE Entry SET filesize = " + QString::number(data.size()) + " WHERE filename = 'Zulu.avi'");
+			return ok ? run("Zulu", {"Zulu (1964).avi"}) : QString("cannot write");
+		};
+		const QByteArray body(100000, 'x');
+		const auto		 le	  = [](quint32 value) { QByteArray data(4, 0); qToLittleEndian(value, data.data()); return data; };
+		const auto		 be	  = [](quint32 value) { QByteArray data(4, 0); qToBigEndian(value, data.data()); return data; };
+		const QByteArray mkv  = QByteArray::fromHex("1a45dfa384") + "abcd" + QByteArray::fromHex("18538067");
+		QCOMPARE(with(body + QByteArray(100000, 0)), QString("Zulu (1964).avi/"));
+		QCOMPARE(with(body), QString("/"));
+		QCOMPARE(with("RIFF" + le(100000) + body), QString("/"));
+		QCOMPARE(with("RIFF" + le(100001) + body), QString("Zulu (1964).avi/"));
+		QCOMPARE(with(mkv + QByteArray::fromHex("01000000000186a0") + body), QString("/"));
+		QCOMPARE(with(mkv + QByteArray::fromHex("01000000000186a1") + body), QString("Zulu (1964).avi/"));
+		QCOMPARE(with(mkv + QByteArray::fromHex("01ffffffffffffff") + body), QString("/"));		// it does not say
+		QCOMPARE(with(be(12) + "ftypisom" + be(100008) + "mdat" + body), QString("/"));
+		QCOMPARE(with(be(12) + "ftypisom" + be(100009) + "mdat" + body), QString("Zulu (1964).avi/"));
+		with(good);
+	}
 	// nobody has looked into the other one, or it cannot be opened any more
 	count("DELETE FROM Detail WHERE entry = (SELECT id FROM Entry WHERE filename = 'Zulu.avi')");
 	QCOMPARE(run("Zulu", {"Zulu (1964).avi"}), QString("Zulu (1964).avi/"));

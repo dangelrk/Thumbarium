@@ -219,6 +219,7 @@ class ScanJob final : public Job
 		bool			   mAnyVolume = false;
 		bool			   mRetryFailed = false;
 		bool			   mRetryDamaged = false;
+		QSet<DataBase::Id> mStored;		// of the last portion, before its end
 		ConfirmFunction	   mConfirm;
 
 		Summary			   mSummary;

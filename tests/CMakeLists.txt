@@ -13,3 +13,6 @@ thumbarium_test(tst_media)
 thumbarium_test(tst_duplicates)
 thumbarium_test(tst_ui)
 target_sources(tst_ui PRIVATE ${CMAKE_SOURCE_DIR}/icons/icons.qrc)
+# it looks at the menus in all languages
+target_compile_definitions(tst_ui PRIVATE TRANSLATIONS="${CMAKE_BINARY_DIR}")
+add_dependencies(tst_ui thumbarium)

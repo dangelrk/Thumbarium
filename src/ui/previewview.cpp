@@ -60,15 +60,18 @@ void PictureLabel::setEnlarge(bool enlarge)
 	update();
 }
 
-double PictureLabel::zoom() const
+double PictureLabel::fittedZoom() const
 {
-	if(mPicture.isNull()) return 1.0;
-	if(mZoom > 0.0) return mZoom;
-
 	const QSizeF space = QSizeF(size()) * devicePixelRatioF();
 	const double fitted = qMin(space.width() / mPicture.width(), space.height() / mPicture.height());
 
 	return mEnlarge ? fitted : qMin(fitted, 1.0);
+}
+
+double PictureLabel::zoom() const
+{
+	if(mPicture.isNull()) return 1.0;
+	return (mZoom > 0.0) ? mZoom : fittedZoom();
 }
 
 QRectF PictureLabel::target() const
@@ -100,7 +103,7 @@ void PictureLabel::setZoom(double zoom, const QPointF &anchor)
 	const QRectF  before = target();
 	const QPointF point((anchor.x() - before.x()) / before.width(), (anchor.y() - before.y()) / before.height());
 
-	mZoom = qBound(SmallestZoom, zoom, LargestZoom);
+	mZoom = qBound(SmallestZoom, zoom, qMax(LargestZoom, fittedZoom()));		// a tiny picture is larger when it fits
 	const QSizeF size = QSizeF(mPicture.size()) * mZoom / devicePixelRatioF();
 	moveCenter(QPointF(point.x() + (width() / 2.0 - anchor.x()) / size.width(), point.y() + (height() / 2.0 - anchor.y()) / size.height()));
 	updateCursor();
@@ -185,8 +188,9 @@ void PictureLabel::wheelEvent(QWheelEvent *event)
 		event->ignore();
 		return;
 	}
-	setZoom(zoom() * std::pow(1.2, event->angleDelta().y() / 120.0), event->position());
 	event->accept();
+	if(event->angleDelta().y() == 0) return;		// to the side
+	setZoom(zoom() * std::pow(1.2, event->angleDelta().y() / 120.0), event->position());
 }
 
 void PictureLabel::mousePressEvent(QMouseEvent *event)

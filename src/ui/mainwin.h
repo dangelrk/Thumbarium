@@ -164,6 +164,7 @@ class MainWin : public QMainWindow
 		UnreadableWin *mUnreadableWin = nullptr;
 		// "folders": without access, "asked": by the user and not after reading
 		void showUnreadable(DataBase::Id medium, const QString &name, const QStringList &folders, bool asked);
+		void openUnreadable(DataBase::Id medium, const QString &name, const QStringList &folders, bool asked);
 		QSet<quint64> mLooking;			// somebody looks for their media just now
 		QTimer	  *mLookAgain;			// for media that are not connected
 		QHash<quint64, QString> mSeen;	// the drives there were then, see ScanJob::findMedium()
@@ -191,7 +192,7 @@ class MainWin : public QMainWindow
 		void continueOrder(quint64 number);
 		bool lookAt(ScanOrder &order);		// false: the user gave up
 		bool isListed() const;
-		QString resultText(const ScanJob &job, bool isNew) const;
+		QString resultText(const ScanJob &job, bool isNew, int failed) const;
 
 		// how the list changes
 		enum Loading {

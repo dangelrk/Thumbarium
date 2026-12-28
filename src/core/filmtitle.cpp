@@ -19,6 +19,11 @@ static QRegularExpression word(const QString &pattern, QRegularExpression::Patte
 	return QRegularExpression("(?<![\\p{L}\\p{N}])(?:" + pattern + ")(?![\\p{L}\\p{N}])", options);
 }
 
+// Which part of a film or episode of a series: whatever is taken out of a name, this must
+// stay, or else two halves are the same film. Not in the middle of a word.
+static const QString Counted = "(?<![\\p{L}\\p{N}])(?:(?:teil|part|pt|vol|volume|kapitel|chapter|staffel|season|folge|episode|cd|dvd|dis[ck])[ ._-]{0,2}(?:\\d{1,4}|[ivx]{1,4})"
+							   "|(?:s\\d{1,2}[ ._-]?)?ep?[ ._-]?\\d{1,4}(?:[ ._+-]*e?p?\\d{1,4})*|s\\d{1,2}|\\d{1,2}x\\d{2,3}|\\d{1,2}[ ._-]?(?:of|von)[ ._-]?\\d{1,2})(?![\\p{L}\\p{N}])";
+
 namespace {
 
 struct MarkPattern {
@@ -44,10 +49,12 @@ struct Patterns {
 	const QRegularExpression doubtful	= word("pal|vhs|rip|german|deutsch|english|dubbed|complete|komplett|hulu|bootleg|hk|ov|ai|fs|ws|repack|proper|5[ ._]1|2[ ._]0");
 	const QRegularExpression behind		= QRegularExpression("\\x{E000}|[(\\[]|(?<=\\S\\s)(?:19|20)\\d\\d(?!\\d)|(?<![\\p{L}\\p{N}])(?:s\\d{1,2} ?)?(?:e|ep|episode|folge|ova|sp) ?\\d", Words);
 	const QRegularExpression copy		= QRegularExpression("\\((?:kopie|copy)(?: \\d+)?\\)|[ -]*kopieren(?:\\(\\d+\\))?$", Words);		// made by the system
-	const QRegularExpression site		= QRegularExpression("\\s*\\[(?![^\\]]*(?:(?<!\\d)(?:19|20)\\d\\d(?!\\d)|(?:teil|part|cd|disc|vol)[ ._-]?\\d))[^\\[\\]]*\\]$", Words);		// but not "[Teil 2]"
+	const QRegularExpression site		= QRegularExpression("\\s*\\[(?![^\\]]*(?:(?<!\\d)(?:19|20)\\d\\d(?!\\d)|(?:teil|part|cd|disc|vol)[ ._-]?\\d)|[^\\]]*" + Counted + "|[ #]*\\d{1,3} *\\])[^\\[\\]]*\\]$", Words);		// but not "[Teil 2]"
 	const QRegularExpression bracketed	= QRegularExpression("\\[((?:19|20)\\d\\d)\\]");
-	const QRegularExpression technical	= QRegularExpression("\\([^()]*?(?:fps|kbit|divx|xvid|h264|\\?)[^()]*\\)", Words);
-	const QRegularExpression group		= QRegularExpression("-[A-Za-z0-9]{2,12}$");		// who made it
+	const QRegularExpression technical	= QRegularExpression("\\((?![^()]*" + Counted + ")[^()]*?(?:fps|kbit|divx|xvid|h264|\\?)[^()]*\\)", Words);
+	const QRegularExpression group		= QRegularExpression("-(?!" + Counted + "$|\\d{1,3}$)[A-Za-z0-9]{2,12}$", QRegularExpression::CaseInsensitiveOption);		// who made it, but not "-CD1"
+	const QRegularExpression counted	= QRegularExpression(Counted, Words);
+	const QRegularExpression counter	= QRegularExpression("^[\\s#(\\[\\x{2013}-]*((?!720|576|480|360|240)\\d{1,3})[\\s)\\]]*(?:$|[\\x{2013}-]\\s)");		// "03 - Name"
 	const QRegularExpression empty		= QRegularExpression("[(\\[][\\s\\x{E000}]*[)\\]]");
 	const QRegularExpression year		= QRegularExpression("(?<![0-9])\\(?((?:19|20)[0-9][0-9])\\)?(?![0-9])");
 	const QRegularExpression separator	= QRegularExpression("\\s+[-\\x{2013}\\x{2014}:]\\s+|:\\s+");
@@ -206,6 +213,19 @@ QString FilmTitle::bare(const QString &fileName)
 
 static FilmTitle recognized(const QString &fileName, const QRegularExpression &words);
 
+// What is behind the title is left out, but not that it is another part or episode
+static QString countedIn(const QString &rest)
+{
+	QStringList result;
+
+	if(const QRegularExpressionMatch number = patterns().counter.match(rest); number.hasMatch()) result << normal(number.captured(1));
+	for(auto it = patterns().counted.globalMatch(rest); it.hasNext();) {
+		const QString text = it.next().captured();
+		if(!text.contains(patterns().disc)) result << normal(text);		// that is in "part"
+	}
+	return result.join(' ');
+}
+
 // "S01E02" and "IMG_0001" say nothing about what is in the file
 static bool isNoTitle(const QString &key)
 {
@@ -227,7 +247,11 @@ FilmTitle FilmTitle::of(const QString &fileName, const FilmNaming &naming)
 		}
 		if(parts.year != 0) result.year = parts.year;
 		// "12 - Name": many have such a number. With a year it is a film.
-		if(!result.key.isEmpty() && !isNoTitle(result.key) && ((parts.year != 0) || !result.isNumber())) return result;
+		if(!result.key.isEmpty() && !isNoTitle(result.key) && ((parts.year != 0) || !result.isNumber())) {
+			const QString counted = parts.hasRest ? countedIn(parts.rest) : QString();
+			if(!counted.isEmpty()) result.key += ' ' + counted;
+			return result;
+		}
 	}
 	return recognized(fileName, naming.wordPattern());
 }

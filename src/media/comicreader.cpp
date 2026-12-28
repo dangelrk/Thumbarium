@@ -14,6 +14,7 @@
 #include <memory>
 
 static const qint64 MostExcerpt = 1024LL * 1024 * 1024;		// only solid ones can need so much
+static const int	MostFiles	= 1000000;
 static const qint64 MaxHead		= 16 * 1024 * 1024;			// comments and the like
 
 namespace {
@@ -327,7 +328,9 @@ ComicReader::Excerpt ComicReader::excerptRar(QIODevice *device, const StopFuncti
 		const qint64 end = at + block.header + static_cast<qint64>(block.data);
 		if(block.kind == Block::File) {
 			if(files == 0) files = at;
-			if(!block.solid || (group == 0)) group = at;
+			// a folder in between has no data, the files behind it still need those before it
+			if((!block.solid && !block.name.isEmpty()) || (group == 0)) group = at;
+			if(names.size() >= MostFiles) break;		// nobody has that many pages
 			names << block.name;
 			places << Place{group, end, block.part};
 		}

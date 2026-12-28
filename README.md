@@ -25,7 +25,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - mehrere Medien auf einmal vormerken: Auf verschiedenen Laufwerken werden sie gleichzeitig
   gelesen, auf demselben nacheinander. Das Fenster „Aufträge“ zeigt sie alle mit der
   Datei, die gerade gelesen wird, und die Zahl der Threads lässt sich je Auftrag einstellen
-- nach dem Einlesen eine Liste der Dateien, die sich nicht lesen ließen, mit dem Grund
+- nach dem Einlesen eine Liste der Dateien, die sich nicht lesen ließen, mit dem Grund;
+  beim Auffrischen versucht Thumbarium sie erneut
 - alles in einer einzigen Katalogdatei (`*.thumbarium`, SQLite), die man
   kopieren und mitnehmen kann
 - auf Wunsch mit Passwort: Bilder und persönliche Angaben (Kamera, Ort, Titel,
@@ -116,7 +117,7 @@ Kataloge der Versionen 0.2 bis 0.4 öffnet die Version 0.5 unverändert.
 Comics (CBR, CBZ) sind seit der Version 0.5 eine eigene Gruppe. CBZ-Dateien, die
 schon im Katalog stehen, bekommen ihr Bild beim nächsten Auffrischen des Mediums. CBR muss in
 vorhandenen Katalogen einmal bei den Dateitypen angekreuzt werden, bei Medien mit eigener Auswahl auch dort: Waren solche Dateien bisher über
-„Alle anderen Dateien“ nur mit ihrem Namen dabei, gelten sie ohne das Häkchen als nicht mehr gewünscht.
+„Alle übrigen Dateien“ nur mit ihrem Namen dabei, gelten sie ohne das Häkchen als nicht mehr gewünscht.
 
 ## Bauen
 

@@ -138,6 +138,7 @@ class ScanJob final : public Job
 		// valid once finished
 		const Summary &summary() const { return mSummary; }
 		int			   failedFiles() const { return mState.errors; }
+		int			   retriedFiles() const { return mRetried; }		// could not be read before, and were tried again
 		DataBase::Id   medium() const { return mMedium; }		// also after entered()
 		const QString &token() const { return mToken; }			// the same
 		bool		   isListed() const { return mListed; }		// only content was missing in the end
@@ -219,6 +220,7 @@ class ScanJob final : public Job
 		bool			   mAnyVolume = false;
 		bool			   mRetryFailed = false;
 		bool			   mRetryDamaged = false;
+		int				   mRetried = 0;
 		QSet<DataBase::Id> mStored;		// of the last portion, before its end
 		ConfirmFunction	   mConfirm;
 

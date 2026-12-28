@@ -2498,7 +2498,7 @@ bool MainWin::orderFinished(const Active &active)
 	if(job->result() == Job::Succeeded) mUnfinished.removeIf([job](const Unfinished &medium) { return medium.medium == job->medium(); });
 	mQueue->change(number, [&](ScanOrder &changed) {
 		changed.disks.clear();
-		changed.failed += job->failedFiles();
+		changed.failed = qMax(0, changed.failed - job->retriedFiles()) + job->failedFiles();		// nobody is counted twice
 		if(job->medium() != 0) {
 			changed.medium = job->medium();
 			changed.token  = job->token();
@@ -2770,7 +2770,7 @@ void MainWin::showUnreadable(DataBase::Id medium, const QString &name, const QSt
 		reading.deliver([this, medium, name, folders, asked, files] {
 			// all may have been read after all
 			if(!asked && (!files.files.isEmpty() || !folders.isEmpty())) openUnreadable(medium, name, folders, false);
-			if(mUnreadableWin != nullptr) mUnreadableWin->setFiles(medium, files);
+			if(mUnreadableWin != nullptr) mUnreadableWin->setFiles(medium, files, folders);
 		});
 		return true;
 	}, [this, medium, name, folders, asked] {

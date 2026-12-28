@@ -30,7 +30,8 @@
 // a single file may not hold up the scan for longer
 static const qint64 LargeFile	= 100LL * 1024 * 1024;
 static const qint64 MostInMemory = 1024LL * 1024 * 1024;		// larger ones are not read as a whole
-static const qint64 FileTimeout = 3 * 60 * 1000;
+static const qint64 FileTimeout = 3 * 60 * 1000;		// for a film: for the next picture
+static const qint64 FilmTimeout = 20 * 60 * 1000;		// ... and for all of them
 
 // names are entered in portions of this many, or once a second
 static const int NamePortion = 5000;
@@ -1428,6 +1429,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		QSqlQuery query = db.newQuery();
 		total		 = 0.0;
 		mState.total = suspects.size() + failed.size() + again.size();
+		mRetried	 = static_cast<int>(failed.size());
 		for(const Task &task : std::as_const(again)) total += effort(task.type);
 		for(const Task &task : std::as_const(suspects)) total += effort(task.type);
 		for(const Task &task : std::as_const(failed)) total += effort(task.type);
@@ -1644,13 +1646,15 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			};
 			if(whole && (size > LargeFile) && !alone()) return;
 
-			// a slow drive needs its time to deliver a large one, here 1 MB/s
-			const qint64  timeout = FileTimeout + qMin(size, MostInMemory) / 1000;
-			QElapsedTimer timer;
+			// A slow drive needs its time to deliver a large one, and with USB 2 all threads
+			// together get 20 MB/s. Here 0.5 MB/s for each.
+			const qint64  timeout = FileTimeout + qMin(size, MostInMemory) / 500;
+			QElapsedTimer timer, wholeTime;
 			timer.start();
+			wholeTime.start();
 			std::atomic<bool> timedOut{false};		// RAW files ask from two threads
 			const auto stop		= [&] {
-				if(timer.elapsed() > timeout) timedOut = true;
+				if((timer.elapsed() > timeout) || ((type == FileType::GT_VIDEO) && (wholeTime.elapsed() > FilmTimeout))) timedOut = true;
 				return timedOut || isCancelled();
 			};
 
@@ -1658,6 +1662,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			ReadOptions options;
 			options.quick	  = quick && (waiting(tasks.at(i).status) == EntryRecord::ES_PENDING);		// others have a large one already
 			options.times	  = tasks.at(i).times;
+			options.progress  = [&] { timer.restart(); };
 			options.large	  = [&] {
 				if(!alone()) return false;
 				timer.restart();
@@ -1677,6 +1682,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 					while(!mDrive->tryLock(100)) if(isCancelled()) return false;
 					begun();
 					timer.restart();
+					wholeTime.restart();
 					return true;
 				};
 				options.end = [this] { mDrive->unlock(); };

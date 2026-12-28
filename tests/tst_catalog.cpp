@@ -540,12 +540,18 @@ void TestCatalog::copiesThatStay()
 		QCOMPARE(with(body + QByteArray(100000, 0)), QString("Zulu (1964).avi/"));
 		QCOMPARE(with(body), QString("/"));
 		QCOMPARE(with("RIFF" + le(100000) + body), QString("/"));
-		QCOMPARE(with("RIFF" + le(100001) + body), QString("Zulu (1964).avi/"));
+		QCOMPARE(with("RIFF" + le(100009) + body), QString("Zulu (1964).avi/"));
 		QCOMPARE(with(mkv + QByteArray::fromHex("01000000000186a0") + body), QString("/"));
 		QCOMPARE(with(mkv + QByteArray::fromHex("01000000000186a1") + body), QString("Zulu (1964).avi/"));
 		QCOMPARE(with(mkv + QByteArray::fromHex("01ffffffffffffff") + body), QString("/"));		// it does not say
 		QCOMPARE(with(be(12) + "ftypisom" + be(100008) + "mdat" + body), QString("/"));
 		QCOMPARE(with(be(12) + "ftypisom" + be(100009) + "mdat" + body), QString("Zulu (1964).avi/"));
+		const QByteArray mp4 = be(12) + "ftypisom" + be(100008) + "mdat" + body, index = be(16) + "moov12345678";
+		QCOMPARE(with(mp4 + index + "TAG" + QByteArray(125, 'x')), QString("/"));		// something behind it
+		QCOMPARE(with(mp4 + index + be(100008) + "free" + QByteArray(100000, 0)), QString("/"));
+		QCOMPARE(with(mp4 + index + QByteArray(100000, 0)), QString("/"));
+		QCOMPARE(with(mp4 + QByteArray(100000, 0)), QString("Zulu (1964).avi/"));		// its index is missing
+		QCOMPARE(with(be(12) + "ftypisom" + index + be(200008) + "mdat" + body + QByteArray(100000, 0)), QString("Zulu (1964).avi/"));
 		with(good);
 	}
 	// nobody has looked into the other one, or it cannot be opened any more

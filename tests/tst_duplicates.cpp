@@ -53,7 +53,30 @@ void TestDuplicates::partsStayApart_data()
 	for(const auto &[one, other, pattern] : {std::tuple<const char *, const char *, const char *>("Der.Film.German.XviD-CD1.avi", "Der.Film.German.XviD-CD2.avi", ""), {"Der.Film.1080p-Teil1.mkv", "Der.Film.1080p-Teil2.mkv", ""}, {"Der.Film.1080p-PartII.mkv", "Der.Film.1080p-PartIII.mkv", ""},
 											 {"Show.720p-E01.mkv", "Show.720p-E02.mkv", ""}, {"Show.720p-S01E01E02.mkv", "Show.720p-S01E03E04.mkv", ""}, {"Show.720p-03.mkv", "Show.720p-04.mkv", ""}, {"Film.XviD-DVD1.avi", "Film.XviD-DVD2.avi", ""},
 											 {"Show 720p [Folge 3].mkv", "Show 720p [Folge 4].mkv", ""}, {"Show x265 [S01E03].mkv", "Show x265 [S01E04].mkv", ""}, {"Show x265 [1x03].mkv", "Show x265 [1x04].mkv", ""}, {"Show x265 [03].mkv", "Show x265 [04].mkv", ""},
-											 {"Film (CD1 XviD).avi", "Film (CD2 XviD).avi", ""}, {"Film (Teil 1, DivX).avi", "Film (Teil 2, DivX).avi", ""}, {"Film (1 of 2, DivX).avi", "Film (2 of 2, DivX).avi", ""},
+											 {"Film (CD1 XviD).avi", "Film (CD2 XviD).avi", ""},
+											 {"Film.1080p-Part1of2.mkv", "Film.1080p-Part2of2.mkv", ""},
+											 {"Film.XviD-CD1of2.avi", "Film.XviD-CD2of2.avi", ""},
+											 {"Film (1. Teil, DivX).avi", "Film (2. Teil, DivX).avi", ""},
+											 {"Film 1080p [1. Teil].mkv", "Film 1080p [2. Teil].mkv", ""},
+											 {"Film.1080p-PartOne.mkv", "Film.1080p-PartTwo.mkv", ""},
+											 {"Film x265 [Teil A].mkv", "Film x265 [Teil B].mkv", ""},
+											 {"Show x265 [03v2].mkv", "Show x265 [04v2].mkv", ""},
+											 {"Show x265 [03 - Name].mkv", "Show x265 [04 - Other].mkv", ""},
+											 {"Show x265 [Folge #3].mkv", "Show x265 [Folge #4].mkv", ""},
+											 {"Show.720p-E01a.mkv", "Show.720p-E01b.mkv", ""},
+											 {"Show.720p-S2019E03.mkv", "Show.720p-S2019E04.mkv", ""},
+											 {"One Piece x264 [1003].mkv", "One Piece x264 [1004].mkv", ""},
+											 {"One.Piece.720p-1003.mkv", "One.Piece.720p-1004.mkv", ""},
+											 {"Tatort (2019) - 1103 - Name.mkv", "Tatort (2019) - 1104 - Other.mkv", "{title} ({year}) {rest}"},
+											 {"Show (2019) 03 Name.mkv", "Show (2019) 04 Other.mkv", "{title} ({year}) {rest}"},
+											 {"Show (2019) 03. Name.mkv", "Show (2019) 04. Name.mkv", "{title} ({year}) {rest}"},
+											 {"Der Schwarm (2023) - 1. Teil.mkv", "Der Schwarm (2023) - 2. Teil.mkv", "{title} ({year}) {rest}"},
+											 {"Film (2004) Teil Eins.mkv", "Film (2004) Teil Zwei.mkv", "{title} ({year}) {rest}"},
+											 {"Film (2004) CD1of2.avi", "Film (2004) CD2of2.avi", "{title} ({year}) {rest}"},
+											 {"Film (2004) 1-2.avi", "Film (2004) 2-2.avi", "{title} ({year}) {rest}"},
+											 {"Show (2019) Folge - 03.mkv", "Show (2019) Folge - 04.mkv", "{title} ({year}) {rest}"},
+											 {"Show (2019) S01E03v2.mkv", "Show (2019) S01E04v2.mkv", "{title} ({year}) {rest}"},
+											 {"Show (2019) 720p - 03.mkv", "Show (2019) 720p - 04.mkv", "{title} ({year}) {rest}"}, {"Film (Teil 1, DivX).avi", "Film (Teil 2, DivX).avi", ""}, {"Film (1 of 2, DivX).avi", "Film (2 of 2, DivX).avi", ""},
 											 {"Nibelungen (2004) Teil 1.mkv", "Nibelungen (2004) Teil 2.mkv", "{title} ({year}) {rest}"}, {"Show (2019) - Folge 3.mkv", "Show (2019) - Folge 4.mkv", "{title} ({year}) {rest}"},
 											 {"Show (2019) S01E03 720p.mkv", "Show (2019) S01E04 720p.mkv", "{title} ({year}) {rest}"}, {"Show (2019) - 03 - Name.mkv", "Show (2019) - 04 - Name.mkv", "{title} ({year}) {rest}"}, {"Show (2019) CD1.mkv", "Show (2019) CD2.mkv", "{title} ({year}) {rest}"}}) QTest::newRow(one) << one << other << pattern;
 }
@@ -78,7 +101,11 @@ void TestDuplicates::partsStayApart()
 	QCOMPARE(FilmTitle::of("Der.Film.1080p-WHO.mkv").key, QString("der film"));
 	QCOMPARE(FilmTitle::of("Der Film 1080p x264 [site.re].mkv").key, QString("der film"));
 	QCOMPARE(FilmTitle::of("Der Film (25 fps, DivX).avi").key, QString("der film"));
-	QCOMPARE(FilmTitle::of("Film (2004) AC3 5.1 720p.mkv", FilmNaming({"{title} ({year}) {rest}"}, {})).key, QString("film"));
+	for(const char *name : {"Film 576p [DVD9].mkv", "Film x264 [720].mkv", "Film.x264-720.mkv", "Film E-AC3 5.1 720p.mkv", "Film 1080p [E-AC3 5.1].mkv"}) QCOMPARE(FilmTitle::of(name).key, QString("film"));
+	const FilmNaming usual({"{title} ({year}) {rest}"}, {}), words({"{title} ({year}) {rest}"}, {"Teil 7"});
+	for(const char *name : {"Film (2004) AC3 5.1 720p.mkv", "Film (2004) DVD9 576p.mkv", "Film (2004) DVD 5.1 x264.mkv", "Film (2004) 2 CDs.mkv", "Film (2004) 25 fps.mkv", "Film (2004) 720 x264.mkv"}) QCOMPARE(FilmTitle::of(name, usual).key, QString("film"));
+	QCOMPARE(FilmTitle::of("Film (2004) Teil 7.mkv", words).key, QString("film"));		// as the user wants it
+	QCOMPARE(FilmTitle::of("Show (2019) S01E03 5.1 720p.mkv", usual).key, FilmTitle::of("Show (2019) S01E03 1080p.mkv", usual).key);
 }
 
 // The better picture is no use without the language: nobody loses the only copy that has it

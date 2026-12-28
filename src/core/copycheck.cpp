@@ -7,6 +7,7 @@
 #include "drive.h"
 #include "duplicates.h"
 #include "entryrecord.h"
+#include "filetype.h"
 #include "filmrecord.h"
 #include "mediumrecord.h"
 #include "originalfile.h"
@@ -167,7 +168,8 @@ bool Checker::isSameContent(const Copy &a, const Copy &b)
 }
 
 // Whether the end is there that the beginning tells of. For what has no such number: true.
-static bool isWhole(QFile &file)
+// "padded": nothing but zeros at the end is all right.
+static bool isWhole(QFile &file, bool &padded)
 {
 	const QByteArray head = file.seek(0) ? file.read(64) : QByteArray();
 	const qint64	 size = file.size();
@@ -175,7 +177,7 @@ static bool isWhole(QFile &file)
 	if(head.size() < 64) return !head.isEmpty();
 	if(head.startsWith("RIFF")) {
 		const qint64 length = qFromLittleEndian<quint32>(head.constData() + 4);
-		return (length == 0) || (length == 0xffffffffLL) || (length <= size - 8);
+		return (length == 0) || (length == 0xffffffffLL) || (length <= size);		// some count the first 8 bytes as well
 	}
 	if(head.startsWith("\x1a\x45\xdf\xa3")) {		// Matroska: a head, then everything else in one piece
 		qsizetype  at	  = 4;
@@ -200,11 +202,17 @@ static bool isWhole(QFile &file)
 		return (length < 0) || !known || (length <= size - at);
 	}
 	if(head.mid(4, 4) == "ftyp") {		// MP4: one piece behind the other
-		qint64 at = 0;
+		static const QList<QByteArray> known = {"ftyp", "mdat", "moov", "moof", "mfra", "free", "skip", "wide", "uuid", "meta", "sidx", "styp", "udta"};
+		bool   index = false;		// without it nothing can be played
+		qint64 at	 = 0;
 		for(int i = 0; (i < 1000) && (size - at >= 8); i++) {
 			const QByteArray piece = file.seek(at) ? file.read(16) : QByteArray();
 			if(piece.size() < 8) return false;
-			quint64 length = qFromBigEndian<quint32>(piece.constData());
+			const QByteArray type	= piece.mid(4, 4);
+			quint64			 length = qFromBigEndian<quint32>(piece.constData());
+			index = index || (type == "moov");
+			padded = index && ((type == "free") || (type == "skip") || (piece.left(8).count('\0') == 8));
+			if(!known.contains(type)) return index || (piece.left(8).count('\0') < 8);		// some cameras add something of their own
 			if(length == 0) return true;		// up to the end
 			if((length == 1) && (piece.size() == 16)) length = qFromBigEndian<quint64>(piece.constData() + 8);
 			if(length < 8) return true;
@@ -225,7 +233,10 @@ bool Checker::isReadable(const Copy &copy)
 	const qint64 length = 65536;
 	if(!file.seek(qMax<qint64>(0, file.size() - length))) return false;
 	const QByteArray end = file.read(length);
-	return !end.isEmpty() && (end.count('\0') < end.size()) && isWhole(file);
+	if(end.isEmpty()) return false;
+	if(FileType::fromFileName(copy.film.name) != FileType::GT_VIDEO) return true;		// a photo may be black there
+	bool padded = false;
+	return isWhole(file, padded) && (padded || (end.count('\0') < end.size()));
 }
 
 bool CopyCheck::run(DataBase *db, const QList<File> &files, Result &result, const std::function<bool()> &stop)

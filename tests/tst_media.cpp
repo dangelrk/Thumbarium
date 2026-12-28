@@ -85,6 +85,7 @@ class TestMedia : public QObject
 		void damagedComics();
 		void largeComics();
 		void turnOnTheDrive();
+		void withoutIndex();
 
 	private:
 		QTemporaryDir mDir;
@@ -1059,6 +1060,80 @@ void TestMedia::turnOnTheDrive()
 	QVERIFY(!MediaReader::read(mDir.filePath("turn.cbr"), FileType::GT_COMIC, fixed(), never, options).ok);
 	QVERIFY(!wrong && !held);
 	QFile::remove(mDir.filePath("turn.cbr"));
+}
+
+// A film of 20 GB that cannot be searched: it has pictures all the same, and nobody reads
+// gigabytes for them
+void TestMedia::withoutIndex()
+{
+	const auto number = [](quint64 value) { QByteArray data(8, 0); qToBigEndian(value, data.data()); return data; };
+	const auto part	  = [&](const char *id, const QByteArray &data) {
+		QByteArray size = number(static_cast<quint64>(data.size()));
+		size[0] = 1;
+		return QByteArray::fromHex(id) + size + data;
+	};
+
+	// always the same piece with one picture, only the time in it differs
+	class Endless : public QIODevice
+	{
+		public:
+			QByteArray start, piece;
+			qint64	   pieces = 0, bytes = 0;
+			int		   place  = 0;		// of the time
+			qint64 size() const override { return start.size() + pieces * piece.size(); }
+
+		protected:
+			qint64 writeData(const char *, qint64) override { return -1; }
+			qint64 readData(char *data, qint64 most) override
+			{
+				const qint64 from = pos(), count = qMax<qint64>(0, qMin(most, size() - from));
+				for(qint64 done = 0; done < count;) {
+					const qint64	 at	   = from + done - start.size();
+					const QByteArray whole = (at < 0) ? start : piece;
+					const qint64	 in	   = (at < 0) ? from + done : at % piece.size();
+					const qint64	 some  = qMin(count - done, whole.size() - in);
+					memcpy(data + done, whole.constData() + in, static_cast<size_t>(some));
+					if(at >= 0) {
+						QByteArray time(8, 0);
+						qToBigEndian(static_cast<quint64>(at / piece.size() * 2000), time.data());
+						for(int i = 0; i < 8; i++) if((place + i >= in) && (place + i < in + some)) data[done + place + i - in] = time.at(i);
+					}
+					done += some;
+				}
+				bytes += count;
+				return count;
+			}
+	} film;
+	const QByteArray picture = TestFiles::encoded(TestFiles::picture(640, 360), "JPG");
+	const qint64	 seconds = 7200;
+	double			 length	 = seconds * 1000.0;
+	quint64			 bits	 = 0;
+	memcpy(&bits, &length, 8);
+	film.piece	= part("1f43b675", part("e7", number(0)) + part("a3", QByteArray::fromHex("81000080") + picture + QByteArray(5500000, 0)));
+	film.place	= 4 + 8 + 1 + 8;
+	film.pieces = seconds / 2;
+	film.start	= part("1549a966", part("2ad7b1", number(1000000)) + part("4489", number(bits)) + part("4d80", "x") + part("5741", "x"))
+				 + part("1654ae6b", part("ae", part("d7", number(1)) + part("73c5", number(1)) + part("83", number(1)) + part("86", "V_MJPEG") + part("e0", part("b0", number(640)) + part("ba", number(360)))));
+	QByteArray all = number(static_cast<quint64>(film.start.size() + film.pieces * film.piece.size()));
+	all[0]	   = 1;
+	film.start = part("1a45dfa3", part("4282", "matroska")) + QByteArray::fromHex("18538067") + all + film.start;
+	QVERIFY(film.open(QIODevice::ReadOnly | QIODevice::Unbuffered));
+	QVERIFY(film.size() > 19000000000LL);
+
+	MediaSettings settings;
+	settings.framesPerVideo = 10;
+	MediaResult result;
+	int			steps = 0;
+	VideoReader::read(&film, result, settings, [] { return false; }, {}, [&steps] { steps++; });
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QVERIFY(result.previews.size() > 2);
+	QVERIFY(steps >= result.previews.size() - 1);
+	QVERIFY2(film.bytes < 250 * 1024 * 1024, qPrintable(QString::number(film.bytes)));
+
+	// those that somebody has chosen are not replaced by others
+	result = MediaResult();
+	VideoReader::read(&film, result, settings, [] { return false; }, {3000000, 6000000});
+	QVERIFY(!result.ok && result.previews.isEmpty() && !result.error.isEmpty());
 }
 
 void TestMedia::transportStream()

@@ -5,6 +5,7 @@
 
 #include <QBuffer>
 #include <QColorSpace>
+#include <QElapsedTimer>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
@@ -43,13 +44,26 @@ struct Source {
 	QIODevice	 *device;
 	StopFunction  stop;
 	int			  errors = 0;
+	qint64		  bytes	 = 0;		// read so far
+	qint64		  most	 = -1;		// give up behind so many, -1: never
+	QElapsedTimer since;			// if valid, give up after SlowSearch
+	bool		  tooSlow = false;	// has given up
 };
+
+// Without an index there is no way to jump: everything up to the wanted place is read. For
+// a large film that would take minutes for each picture, even longer on a slow drive.
+const qint64 MostSearched = 32 * 1024 * 1024;			// so much for one jump tells that it is like that
+const qint64 LargeFilm	  = 4LL * 1024 * 1024 * 1024;	// smaller ones are read, as long as it is fast enough
+const int	 SlowSearch	  = 100 * 1000;		// for one jump, less than anybody waits for a picture
+const qint64 MostAtStart  = 100 * 1024 * 1024;			// for the pictures from the beginning instead
 
 int readSource(void *opaque, uint8_t *buffer, int size)
 {
 	Source *source = static_cast<Source *>(opaque);
 
 	if(source->stop()) return AVERROR_EXIT;
+	source->tooSlow = source->tooSlow || ((source->most >= 0) && (source->bytes >= source->most)) || (source->since.isValid() && source->since.hasExpired(SlowSearch));
+	if(source->tooSlow) return AVERROR_EXIT;
 
 	const qint64 position = source->device->pos();
 	const qint64 count	  = source->device->read(reinterpret_cast<char *>(buffer), size);
@@ -63,6 +77,7 @@ int readSource(void *opaque, uint8_t *buffer, int size)
 		return static_cast<int>(gap);
 	}
 	if(count == 0) return AVERROR_EOF;
+	source->bytes += count;
 
 	return static_cast<int>(count);
 }
@@ -116,7 +131,7 @@ const int64_t LargePixels = 64000000;		// see ReadOptions::large
 class Film
 {
 	public:
-		Film(QIODevice *device, const StopFunction &stop) : mSource{device, stop} {}
+		Film(QIODevice *device, const StopFunction &stop) { mSource.device = device; mSource.stop = stop; }
 		~Film()
 		{
 			sws_freeContext(mScaler);
@@ -127,6 +142,11 @@ class Film
 			if(mIO != nullptr) av_freep(&mIO->buffer);
 			avio_context_free(&mIO);
 		}
+
+		// Jumping may not take for ever, see MostSearched. Once it did, there are no more pictures.
+		void setHasty() { mHasty = true; }
+		void setMost(qint64 bytes) { mSource.most = bytes; }
+		bool isTooSlow() const { return mSource.tooSlow; }
 
 		Film(const Film &) = delete;
 		Film &operator=(const Film &) = delete;
@@ -164,6 +184,7 @@ class Film
 
 	private:
 		Source			 mSource;
+		bool			 mHasty	 = false;
 		AVIOContext		*mIO	 = nullptr;
 		AVFormatContext *mFormat = nullptr;
 		AVStream		*mStream = nullptr;
@@ -183,6 +204,7 @@ class Film
 		bool   fail(const QString &text) { mError = text; return false; }
 		QImage convert(int maxSide);
 		QImage toRgb(const AVFrame *frame, const QSize &size);
+		int	   seek(int64_t time);
 };
 
 bool Film::openFormat(int bufferSize, qint64 probe, const QByteArray &name)
@@ -294,6 +316,20 @@ qint64 Film::timeMs(qint64 asked) const
 	return qMax<qint64>(0, av_rescale_q_rnd(mTimestamp - start, mStream->time_base, AVRational{1, 1000}, AV_ROUND_DOWN));
 }
 
+int Film::seek(int64_t time)
+{
+	if(mHasty) {
+		if(mSource.device->size() > LargeFilm) mSource.most = mSource.bytes + MostSearched;
+		else								   mSource.since.start();
+	}
+	const int res = av_seek_frame(mFormat, mStream->index, time, AVSEEK_FLAG_BACKWARD);
+	if(mHasty) {
+		mSource.most = -1;
+		mSource.since.invalidate();
+	}
+	return mSource.tooSlow ? AVERROR_EXIT : res;
+}
+
 QImage Film::frameAt(qint64 ms, bool exact, int maxSide)
 {
 	const auto units  = [this](qint64 time) { return av_rescale_q(time, AVRational{1, 1000}, mStream->time_base); };
@@ -316,7 +352,8 @@ QImage Film::frameAt(qint64 ms, bool exact, int maxSide)
 	// next key frame can be decoded. If that comes too late, start earlier.
 	for(const qint64 earlier : {0, 2000, 10000, 60000, 300000, -1}) {
 		const int64_t start = (earlier < 0) ? ((mStream->start_time != AV_NOPTS_VALUE) ? mStream->start_time : 0) : target - units(earlier);
-		if(av_seek_frame(mFormat, mStream->index, start, AVSEEK_FLAG_BACKWARD) < 0) {
+		if(mSource.tooSlow) break;
+		if(seek(start) < 0) {
 			if(earlier < 0) break;
 			continue;
 		}
@@ -379,6 +416,12 @@ QImage Film::nextFrame(int64_t target, int maxSide)
 				}
 			}
 			if(!mNeedKey) avcodec_send_packet(mCodec, mPacket);
+			// Only this one is wanted. The decoder would keep it until the next key frames
+			// have come, and up to there everything had to be read.
+			if(!mNeedKey && (mCodec->skip_frame == AVDISCARD_NONKEY) && (mPacket->flags & AV_PKT_FLAG_KEY)) {
+				avcodec_send_packet(mCodec, nullptr);
+				draining = true;
+			}
 		}
 		av_packet_unref(mPacket);
 	}
@@ -671,7 +714,7 @@ void eachPicture(QIODevice *device, const StopFunction &stop, const QSet<int> &w
 
 } // namespace
 
-void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const QList<qint64> &times)
+void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const QList<qint64> &times, const std::function<void()> &progress)
 {
 	av_log_set_level(AV_LOG_QUIET);
 
@@ -680,6 +723,7 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		result.error = film.error();
 		return;
 	}
+	film.setHasty();
 
 	QSize size = film.displaySize();
 	if(film.upright().m11() == 0.0) size.transpose();
@@ -700,6 +744,7 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		preview.position = static_cast<int>(result.previews.size());
 		preview.timeMs	 = ms;
 		result.previews.append(preview);
+		if(progress) progress();
 
 		const double value = contrast(image);
 		if(isBetterTitle(value, titleContrast, ms, result.durationMs)) {
@@ -731,6 +776,12 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 			last = film.timestamp();
 			add(image, film.timeMs(time));
 		}
+		// somebody has chosen them, some of them are not enough
+		if(stop() || film.isTooSlow()) {
+			result.previews.clear();
+			result.error = QCoreApplication::translate("ScanJob", "Reading took too long");
+			return;
+		}
 	}
 
 	if(result.previews.isEmpty() && !film.isIff() && (result.durationMs > 0) && !stop()) {
@@ -739,7 +790,7 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		const bool	 exact = (step < 10000);
 
 		int64_t last = AV_NOPTS_VALUE;
-		for(int i = 1; (i <= settings.framesPerVideo) && !stop(); i++) {
+		for(int i = 1; (i <= settings.framesPerVideo) && !stop() && !film.isTooSlow(); i++) {
 			QImage image = film.frameAt(step * i, exact, decodeSize);
 			if(image.isNull() && !exact) image = film.frameAt(step * i, true, decodeSize);
 			if(image.isNull()) continue;
@@ -750,7 +801,31 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		}
 	}
 
-	if(result.previews.isEmpty() && !film.isIff() && !stop()) {
+	if(film.isTooSlow() && !stop()) {
+		// what is near the beginning is better than nothing
+		if(progress) progress();
+		Film start(device, stop);
+		device->seek(0);
+		if(start.open(false)) {
+			start.setMost(MostAtStart);
+			int64_t last = AV_NOPTS_VALUE;
+			// as far as that much of the file reaches
+			const double reach = static_cast<double>(result.durationMs) * qMin(1.0, 0.8 * MostAtStart / static_cast<double>(device->size()));
+			const qint64 step  = qBound(qint64(1), static_cast<qint64>(reach) / (settings.framesPerVideo + 1), qint64(10000));
+			for(int i = 1; (i <= qMax(1, settings.framesPerVideo)) && !stop() && !start.isTooSlow(); i++) {
+				QImage image = start.frameAt(step * i, false, decodeSize);
+				if(image.isNull()) image = start.frameAt(step * i, true, decodeSize);
+				if(image.isNull() || ((last != AV_NOPTS_VALUE) && (start.timestamp() <= last))) continue;
+				last = start.timestamp();
+				const qint64 ms = start.timeMs(step * i);
+				if(std::none_of(result.previews.cbegin(), result.previews.cend(), [ms](const MediaPreview &known) { return known.timeMs == ms; })) add(image, ms);
+			}
+		}
+		std::sort(result.previews.begin(), result.previews.end(), [](const MediaPreview &a, const MediaPreview &b) { return a.timeMs < b.timeMs; });
+		for(int i = 0; i < result.previews.size(); i++) result.previews[i].position = i;
+	}
+
+	if(result.previews.isEmpty() && !film.isIff() && !film.isTooSlow() && !stop()) {
 		// no length or no index: at least the beginning
 		const QImage image = film.firstFrame(decodeSize);
 		if(!image.isNull()) add(image, 0);

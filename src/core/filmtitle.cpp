@@ -21,8 +21,11 @@ static QRegularExpression word(const QString &pattern, QRegularExpression::Patte
 
 // Which part of a film or episode of a series: whatever is taken out of a name, this must
 // stay, or else two halves are the same film. Not in the middle of a word.
-static const QString Counted = "(?<![\\p{L}\\p{N}])(?:(?:teil|part|pt|vol|volume|kapitel|chapter|staffel|season|folge|episode|cd|dvd|dis[ck])[ ._-]{0,2}(?:\\d{1,4}|[ivx]{1,4})"
-							   "|(?:s\\d{1,2}[ ._-]?)?ep?[ ._-]?\\d{1,4}(?:[ ._+-]*e?p?\\d{1,4})*|s\\d{1,2}|\\d{1,2}x\\d{2,3}|\\d{1,2}[ ._-]?(?:of|von)[ ._-]?\\d{1,2})(?![\\p{L}\\p{N}])";
+static const QString Counted = "(?<![\\p{L}\\p{N}])(?:(?:teil|part|vol|volume|kapitel|chapter|staffel|season|folge|episode|cd|dis[ck])[ ._#-]{0,3}(?:\\d{1,4}(?:[ ._-]?(?:of|von)[ ._-]?\\d{1,2}|[a-d])?|[ivx]{1,4}|[a-d]|eins|zwei|drei|vier|one|two|three|four)"
+							   "|pt[ ._-]?\\d{1,2}(?![ ._]\\d)|dvd[ ._-]?[1-4](?![ ._]\\d)|\\d{1,2}\\.? ?(?:teil|folge|staffel)"
+							   "|(?:s\\d{1,4}[ ._-]?)?ep?[ ._-]?\\d{1,4}(?:[ ._+-]*ep?\\d{1,4}|-\\d{1,4})*(?:v\\d|[a-d])?|s\\d{1,2}|\\d{1,2}x\\d{2,3}|\\d{1,2}[ ._-]?(?:of|von)[ ._-]?\\d{1,2})(?![\\p{L}\\p{N}])";
+// A number alone, but no height of a picture and no year
+static const QString Single = "(?!(?:240|360|480|576|720|1080|1440|2160|(?:19|20)\\d\\d)(?!\\d))\\d{1,4}";
 
 namespace {
 
@@ -39,7 +42,7 @@ struct Patterns {
 	const QRegularExpression lines		= word("(2160|1080|720|576|480|360|240)[pi]");
 	const QRegularExpression bareLines	= word("(?<=\\s)(1080|720)(?=\\s+[xh]26[45]|\\s*$)");		// "720 x265"
 	const QRegularExpression ultra		= word("4k|uhd");
-	const QRegularExpression audio		= word("e?ac3(?:ds?)?|dts(?:[ ._-]?hd)?|truehd|aac(?:2[ ._]?0)?|mp3|pcm|ddp?5[ ._]?1|dd\\+?|ddp?2[ ._]?0");
+	const QRegularExpression audio		= word("(?:e-?)?ac3(?:ds?)?|dts(?:[ ._-]?hd)?|truehd|aac(?:2[ ._]?0)?|mp3|pcm|ddp?5[ ._]?1|dd\\+?|ddp?2[ ._]?0");
 	const QRegularExpression codec		= word("(?:(?-i:web)[ ._-]+)?[xh][ ._]?26[45]|x256|hevc|avc|xvid|divx|av1|vp9");
 	const QRegularExpression disc		= word("(?:cd|disc|disk)[ ._-]?(\\d{1,2})");
 	const QRegularExpression noise		= word("dvd|ntsc|blu[ ._-]?ray|bdremux|remux|web[ ._-]?dl|(?:dvd|bd|br|web|hd)[ ._-]?rip|amazonhd|amzn|pcok|dsnp|nf|dtv|german[ ._-](?:dl|dubbed|subbed)|ger|dl|omu|eng|engl|subbed"
@@ -49,12 +52,12 @@ struct Patterns {
 	const QRegularExpression doubtful	= word("pal|vhs|rip|german|deutsch|english|dubbed|complete|komplett|hulu|bootleg|hk|ov|ai|fs|ws|repack|proper|5[ ._]1|2[ ._]0");
 	const QRegularExpression behind		= QRegularExpression("\\x{E000}|[(\\[]|(?<=\\S\\s)(?:19|20)\\d\\d(?!\\d)|(?<![\\p{L}\\p{N}])(?:s\\d{1,2} ?)?(?:e|ep|episode|folge|ova|sp) ?\\d", Words);
 	const QRegularExpression copy		= QRegularExpression("\\((?:kopie|copy)(?: \\d+)?\\)|[ -]*kopieren(?:\\(\\d+\\))?$", Words);		// made by the system
-	const QRegularExpression site		= QRegularExpression("\\s*\\[(?![^\\]]*(?:(?<!\\d)(?:19|20)\\d\\d(?!\\d)|(?:teil|part|cd|disc|vol)[ ._-]?\\d)|[^\\]]*" + Counted + "|[ #]*\\d{1,3} *\\])[^\\[\\]]*\\]$", Words);		// but not "[Teil 2]"
+	const QRegularExpression site		= QRegularExpression("\\s*\\[(?![^\\]]*(?:(?<!\\d)(?:19|20)\\d\\d(?!\\d)|(?:teil|part|cd|disc|vol)[ ._-]?\\d)|[^\\]]*" + Counted + "|[ #]*" + Single + "(?:v\\d)?(?: *\\]| ?-))[^\\[\\]]*\\]$", Words);		// but not "[Teil 2]"
 	const QRegularExpression bracketed	= QRegularExpression("\\[((?:19|20)\\d\\d)\\]");
 	const QRegularExpression technical	= QRegularExpression("\\((?![^()]*" + Counted + ")[^()]*?(?:fps|kbit|divx|xvid|h264|\\?)[^()]*\\)", Words);
-	const QRegularExpression group		= QRegularExpression("-(?!" + Counted + "$|\\d{1,3}$)[A-Za-z0-9]{2,12}$", QRegularExpression::CaseInsensitiveOption);		// who made it, but not "-CD1"
+	const QRegularExpression group		= QRegularExpression("-(?!" + Counted + "$|" + Single + "$)[A-Za-z0-9]{2,12}$", QRegularExpression::CaseInsensitiveOption);		// who made it, but not "-CD1"
 	const QRegularExpression counted	= QRegularExpression(Counted, Words);
-	const QRegularExpression counter	= QRegularExpression("^[\\s#(\\[\\x{2013}-]*((?!720|576|480|360|240)\\d{1,3})[\\s)\\]]*(?:$|[\\x{2013}-]\\s)");		// "03 - Name"
+	const QRegularExpression counter	= QRegularExpression("^[\\s#(\\[\\x{2013}-]*(" + Single + ")(?!\\d|[.]\\d|[ ._]?(?:fps|bit|ch|kbit|mb|gb|min|cds?|dvds?|dis[ck]s?|audio)|[pi]\\b)(?:v\\d)?(?:$|[\\s)\\].\\x{2013}-])", Words);
 	const QRegularExpression empty		= QRegularExpression("[(\\[][\\s\\x{E000}]*[)\\]]");
 	const QRegularExpression year		= QRegularExpression("(?<![0-9])\\(?((?:19|20)[0-9][0-9])\\)?(?![0-9])");
 	const QRegularExpression separator	= QRegularExpression("\\s+[-\\x{2013}\\x{2014}:]\\s+|:\\s+");
@@ -214,9 +217,12 @@ QString FilmTitle::bare(const QString &fileName)
 static FilmTitle recognized(const QString &fileName, const QRegularExpression &words);
 
 // What is behind the title is left out, but not that it is another part or episode
-static QString countedIn(const QString &rest)
+static QString countedIn(QString rest, const QRegularExpression &words)
 {
 	QStringList result;
+
+	if(!words.pattern().isEmpty()) rest.replace(words, " ");
+	for(const QRegularExpression &pattern : {patterns().size, patterns().lines, patterns().audio, patterns().codec}) rest.replace(pattern, " ");
 
 	if(const QRegularExpressionMatch number = patterns().counter.match(rest); number.hasMatch()) result << normal(number.captured(1));
 	for(auto it = patterns().counted.globalMatch(rest); it.hasNext();) {
@@ -248,7 +254,7 @@ FilmTitle FilmTitle::of(const QString &fileName, const FilmNaming &naming)
 		if(parts.year != 0) result.year = parts.year;
 		// "12 - Name": many have such a number. With a year it is a film.
 		if(!result.key.isEmpty() && !isNoTitle(result.key) && ((parts.year != 0) || !result.isNumber())) {
-			const QString counted = parts.hasRest ? countedIn(parts.rest) : QString();
+			const QString counted = parts.hasRest ? countedIn(parts.rest, naming.wordPattern()) : QString();
 			if(!counted.isEmpty()) result.key += ' ' + counted;
 			return result;
 		}

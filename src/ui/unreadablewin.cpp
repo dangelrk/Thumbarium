@@ -121,11 +121,12 @@ void UnreadableWin::add(DataBase::Id medium, const QString &name, const QStringL
 	fill();
 }
 
-void UnreadableWin::setFiles(DataBase::Id medium, const Files &files)
+void UnreadableWin::setFiles(DataBase::Id medium, const Files &files, const QStringList &folders)
 {
 	for(Medium &known : mMedia) {
 		if(known.id != medium) continue;
-		known.files = files;
+		known.files	  = files;
+		known.folders = folders;
 		known.state = Loaded;
 	}
 	fill();

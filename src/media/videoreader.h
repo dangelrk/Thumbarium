@@ -12,7 +12,7 @@ class QIODevice;
 namespace VideoReader
 {
 	// "times": see ReadOptions
-	void read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const QList<qint64> &times = {});
+	void read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const QList<qint64> &times = {}, const std::function<void()> &progress = {});
 
 	// More pictures of a film, as far away from the "known" ones as possible. Each is
 	// given to "found" as soon as it is there. Returns an error if there was none.

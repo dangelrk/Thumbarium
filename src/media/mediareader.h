@@ -117,6 +117,9 @@ struct ReadOptions {
 	// Films: exactly these pictures, because somebody has chosen them. What is behind
 	// the end is left out; if nothing remains, they are chosen as usual.
 	QList<qint64> times;
+
+	// Films: another picture is there. For a time limit, as a slow drive needs its time for each.
+	std::function<void()> progress;
 };
 
 namespace MediaReader

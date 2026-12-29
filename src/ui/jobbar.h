@@ -38,7 +38,7 @@ class JobBar : public QWidget
 		void continueRequested();
 		void pauseRequested();		// by the button, before the jobs are cancelled
 		void listRequested();
-		void described(Job *job, const QString &text, const QString &item, double fraction);		// "item": the current file
+		void described(Job *job, const QString &text, const QString &item, const QString &details, double fraction);		// "item": the current file
 
 	private:
 		struct Line {
@@ -47,6 +47,8 @@ class JobBar : public QWidget
 			QString		  name;
 			QString		  text;
 			QString		  tip;
+			FileType::Generic type = FileType::GT_UNKNOWN;		// shown for a while, or nobody could read it
+			QElapsedTimer typeShown;
 			double		  fraction = -1.0;
 			QElapsedTimer timer;		// since the effort is known
 			double		  firstFraction = 0.0;

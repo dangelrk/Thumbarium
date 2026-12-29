@@ -8,6 +8,7 @@
 #include "scanqueue.h"
 
 class QComboBox;
+class QLabel;
 class QPushButton;
 class QSpinBox;
 class QTreeWidget;
@@ -37,9 +38,11 @@ class JobsWin : public QDialog
 		QPushButton *mPause, *mContinue, *mRemove, *mUp, *mDown, *mPauseAll, *mContinueAll, *mClear, *mUnreadable;
 		QSpinBox	*mThreads, *mParallel;
 		QComboBox	*mDrive;
+		QLabel		*mDetails;		// of the chosen one
 
 		quint64 current() const;
 		void	fill();
 		void	showOrder(QTreeWidgetItem *item, const ScanOrder &order);
 		void	updateButtons();
+		void	showDetails();
 };

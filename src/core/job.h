@@ -6,16 +6,30 @@
 #include <QElapsedTimer>
 #include <QThread>
 
+#include "pace.h"
+
 #include <atomic>
 
 // State of a long operation, for the progress window
 struct JobProgress {
-	QString step;				// "Reading files"
+	QString step;				// "Previews and details"
 	QString item;				// current file
 	qint64	count	  = 0;		// items done ...
 	qint64	total	  = -1;		// ... of how many, -1 while still unknown
 	double	fraction  = -1.0;	// 0..1 by effort, -1 while still unknown
 	int		errors	  = 0;
+	bool	searching = false;	// "count" are files found so far
+
+	// Jobs that measure how fast they are, for all others the window estimates by "fraction"
+	bool			  estimates		 = false;
+	double			  remaining		 = -1.0;	// seconds, -1 while unknown
+	qint64			  bytes			 = 0;		// size of the files that are done ...
+	qint64			  totalBytes	 = 0;		// ... and of all
+	double			  bytesPerSecond = 0.0;		// since the start, 0 while unknown
+	double			  recentBytes	 = 0.0;		// just now
+	double			  recentFiles	 = 0.0;
+	QList<Pace::Part> parts;					// by type
+	FileType::Generic type			 = FileType::GT_UNKNOWN;	// of the current file
 };
 
 // A long operation in its own thread, with progress and cancelling. A job

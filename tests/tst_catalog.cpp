@@ -55,6 +55,8 @@ class TestCatalog : public QObject
 		void scan();
 		void albumCover();
 		void smallPhotosFromBefore();
+		void pace();
+		void paceOfScan();
 		void driveKinds_data();
 		void driveKinds();
 		void filmRecords();
@@ -384,6 +386,100 @@ void TestCatalog::smallPhotosFromBefore()
 	QCOMPARE(run(rest), Job::Succeeded);
 	QCOMPARE(count("SELECT status FROM Entry"), 0);
 	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+}
+
+// PDFs need the processor, films the drive: one after the other they are not alike
+void TestCatalog::pace()
+{
+	const qint64 mega = 1024 * 1024;
+	Pace		 pace;
+	pace.addTotal(FileType::GT_DOCUMENT, 600, 600 * mega);
+	pace.addTotal(FileType::GT_VIDEO, 100, 100000 * mega);
+	pace.start(1000);
+	QCOMPARE(pace.remaining(), -1.0);
+	QCOMPARE(pace.recentBytes(), 0.0);
+
+	// 6 threads, 0.1 s on the drive and 6 s of work each: one per second
+	qint64 now = 1000;
+	for(int i = 0; i < 60; i++) {
+		now += 6000;
+		pace.add(QList<Pace::File>(6, {FileType::GT_DOCUMENT, mega, 100, 6000}), 6, now);
+	}
+	QVERIFY(qAbs(pace.recentBytes() - mega) < mega * 0.1);
+	QVERIFY(qAbs(pace.recentFiles() - 1.0) < 0.1);
+	QVERIFY(qAbs(pace.bytesPerSecond(now) - mega) < mega * 0.1);
+	QVERIFY(pace.remaining() > 240.0);
+
+	// 10 s on the drive for each film, and the others have to wait
+	for(int i = 0; i < 20; i++) {
+		now += 10000;
+		pace.add({{FileType::GT_VIDEO, 1000 * mega, 10000, 10000}}, 6, now);
+	}
+	const double left = 240.0 + 80 * 10.0;
+	QVERIFY2(qAbs(pace.remaining() - left) < left * 0.15, qPrintable(QString::number(pace.remaining())));
+
+	// a pause is not the fault of the files
+	const double before = pace.remaining();
+	now += 3600 * 1000;
+	pace.exclude(3600 * 1000);
+	now += 10000;
+	pace.add({{FileType::GT_VIDEO, 1000 * mega, 10000, 10000}}, 6, now);
+	QVERIFY(pace.remaining() < before);
+	QVERIFY(pace.recentBytes() > 50 * mega);
+
+	const QList<Pace::Part> parts = pace.parts();
+	QCOMPARE(parts.size(), 2);
+	QCOMPARE(parts.at(0).type, FileType::GT_VIDEO);
+	QCOMPARE(parts.at(0).done, 21);
+	QCOMPARE(parts.at(1).done, 360);
+	QCOMPARE(parts.at(1).total, 600);
+	QCOMPARE(pace.totalBytes(), 100600 * mega);
+
+	// more than was expected
+	pace.add(QList<Pace::File>(300, {FileType::GT_DOCUMENT, 0, 1, 1}), 6, now);
+	QCOMPARE(pace.parts().at(1).done, 600);
+	QVERIFY(pace.remaining() >= 0.0);
+}
+
+void TestCatalog::paceOfScan()
+{
+	for(int i = 0; i < 30; i++) addPhoto(QString("%1.jpg").arg(i), i);
+	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 100, 5)));
+	qint64 bytes = 0;
+	const QFileInfoList files = QDir(mSource.path()).entryInfoList(QDir::Files);
+	for(const QFileInfo &file : files) bytes += file.size();
+
+	const auto check = [](const JobProgress &last, qint64 files, qint64 bytes) {
+		qint64 done = 0, total = 0;
+		for(const Pace::Part &part : last.parts) {
+			done  += part.done;
+			total += part.total;
+		}
+		return last.estimates && (done == files) && (total == files) && (last.bytes == bytes) && (last.totalBytes == bytes) && (last.count == files);
+	};
+	JobProgress last;
+	bool		found = false;
+	ScanJob		job(mFile, mSource.path(), "M", FolderRecord::FR_HDD);
+	connect(&job, &Job::progress, &job, [&](const JobProgress &state) {
+		found = found || (state.searching && !state.estimates);
+		last  = state;
+	}, Qt::DirectConnection);
+	QCOMPARE(run(job), Job::Succeeded);
+	QVERIFY(found);
+	QVERIFY(check(last, files.size(), bytes));
+
+	// one that is continued knows only the rest
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("UPDATE Entry SET status = 1 WHERE filename IN ('1.jpg', 'a.avi')"));
+	query.finish();
+	const qint64 rest = QFileInfo(mSource.filePath("1.jpg")).size() + QFileInfo(mSource.filePath("a.avi")).size();
+	JobProgress	 end;
+	ScanJob		 more(mFile, mSource.path(), job.medium(), nullptr);
+	more.setContentOnly(true);
+	connect(&more, &Job::progress, &more, [&](const JobProgress &state) { end = state; }, Qt::DirectConnection);
+	QCOMPARE(run(more), Job::Succeeded);
+	QCOMPARE(end.totalBytes, rest);
+	QVERIFY(check(end, 2, rest));
 }
 
 void TestCatalog::driveKinds_data()
@@ -2034,7 +2130,7 @@ void TestCatalog::newMediumDropsOut()
 	int			  dropped = 0;
 	job.setPatient(true);
 	connect(&job, &Job::progress, &job, [&](const JobProgress &state) {
-		if((dropped > 0) || (state.step != ScanJob::tr("Listing folders"))) return;
+		if((dropped > 0) || (state.step != ScanJob::tr("Looking for files"))) return;
 		dropped += QDir().rename(path, away) && QDir().mkpath(path) && MediumRecord::writeMark(path, id, MediumRecord::newMark());		// clearly not the medium
 	}, Qt::DirectConnection);
 	connect(&job, &ScanJob::mediumAway, &job, [&](bool gone) {

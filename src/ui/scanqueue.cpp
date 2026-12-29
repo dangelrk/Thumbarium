@@ -202,13 +202,14 @@ void ScanQueue::setAll(ScanOrder::State from, ScanOrder::State to)
 	emit changed();
 }
 
-void ScanQueue::showProgress(quint64 number, const QString &text, const QString &item, double fraction)
+void ScanQueue::showProgress(quint64 number, const QString &text, const QString &item, const QString &details, double fraction)
 {
 	const int index = indexOf(number);
 
 	if(index < 0) return;
 	mOrders[index].text		= text;
 	mOrders[index].item		= item;
+	mOrders[index].details	= details;
 	mOrders[index].fraction = fraction;
 	emit progressed(number);
 }

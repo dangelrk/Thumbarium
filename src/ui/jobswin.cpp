@@ -95,6 +95,12 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 
 	QVBoxLayout *layout = new QVBoxLayout(this);
 	layout->addWidget(mList, 1);
+	mDetails = new QLabel;
+	mDetails->setObjectName("details");
+	mDetails->setTextFormat(Qt::PlainText);
+	mDetails->setWordWrap(true);
+	mDetails->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	layout->addWidget(mDetails);
 	layout->addLayout(one);
 	QHBoxLayout *last = new QHBoxLayout;
 	last->addWidget(new QLabel(tr("At the same time:")));
@@ -112,6 +118,7 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 			const ScanOrder *order = mQueue->find(number);
 			if((order != nullptr) && (mList->topLevelItem(i)->data(0, Qt::UserRole).toULongLong() == number)) showOrder(mList->topLevelItem(i), *order);
 		}
+		if(number == current()) showDetails();
 	});
 	fill();
 }
@@ -160,6 +167,15 @@ void JobsWin::showOrder(QTreeWidgetItem *item, const ScanOrder &order)
 	item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
 }
 
+void JobsWin::showDetails()
+{
+	const ScanOrder *order = mQueue->find(current());
+	const QString	 text  = ((order != nullptr) && (order->state == ScanOrder::Running)) ? order->details : QString();
+
+	mDetails->setText(text);
+	mDetails->setVisible(!text.isEmpty());
+}
+
 void JobsWin::updateButtons()
 {
 	const ScanOrder *order	 = mQueue->find(current());
@@ -167,6 +183,7 @@ void JobsWin::updateButtons()
 	const bool		 running = open && (order->state == ScanOrder::Running);
 	const int		 index	 = mList->indexOfTopLevelItem(mList->currentItem());
 
+	showDetails();
 	mPause->setEnabled(open && (order->state != ScanOrder::Paused));
 	mContinue->setEnabled((order != nullptr) && ((order->state == ScanOrder::Paused) || (order->state == ScanOrder::Failed)));
 	mRemove->setEnabled((order != nullptr) && !running);

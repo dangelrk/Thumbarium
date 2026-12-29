@@ -548,8 +548,8 @@ void MainWin::createWidgets()
 	connect(mJobBar, &JobBar::listRequested, this, &MainWin::showJobs);
 	// the button there means everything, or else the next one would start at once
 	connect(mJobBar, &JobBar::pauseRequested, this, [this] { mQueue->setAll(ScanOrder::Waiting, ScanOrder::Paused); });
-	connect(mJobBar, &JobBar::described, this, [this](const Job *job, const QString &text, const QString &item, double fraction) {
-		for(const Active &one : std::as_const(mActive)) if((one.job == job) && (one.order != 0)) mQueue->showProgress(one.order, text, item, fraction);
+	connect(mJobBar, &JobBar::described, this, [this](const Job *job, const QString &text, const QString &item, const QString &details, double fraction) {
+		for(const Active &one : std::as_const(mActive)) if((one.job == job) && (one.order != 0)) mQueue->showProgress(one.order, text, item, details, fraction);
 	});
 	connect(mQueue, &ScanQueue::changed, this, [this] {
 		mJobBar->setWaiting(mQueue->count(ScanOrder::Waiting));
@@ -2449,6 +2449,7 @@ void MainWin::startOrder(const ScanOrder &order)
 		changed.state = ScanOrder::Running;
 		changed.text.clear();
 		changed.item.clear();
+		changed.details.clear();
 		changed.fraction = -1.0;
 	});
 	const bool isNew = (order.medium == 0);

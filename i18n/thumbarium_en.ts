@@ -877,7 +877,31 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>%1 of %2 processed</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1/s just now</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1/s on average</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 files/s</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1 of %2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Other files</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 found</source>
             <translation type="unfinished"></translation>
         </message>
         <message numerus="yes">
@@ -2675,10 +2699,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Listing folders</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>The folder %1 cannot be read.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2688,10 +2708,6 @@
         </message>
         <message>
             <source>Thumbarium crashed while reading this file, it is skipped</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Reading files</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2715,7 +2731,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Previews and details</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Reading took too long</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Looking for files</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

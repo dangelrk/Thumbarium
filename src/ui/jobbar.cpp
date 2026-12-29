@@ -163,7 +163,7 @@ void JobBar::cancelJob(Job *job)
 		line.text	  = tr("Stopping, waiting for the drive ...");
 		line.tip.clear();
 		line.fraction = -1.0;
-		emit described(line.job, line.text, QString(), line.fraction);
+		emit described(line.job, line.text, QString(), QString(), line.fraction);
 	}
 	update();
 }
@@ -177,6 +177,28 @@ QString JobBar::formatTime(qint64 seconds)
 	return tr("about %1 h %2 min").arg(seconds / 3600).arg((seconds % 3600) / 60);
 }
 
+// How much is done of what, and how fast
+static QString detailsOf(const JobProgress &state)
+{
+	const QLocale locale;
+	QStringList	  lines, speed, parts;
+
+	if(!state.estimates || (state.totalBytes <= 0)) return QString();
+
+	const auto size = [&locale](double bytes) { return locale.formattedDataSize(static_cast<qint64>(bytes), 1); };
+	speed << JobBar::tr("%1 of %2 processed").arg(size(state.bytes), size(state.totalBytes));
+	if(state.recentBytes > 0.0)	   speed << JobBar::tr("%1/s just now").arg(size(state.recentBytes));
+	if(state.bytesPerSecond > 0.0) speed << JobBar::tr("%1/s on average").arg(size(state.bytesPerSecond));
+	if(state.recentFiles > 0.0)	   speed << JobBar::tr("%1 files/s").arg(locale.toString(state.recentFiles, 'f', (state.recentFiles < 10.0) ? 1 : 0));
+	lines << speed.join(QString::fromUtf8(" \xc2\xb7 "));
+	for(const Pace::Part &part : state.parts) {
+		const QString name = FileType::name(part.type);
+		parts << (name.isEmpty() ? JobBar::tr("Other files") : name) + ' ' + JobBar::tr("%1 of %2").arg(locale.toString(part.done), locale.toString(part.total));
+	}
+	if(!parts.isEmpty()) lines << parts.join(QString::fromUtf8(" \xc2\xb7 "));
+	return lines.join('\n');
+}
+
 void JobBar::showProgress(Job *job, const JobProgress &state)
 {
 	Line *line = lineOf(job);
@@ -186,12 +208,24 @@ void JobBar::showProgress(Job *job, const JobProgress &state)
 	QStringList	  parts = {state.step};
 	double		  fraction = state.fraction;
 
+	if(!line->typeShown.isValid() || (line->typeShown.elapsed() > 2000) || (state.type == FileType::GT_UNKNOWN)) {
+		if(line->type != state.type) line->typeShown.start();
+		line->type = state.type;
+	}
+	if(const QString name = FileType::name(line->type); !name.isEmpty()) parts.first() += " (" + name + ")";
+
 	if(state.total >= 0)	  parts << tr("%1 of %2").arg(locale.toString(state.count), locale.toString(state.total));
-	else if(state.count > 0) parts << locale.toString(state.count);
+	else if(state.count > 0) parts << (state.searching ? tr("%1 found").arg(locale.toString(state.count)) : locale.toString(state.count));
 	if(state.errors > 0) parts << tr("%n unreadable", nullptr, state.errors);
 
+	if(state.recentBytes > 0.0) parts << locale.formattedDataSize(static_cast<qint64>(state.recentBytes), 1) + "/s";
+
 	if((fraction < 0.0) && (state.total > 0)) fraction = static_cast<double>(state.count) / state.total;
-	if(fraction < 0.0) {
+	if(state.estimates) {
+		fraction = qMin(fraction, 1.0);
+		line->timer.invalidate();
+		if(state.remaining >= 0.0) parts << tr("%1 left").arg(formatTime(static_cast<qint64>(state.remaining)));
+	} else if(fraction < 0.0) {
 		line->timer.invalidate();
 	} else {
 		fraction = qMin(fraction, 1.0);
@@ -205,10 +239,11 @@ void JobBar::showProgress(Job *job, const JobProgress &state)
 		if((elapsed > 5000) && (progress > 0.0005)) parts << tr("%1 left").arg(formatTime(static_cast<qint64>(elapsed / 1000.0 / progress * (1.0 - fraction))));
 	}
 
-	const QString item = state.item.isEmpty() ? QString() : "\n" + state.item;
+	const QString item	  = state.item.isEmpty() ? QString() : "\n" + state.item;
+	const QString details = detailsOf(state);
 	line->text	   = parts.join(", ");
-	line->tip	   = job->title() + item;
+	line->tip	   = job->title() + item + (details.isEmpty() ? QString() : "\n\n" + details);
 	line->fraction = fraction;
 	update();
-	emit described(job, line->text, state.item, fraction);
+	emit described(job, line->text, state.item, details, fraction);
 }

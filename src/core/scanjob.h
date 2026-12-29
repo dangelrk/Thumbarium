@@ -195,6 +195,8 @@ class ScanJob final : public Job
 			DataBase::Id	  id	 = 0;
 			DataBase::Id	  folder = 0;
 			QString			  name;			// in the catalog
+			FileType::Generic counted = FileType::GT_UNKNOWN;	// type in the catalog, for the totals
+			qint64			  size	  = 0;
 			QString			  path;			// relative to the medium, which may move
 			FileType::Generic type	 = FileType::GT_UNKNOWN;
 			int				  status = 0;	// before, to be restored if it is not read
@@ -203,6 +205,9 @@ class ScanJob final : public Job
 			QList<qint64>	  times		  = {};				// ... and which they are
 		};
 		typedef std::function<bool()> Step;
+
+		Pace			   mPace;
+		QElapsedTimer	   mClock;			// for it
 
 		QString			   mCatalog;
 		QString			   mPath;
@@ -279,6 +284,8 @@ class ScanJob final : public Job
 		bool reconnect(DataBase &db);
 		bool isStillThere(DataBase &db);
 		void announce(const QString &step);
+		void rest(int ms);			// while nothing can be read
+		void showPace(JobProgress &state) const;
 
 		Result listFolders(DataBase &db);
 		bool   compareFolder(DataBase &db, int node, const FolderListing &listing, const QString &path, QList<QPair<int, QString>> &todo);

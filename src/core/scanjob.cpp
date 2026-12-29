@@ -39,22 +39,6 @@ static const int NamePortion = 5000;
 static const int BusyStep	= 2000;			// ms, for another program that writes; then it looks whether to stop
 static const int BusyLimit	= 30000;		// ms, if it is not to wait forever
 
-static const double SmallEffort = 0.2;
-
-// rough effort of a file compared to a photo, for the progress bar
-static double effort(FileType::Generic type)
-{
-	switch(type) {
-		case FileType::GT_VIDEO:	return 12.0;
-		case FileType::GT_RAWIMAGE:
-		case FileType::GT_DOCUMENT:
-		case FileType::GT_COMIC:
-		case FileType::GT_FONT:		return 2.0;
-		case FileType::GT_IMAGE:	return 1.0;
-		default:					return SmallEffort;
-	}
-}
-
 // Up to version 0.4 comics were archives, without a picture
 static bool isOldComic(FileType::Generic type, const QString &name)
 {
@@ -188,7 +172,9 @@ Job::Result ScanJob::work()
 
 	mListed = true;
 
-	return readFiles(db);
+	const Result res = readFiles(db);
+	if(res == Succeeded) report(mState, true);		// the last one may have been left out
+	return res;
 }
 
 // What the catalog has of the medium, or for a new one whether its name is taken
@@ -240,7 +226,32 @@ void ScanJob::announce(const QString &step)
 
 	state.step = step;
 	state.item.clear();
+	state.searching		 = false;
+	state.remaining		 = -1.0;
+	state.bytesPerSecond = state.recentBytes = state.recentFiles = 0.0;
+	state.type			 = FileType::GT_UNKNOWN;
 	report(state, true);
+}
+
+void ScanJob::rest(int ms)
+{
+	QElapsedTimer timer;
+
+	timer.start();
+	while((timer.elapsed() < ms) && !isCancelled()) msleep(100);
+	mPace.exclude(timer.elapsed());
+}
+
+void ScanJob::showPace(JobProgress &state) const
+{
+	state.estimates		 = true;
+	state.remaining		 = mPace.remaining();
+	state.bytes			 = mPace.bytes();
+	state.totalBytes	 = mPace.totalBytes();
+	state.bytesPerSecond = mPace.bytesPerSecond(mClock.elapsed());
+	state.recentBytes	 = mPace.recentBytes();
+	state.recentFiles	 = mPace.recentFiles();
+	state.parts			 = mPace.parts();
 }
 
 Job::Result ScanJob::catalogError()
@@ -271,7 +282,7 @@ bool ScanJob::attempt(DataBase &db, bool writing, const Step &step)
 		if(mBusy && !waiting.isValid()) waiting.start();
 		if(mBusy && !isCancelled() && (mPatient || (waiting.elapsed() < BusyLimit))) {		// nothing is broken, only slow
 			announce(tr("Waiting until the catalog can be written"));
-			for(int i = 0; (i < 10) && !isCancelled(); i++) msleep(100);
+			rest(1000);
 			tries = 0;
 			continue;
 		}
@@ -280,7 +291,7 @@ bool ScanJob::attempt(DataBase &db, bool writing, const Step &step)
 		if(isCancelled() || (tries >= (mPatient ? 5 : 2))) return false;
 		if(tries > 1) {
 			announce(tr("The catalog cannot be written, trying again"));
-			for(int i = 0; (i < 10) && !isCancelled(); i++) msleep(100);
+			rest(1000);
 		}
 		if(!reconnect(db)) return false;
 	}
@@ -331,7 +342,7 @@ bool ScanJob::reconnect(DataBase &db)
 		if(!mPatient) return false;
 
 		announce(tr("Waiting for the catalog, it cannot be reached"));
-		for(int i = 0; (i < 10) && !isCancelled(); i++) msleep(100);
+		rest(1000);
 	}
 
 	return false;
@@ -403,6 +414,9 @@ bool ScanJob::waitForMedium()
 	QString seen;
 
 	if(!mPatient || isCancelled()) return false;
+	QElapsedTimer away;
+	away.start();
+	const auto over = qScopeGuard([&] { mPace.exclude(away.elapsed()); });
 	emit mediumAway(true, {});
 	while(!isCancelled()) {
 		announce(tr("Waiting for the medium \"%1\", please connect it again").arg(mName));
@@ -458,7 +472,8 @@ Job::Result ScanJob::listFolders(DataBase &db)
 {
 	const auto stop = [this] { return isCancelled(); };
 
-	mState.step = tr("Listing folders");
+	mState.step		 = tr("Looking for files");
+	mState.searching = true;
 	report(mState, true);
 
 	forgetListing();
@@ -708,6 +723,8 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 // Nothing has to be undone if this stops halfway, the next refresh goes on.
 Job::Result ScanJob::updateCatalog(DataBase &db)
 {
+	mState.searching = false;
+
 	// Even the number is no proof: copied disks share it. But then it takes a lot
 	// to doubt it, files that are only missing are asked for anyway. Without it, or
 	// if the folder was chosen by hand, nearly everything has to fit.
@@ -1172,7 +1189,7 @@ bool ScanJob::nextTasks(DataBase &db, const QString &where, DataBase::Id &last, 
 			query.setForwardOnly(true);
 			rows = 0;
 			// "status <> 0" lets SQLite use the small index of unfinished files
-			query.prepare("SELECT id, folder, filename, generictype, status FROM Entry WHERE status <> 0 AND " + where + " AND id > ? ORDER BY id LIMIT ?");
+			query.prepare("SELECT id, folder, filename, generictype, status, filesize FROM Entry WHERE status <> 0 AND " + where + " AND id > ? ORDER BY id LIMIT ?");
 			query.addBindValue(last);
 			query.addBindValue(step);
 			if(!query.exec()) return false;
@@ -1182,8 +1199,8 @@ bool ScanJob::nextTasks(DataBase &db, const QString &where, DataBase::Id &last, 
 				const auto path = mPaths.constFind(query.value(1).toLongLong());
 				if((path == mPaths.constEnd()) || !mSelection.contains(query.value(2).toString())) continue;		// of another medium, or not wanted
 				const FileType::Generic type = static_cast<FileType::Generic>(query.value(3).toInt());
-				tasks << Task{last, query.value(1).toLongLong(), query.value(2).toString(), *path + query.value(2).toString(), isOldComic(type, query.value(2).toString()) ? FileType::GT_COMIC : type, query.value(4).toInt()};
-				size += effort(tasks.constLast().type);
+				tasks << Task{last, query.value(1).toLongLong(), query.value(2).toString(), type, query.value(5).toLongLong(), *path + query.value(2).toString(), isOldComic(type, query.value(2).toString()) ? FileType::GT_COMIC : type, query.value(4).toInt()};
+				size += Pace::effort(tasks.constLast().type);
 			}
 			if((size < portion) && !isCancelled() && query.lastError().isValid()) return false;
 		}
@@ -1399,7 +1416,8 @@ int ScanJob::threads() const
 Job::Result ScanJob::readFiles(DataBase &db)
 {
 	mState		= JobProgress();
-	mState.step = tr("Reading files");
+	mState.step = tr("Previews and details");
+	mState.estimates = true;
 	report(mState, true);
 	if(!loadPaths(db)) return catalogError();
 
@@ -1424,18 +1442,23 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		QSqlQuery query = db.newQuery();
 		total		 = 0.0;
 		mState.total = suspects.size() + failed.size() + again.size();
-		for(const Task &task : std::as_const(again)) total += effort(task.type);
-		for(const Task &task : std::as_const(suspects)) total += effort(task.type);
-		for(const Task &task : std::as_const(failed)) total += effort(task.type);
+		mPace.clear();
+		for(const QList<Task> *tasks : {&again, &suspects, &failed}) {
+			for(const Task &task : *tasks) {
+				total += Pace::effort(task.type);
+				mPace.addTotal(task.counted, 1, task.size);
+			}
+		}
 		query.prepare("WITH RECURSIVE Tree (id) AS (SELECT ? UNION ALL SELECT f.id FROM Folder f JOIN Tree t ON f.parent = t.id) "
-					  "SELECT generictype, count(*) FROM Entry WHERE status <> 0 AND status IN (1, 5, 6) AND folder IN (SELECT id FROM Tree) GROUP BY generictype");
+					  "SELECT generictype, count(*), sum(filesize) FROM Entry WHERE status <> 0 AND status IN (1, 5, 6) AND folder IN (SELECT id FROM Tree) GROUP BY generictype");
 		query.addBindValue(mMedium);
 		if(!query.exec()) return false;
 		while(query.next()) {
 			const FileType::Generic type  = static_cast<FileType::Generic>(query.value(0).toInt());
 			const qint64			files = query.value(1).toLongLong();
 			mState.total += files;
-			total += files * effort(type);
+			total += files * Pace::effort(type);
+			mPace.addTotal(type, files, query.value(2).toLongLong());
 		}
 		return !query.lastError().isValid();
 	});
@@ -1474,7 +1497,10 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		mState.errors += static_cast<int>(crashed.size());
 	}
 
+	mClock.start();
+	mPace.start(0);
 	mState.fraction = 0.0;
+	showPace(mState);
 	report(mState, true);
 
 	const auto portion = [this] { return threads() * 12.0; };
@@ -1511,7 +1537,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 					QList<Task> part;
 					for(double size = 0.0; (i < wanted.size()) && (size < portion() / 4); i++) {
 						part << wanted.at(i);
-						size += effort(wanted.at(i).type);
+						size += Pace::effort(wanted.at(i).type);
 					}
 					bool		 none = false;
 					const Result res  = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads(), false, none);
@@ -1542,7 +1568,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		QList<Task> part;
 		for(double size = 0.0; (i < failed.size()) && (size < portion()); i++) {
 			part << failed.at(i);
-			size += effort(failed.at(i).type);
+			size += Pace::effort(failed.at(i).type);
 		}
 		if(isCancelled()) return Cancelled;
 		mRetried += static_cast<int>(part.size());		// from here on they are not unreadable any more, even if it is paused
@@ -1590,8 +1616,10 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 
 	QList<MediaResult>	results(tasks.size());
 	QList<bool>			finished(tasks.size(), false);
+	QList<Pace::File>	measured(tasks.size());		// how long each took
 	QMutex				mutex;
 	QString				current;
+	FileType::Generic	currentType = FileType::GT_UNKNOWN;
 	QList<qsizetype>	busy;			// being read, the latest last
 	qint64				count  = 0;
 	double				effortDone = 0.0;
@@ -1615,6 +1643,10 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 				busy.removeAll(i);
 			});
 
+			qint64		  held = 0, waited = 0;
+			QElapsedTimer sinceBegun, holding;
+			sinceBegun.start();
+
 			// these are in memory as a whole, several at once could be too much
 			static QMutex			 largeFile;
 			std::unique_lock<QMutex> turn(largeFile, std::defer_lock);
@@ -1625,7 +1657,10 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			const qint64			 size  = (whole || (type == FileType::GT_COMIC)) ? QFileInfo(file).size() : 0;		// a damaged comic is
 			const auto				 alone = [&] {
 				if(turn.owns_lock()) return true;
+				QElapsedTimer waiting;
+				waiting.start();
 				while(!turn.try_lock_for(std::chrono::milliseconds(100))) if(isCancelled()) return false;
+				waited += waiting.elapsed();
 				begun();		// it was only waiting before
 				return true;
 			};
@@ -1663,13 +1698,20 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			};
 			if(mKind == Drive::HardDisk) {
 				options.begin = [&] {
+					QElapsedTimer waiting;
+					waiting.start();
 					while(!mDrive->tryLock(100)) if(isCancelled()) return false;
+					waited += waiting.elapsed();
+					holding.start();
 					begun();
 					timer.restart();
 					wholeTime.restart();
 					return true;
 				};
-				options.end = [this] { mDrive->unlock(); };
+				options.end = [&] {
+					held += holding.elapsed();
+					mDrive->unlock();
+				};
 			}
 
 			MediaResult result = MediaReader::read(file, type, [&](FileType::Generic real) { return mSettings.media(tasks.at(i).name, real); }, stop, options);
@@ -1681,8 +1723,9 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			QMutexLocker lock(&mutex);
 			if(!result.ok) errors++;
 			results[i]	= result;
+			measured[i] = {tasks.at(i).counted, tasks.at(i).size, held, sinceBegun.elapsed() - waited};
 			finished[i] = true;
-			effortDone += effort(tasks.at(i).type);
+			effortDone += Pace::effort(tasks.at(i).type);
 			count++;
 		});
 	};
@@ -1711,10 +1754,12 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 		});
 		if(!canStore) return;		// tried once more at the end, that tells what is wrong
 
-		QMutexLocker lock(&mutex);
+		QMutexLocker	  lock(&mutex);
+		QList<Pace::File> read;
 		for(qsizetype i : std::as_const(ready)) {
+			read << measured.at(i);
 			const MediaResult &result = results.at(i);
-			const double	   size	  = effort(tasks.at(i).type);
+			const double	   size	  = Pace::effort(tasks.at(i).type);
 			stored[i]	= true;
 			mStored << tasks.at(i).id;
 			effortDone -= size;
@@ -1727,6 +1772,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			}
 		}
 		lock.unlock();
+		mPace.add(read, threads, mClock.elapsed());
 		emit this->stored();
 	};
 
@@ -1739,12 +1785,17 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 				sinceStored.start();
 			}
 			QMutexLocker lock(&mutex);
-			if(!busy.isEmpty()) current = tasks.at(busy.constLast()).path;
+			if(!busy.isEmpty()) {
+				current		= tasks.at(busy.constLast()).path;
+				currentType = tasks.at(busy.constLast()).type;
+			}
 			state.item	   = current;
+			state.type	   = currentType;
 			state.count	   = mState.count + count;
 			state.errors   = mState.errors + errors;
 			state.fraction = (total > 0.0) ? (done + effortDone) / total : 1.0;
 			lock.unlock();
+			showPace(state);
 			report(state);
 		}
 	};
@@ -1762,7 +1813,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 		if(!finished.at(i) || stored.at(i) || !result.unread || (mOptical && !result.fingerprint.isEmpty())) continue;
 		again << i;
 		finished[i] = false;
-		effortDone -= effort(tasks.at(i).type);
+		effortDone -= Pace::effort(tasks.at(i).type);
 		if(!result.ok) errors--;
 		count--;
 	}
@@ -1788,7 +1839,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 		if(!finished.at(i) || results.at(i).coverKey.isEmpty() || mCovers.contains({tasks.at(i).folder, cipher.hash(results.at(i).coverKey)})) continue;
 		finished[i] = false;
 		count--;
-		effortDone -= effort(tasks.at(i).type);
+		effortDone -= Pace::effort(tasks.at(i).type);
 	}
 
 	const bool ok = attempt(db, true, [&] {
@@ -1800,10 +1851,16 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	});
 	if(!ok) return catalogError();
 
+	QList<Pace::File> read;
+	for(qsizetype i = 0; i < tasks.size(); i++) if(finished.at(i) && !stored.at(i)) read << measured.at(i);
+	mPace.add(read, threads, mClock.elapsed());
+	showPace(mState);
+
 	done			+= effortDone;
 	mState.count	+= count;
 	mState.errors	+= errors;
 	mState.item		 = current;
+	mState.type		 = currentType;
 	mState.fraction	 = (total > 0.0) ? done / total : 1.0;
 	report(mState);
 	emit this->stored();

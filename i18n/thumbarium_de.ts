@@ -877,8 +877,32 @@
             <translation>etwa %1 h %2 min</translation>
         </message>
         <message>
+            <source>%1 of %2 processed</source>
+            <translation>%1 von %2 verarbeitet</translation>
+        </message>
+        <message>
+            <source>%1/s just now</source>
+            <translation>momentan %1/s</translation>
+        </message>
+        <message>
+            <source>%1/s on average</source>
+            <translation>im Schnitt %1/s</translation>
+        </message>
+        <message>
+            <source>%1 files/s</source>
+            <translation>%1 Dateien/s</translation>
+        </message>
+        <message>
             <source>%1 of %2</source>
             <translation>%1 von %2</translation>
+        </message>
+        <message>
+            <source>Other files</source>
+            <translation>Andere Dateien</translation>
+        </message>
+        <message>
+            <source>%1 found</source>
+            <translation>%1 gefunden</translation>
         </message>
         <message numerus="yes">
             <source>%n unreadable</source>
@@ -2675,10 +2699,6 @@
             <translation>Das ist nicht das Medium „%1“.</translation>
         </message>
         <message>
-            <source>Listing folders</source>
-            <translation>Ordner werden aufgelistet</translation>
-        </message>
-        <message>
             <source>The folder %1 cannot be read.</source>
             <translation>Der Ordner %1 kann nicht gelesen werden.</translation>
         </message>
@@ -2689,10 +2709,6 @@
         <message>
             <source>Thumbarium crashed while reading this file, it is skipped</source>
             <translation>Thumbarium ist beim Lesen dieser Datei abgestürzt, sie wird übersprungen</translation>
-        </message>
-        <message>
-            <source>Reading files</source>
-            <translation>Dateien werden gelesen</translation>
         </message>
         <message>
             <source>The catalog itself lies in this folder. Please move it somewhere else, it would become part of the medium.</source>
@@ -2715,8 +2731,16 @@
             <translation>Nur ein Teil der Datei war lesbar</translation>
         </message>
         <message>
+            <source>Previews and details</source>
+            <translation>Vorschauen und Details</translation>
+        </message>
+        <message>
             <source>Reading took too long</source>
             <translation>Das Lesen hat zu lange gedauert</translation>
+        </message>
+        <message>
+            <source>Looking for files</source>
+            <translation>Dateien werden gesucht</translation>
         </message>
     </context>
     <context>

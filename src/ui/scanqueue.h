@@ -43,6 +43,7 @@ struct ScanOrder {
 
 	QString			text;				// how far it is, or how it ended
 	QString			item;				// the file that is being read
+	QString			details;			// how much of what is done, and how fast
 	int				failed	 = 0;		// files that could not be read, since the program started
 	double			fraction = -1.0;	// 0..1, -1 while unknown
 
@@ -73,7 +74,7 @@ class ScanQueue : public QObject
 		void	move(quint64 number, int by);
 		void	removeFinished();
 		void	setAll(ScanOrder::State from, ScanOrder::State to);
-		void	showProgress(quint64 number, const QString &text, const QString &item, double fraction);		// not remembered
+		void	showProgress(quint64 number, const QString &text, const QString &item, const QString &details, double fraction);		// not remembered
 
 	signals:
 		void changed();

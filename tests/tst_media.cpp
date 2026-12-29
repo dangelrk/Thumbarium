@@ -997,6 +997,22 @@ void TestMedia::largeComics()
 		QCOMPARE(result.pages, 3);
 	}
 
+	// A packed one (from the tests of libarchive, with another name): nothing may be missing at the end of the page
+	QByteArray packed = QByteArray::fromBase64(
+		"UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAAHE49RyYCAwvpAgSwCaSDAs1wynyABQEIdGVzdC5qcGcKAxOLV6xb+BitHsr0ZQEnZWBUH1V2Xb+Ukn"
+		"HJz2WWWQxw2WWTGMWSE4ZCSSThkJCSSSQk45JJIQhJJCEJJJCSSEISEs21b3t9Mw6AfR0Drj+eup/3Qf732vfdea86X+gAQAEAyCCfn49vX08v"
+		"Hv7uzr6uno5+Xk4+Lh4N/d3NrZ19bV1NPS0M/NzMrJyMfGxcTDwb+9vLu5uLe2tbSzsrGvrq2rqqmnpaSjoqGgn52cm5mXlpSTSyUjIR6FAfjo"
+		"yKiYc6cNmoaEgoB+fHt6eHZ0c3Jxb21raWdlY2FfXVtZV1VTITf1/I/QJT6JTn+ESXRYowZ5YXajgppimUF+ZC0XadRjLDOMCoR/+glMZpCl9l"
+		"UKxWVguLAZFoNy4HdeEGwA8xBIyCeZhWNAumoZbYN5uHg4Bgcg+uYROgpnYYDwNt6Hu9h1fQjfxYQI0YMecKHk0Jg2L44OY6HCIEqeGFFjtjQ/"
+		"nxUIBsIQ0IhNIxnJAvJQAdd1ZRAwUEAA==");
+	QBuffer	   packedFile(&packed);
+	QVERIFY(packedFile.open(QIODevice::ReadOnly));
+	const ComicReader::Excerpt page = ComicReader::excerptRar(&packedFile, never);
+	QVERIFY(page.complete);
+	QCOMPARE(page.pages, 1);
+	QCOMPARE(ComicReader::unpackRar(packed).first.size(), 1200);
+	QCOMPARE(ComicReader::unpackRar(page.data).first, ComicReader::unpackRar(packed).first);
+
 	// a solid one needs what is in front of the page
 	QByteArray solid = TestFiles::rar4({{"2.jpg", "abc"}, {"1.jpg", "def"}, {"3.jpg", other}}, 0x10);
 	QBuffer	   buffer(&solid);

@@ -1429,7 +1429,6 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		QSqlQuery query = db.newQuery();
 		total		 = 0.0;
 		mState.total = suspects.size() + failed.size() + again.size();
-		mRetried	 = static_cast<int>(failed.size());
 		for(const Task &task : std::as_const(again)) total += effort(task.type);
 		for(const Task &task : std::as_const(suspects)) total += effort(task.type);
 		for(const Task &task : std::as_const(failed)) total += effort(task.type);
@@ -1561,6 +1560,8 @@ Job::Result ScanJob::readFiles(DataBase &db)
 			part << failed.at(i);
 			size += effort(failed.at(i).type);
 		}
+		if(isCancelled()) return Cancelled;
+		mRetried += static_cast<int>(part.size());		// from here on they are not unreadable any more, even if it is paused
 		const Result res = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads(), false, false, empty);
 		if(res != Succeeded) return res;
 	}

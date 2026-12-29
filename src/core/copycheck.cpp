@@ -176,8 +176,17 @@ static bool isWhole(QFile &file, bool &padded)
 
 	if(head.size() < 64) return !head.isEmpty();
 	if(head.startsWith("RIFF")) {
-		const qint64 length = qFromLittleEndian<quint32>(head.constData() + 4);
-		return (length == 0) || (length == 0xffffffffLL) || (length <= size);		// some count the first 8 bytes as well
+		// a large AVI has one piece of about 1 GB behind the other
+		QByteArray piece = head.left(8);
+		qint64	   at	 = 0;
+		for(int i = 0; (i < 10000) && piece.startsWith("RIFF") && (piece.size() == 8); i++) {
+			const qint64 length = qFromLittleEndian<quint32>(piece.constData() + 4);
+			if((length == 0) || (length == 0xffffffffLL)) return true;
+			if(length > size - at) return false;		// some count the first 8 bytes as well
+			at += 8 + length + (length & 1);
+			piece = file.seek(at) ? file.read(8) : QByteArray();
+		}
+		return true;
 	}
 	if(head.startsWith("\x1a\x45\xdf\xa3")) {		// Matroska: a head, then everything else in one piece
 		qsizetype  at	  = 4;

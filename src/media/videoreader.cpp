@@ -319,8 +319,11 @@ qint64 Film::timeMs(qint64 asked) const
 int Film::seek(int64_t time)
 {
 	if(mHasty) {
-		if(mSource.device->size() > LargeFilm) mSource.most = mSource.bytes + MostSearched;
-		else								   mSource.since.start();
+		// Transport and program streams never have an index, but their times are found by
+		// trying places. With a high bit rate that takes 100 MB, and still is fast.
+		const bool tries = (qstrcmp(mFormat->iformat->name, "mpegts") == 0) || (qstrcmp(mFormat->iformat->name, "mpeg") == 0);
+		if(!tries && (mSource.device->size() > LargeFilm)) mSource.most = mSource.bytes + MostSearched;
+		else											   mSource.since.start();
 	}
 	const int res = av_seek_frame(mFormat, mStream->index, time, AVSEEK_FLAG_BACKWARD);
 	if(mHasty) {

@@ -362,7 +362,11 @@ ComicReader::Excerpt ComicReader::excerptRar(QIODevice *device, const StopFuncti
 		if(part.isEmpty()) return result;
 		data += part;
 	}
-	if(data.size() == whole) result.data = data;
+	if(data.size() != whole) return result;
+	// libarchive wants to see a few bytes behind a packed file, or it leaves out the last
+	// piece of it without a word: the usual end of an archive
+	if(isNew) data += QByteArray::fromHex("1d77565103050400");
+	result.data = data;
 	return result;
 }
 

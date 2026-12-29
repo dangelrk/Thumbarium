@@ -541,6 +541,11 @@ void TestCatalog::copiesThatStay()
 		QCOMPARE(with(body), QString("/"));
 		QCOMPARE(with("RIFF" + le(100000) + body), QString("/"));
 		QCOMPARE(with("RIFF" + le(100009) + body), QString("Zulu (1964).avi/"));
+		// a large one has several pieces, the last one may be cut off
+		QCOMPARE(with("RIFF" + le(100000) + body + "RIFF" + le(100000) + body), QString("/"));
+		QCOMPARE(with("RIFF" + le(100000) + body + "RIFF" + le(100009) + body), QString("Zulu (1964).avi/"));
+		QCOMPARE(with("RIFF" + le(100000) + body + "RIFF" + le(100000) + body + "RIFF" + le(200000) + body), QString("Zulu (1964).avi/"));
+		QCOMPARE(with("RIFF" + le(100000) + body + "something else"), QString("/"));
 		QCOMPARE(with(mkv + QByteArray::fromHex("01000000000186a0") + body), QString("/"));
 		QCOMPARE(with(mkv + QByteArray::fromHex("01000000000186a1") + body), QString("Zulu (1964).avi/"));
 		QCOMPARE(with(mkv + QByteArray::fromHex("01ffffffffffffff") + body), QString("/"));		// it does not say

@@ -62,10 +62,10 @@ kostenlos zu bekommen, alles unverändert:
 | Component | Source archive |
 |---|---|
 | Thumbarium, with all build scripts | <https://github.com/dangelrk/Thumbarium> (the tag of the version) |
-| Qt 6.12.0, qtbase | <https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtbase-everywhere-src-6.12.0.tar.xz> |
-| Qt 6.12.0, qtsvg | <https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtsvg-everywhere-src-6.12.0.tar.xz> |
-| Qt 6.12.0, qtimageformats | <https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtimageformats-everywhere-src-6.12.0.tar.xz> |
-| Qt 6.12.0, qttranslations | <https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qttranslations-everywhere-src-6.12.0.tar.xz> |
+| Qt 6.12.1, qtbase | <https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz> |
+| Qt 6.12.1, qtsvg | <https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz> |
+| Qt 6.12.1, qtimageformats | <https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtimageformats-everywhere-src-6.12.1.tar.xz> |
+| Qt 6.12.1, qttranslations | <https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qttranslations-everywhere-src-6.12.1.tar.xz> |
 | FFmpeg 9.0.3 | <https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz> |
 | dav1d 1.5.5 | <https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz> |
 | LibRaw 0.22.3 | <https://www.libraw.org/data/LibRaw-0.22.3.tar.gz> |

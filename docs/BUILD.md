@@ -17,13 +17,13 @@ Werkzeuge sollten auch gehen.
 
 | Werkzeug | Version | Woher |
 |---|---|---|
-| Qt mit MinGW | 6.12.0, MinGW 15.1.0 (mindestens Qt 6.4) | [Qt Online Installer](https://www.qt.io/download-qt-installer-oss), ein kostenloses Qt-Konto ist nötig |
+| Qt mit MinGW | 6.12.1, MinGW 15.1.0 (mindestens Qt 6.4) | [Qt Online Installer](https://www.qt.io/download-qt-installer-oss), ein kostenloses Qt-Konto ist nötig |
 | CMake und Ninja | 3.30.5 und 1.12.1 (mindestens CMake 3.21) | im Qt-Installer unter „Build Tools“ |
 | Python | 3.13 (mindestens 3.10) | [python.org](https://www.python.org/downloads/) |
 | Git mit Git-Bash | 2.54 | [git-scm.com](https://git-scm.com/downloads/win) |
 | Inno Setup, nur für den Installer | 7.1.1 | [jrsoftware.org](https://jrsoftware.org/isdl.php) |
 
-Im Qt-Installer auswählen: unter Qt 6.12.0 „MinGW 15.1.0 64-bit“ und das
+Im Qt-Installer auswählen: unter Qt 6.12.1 „MinGW 15.1.0 64-bit“ und das
 Zusatzmodul „Qt Image Formats“, unter „Build Tools“ „MinGW 15.1.0 64-bit“, CMake
 und Ninja.
 
@@ -59,12 +59,12 @@ Der Ordner darf keine Leerzeichen im Pfad haben, daran scheitern FFmpeg und Qt.
 In der Git-Bash. Die erste Zeile gilt für Qt in `C:\Qt`, sonst anpassen:
 
 ```sh
-export PATH=/c/Qt/Tools/mingw1510_64/bin:/c/Qt/6.12.0/mingw_64/bin:/c/Qt/Tools/CMake_64/bin:/c/Qt/Tools/Ninja:$PATH
+export PATH=/c/Qt/Tools/mingw1510_64/bin:/c/Qt/6.12.1/mingw_64/bin:/c/Qt/Tools/CMake_64/bin:/c/Qt/Tools/Ninja:$PATH
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
 sh scripts/build-mupdf.sh
 sh scripts/build-libarchive.sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/mingw_64
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
 ```
@@ -99,16 +99,16 @@ zurück geht es mit Qt 6.12 nicht.
 
 Gebraucht werden die Command Line Tools (`xcode-select --install`), Python ab
 3.10 und aus dem [Qt Online Installer](https://www.qt.io/download-qt-installer-oss)
-unter Qt 6.12.0 „macOS“ und das Zusatzmodul „Qt Image Formats“, unter „Build
+unter Qt 6.12.1 „macOS“ und das Zusatzmodul „Qt Image Formats“, unter „Build
 Tools“ CMake und Ninja. Die Zeilen gelten für Qt in `~/Qt`:
 
 ```sh
-export PATH=~/Qt/6.12.0/macos/bin:~/Qt/Tools/CMake/CMake.app/Contents/bin:~/Qt/Tools/Ninja:$PATH
+export PATH=~/Qt/6.12.1/macos/bin:~/Qt/Tools/CMake/CMake.app/Contents/bin:~/Qt/Tools/Ninja:$PATH
 sh scripts/build-ffmpeg.sh
 sh scripts/build-photolibs.sh
 sh scripts/build-mupdf.sh
 sh scripts/build-libarchive.sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/Qt/6.12.0/macos
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/Qt/6.12.1/macos
 cmake --build build
 ctest --test-dir build -j8 --output-on-failure
 open build/thumbarium.app

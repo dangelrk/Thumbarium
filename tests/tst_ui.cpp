@@ -55,6 +55,7 @@
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QWheelEvent>
+#include <QStatusBar>
 #include <QStyle>
 #include <QTimeZone>
 #include <QTimer>
@@ -76,6 +77,7 @@ class TestUi : public QObject
 	private slots:
 		void initTestCase();
 		void workflow();
+		void messageHidesCount();
 		void brokenCatalogKeepsCurrent();
 		void naturalSorting();
 		void manyFiles();
@@ -285,6 +287,38 @@ void TestUi::workflow()
 	QCOMPARE(win.entries()->item(0).name, QString("Strand"));
 	QVERIFY(QMetaObject::invokeMethod(&win, "goUp"));
 	QTRY_COMPARE(win.entries()->rowCount(), 15);
+}
+
+// After refreshing, the job bar disappears while the result is shown: the number
+// of files must not appear on top of it
+void TestUi::messageHidesCount()
+{
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, mDir.filePath("place.thumbarium")));
+
+	QStatusBar *bar	  = win.statusBar();
+	QLabel	   *count = bar->findChild<QLabel *>("count");
+	JobBar	   *jobs  = win.findChild<JobBar *>();
+	const auto	readable = [count] { return count->isVisible() && !count->text().isEmpty(); };
+	QTRY_VERIFY(readable());
+	const QString text = count->text();
+
+	ScanJob job(mDir.filePath("place.thumbarium"), mDir.path(), "Fotos", FolderRecord::FR_HDD);
+	jobs->start(&job, true, "Fotos");
+	QTest::qWait(100);
+	const int height = bar->height();
+	jobs->finish(&job);
+	jobs->offer(QString(), QString());
+	bar->showMessage("Refreshed");
+	QTest::qWait(100);
+	QCOMPARE(bar->currentMessage(), QString("Refreshed"));
+	QVERIFY(bar->height() < height);		// this is what brings it back
+	QVERIFY(!readable());
+
+	bar->clearMessage();
+	QTRY_VERIFY(readable());
+	QCOMPARE(count->text(), text);
 }
 
 void TestUi::brokenCatalogKeepsCurrent()

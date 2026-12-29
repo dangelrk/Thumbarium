@@ -537,7 +537,11 @@ void MainWin::createWidgets()
 	setCentralWidget(mSplitter);
 
 	mCount = new QLabel;
+	mCount->setObjectName("count");
 	statusBar()->addWidget(mCount, 1);
+	// The status bar hides it for a message, but shows it again on top of the message
+	// when its height changes, as it does when the job bar disappears
+	connect(statusBar(), &QStatusBar::messageChanged, this, &MainWin::showCount);
 	mJobBar = new JobBar;
 	connect(mJobBar, &JobBar::continueRequested, this, &MainWin::continueReading);
 	connect(mJobBar, &JobBar::listRequested, this, &MainWin::showJobs);
@@ -1349,6 +1353,11 @@ void MainWin::sortingChanged()
 	mKeepFiles.clear();
 }
 
+void MainWin::showCount()
+{
+	mCount->setText(statusBar()->currentMessage().isEmpty() ? mCountText : QString());
+}
+
 void MainWin::updateCount()
 {
 	QStringList parts;
@@ -1357,7 +1366,8 @@ void MainWin::updateCount()
 	if((mEntries->fileCount() > 0) || parts.isEmpty()) parts << tr("%n file(s)", nullptr, mEntries->fileCount()) + (mEntries->hasMore() ? QString("+") : QString());
 	const qsizetype selected = mList->selectionModel()->selectedIndexes().size();
 	if(selected > 1) parts << tr("%n selected", nullptr, static_cast<int>(selected));
-	mCount->setText(parts.join(", "));
+	mCountText = parts.join(", ");
+	showCount();
 
 	QString hint;
 	if(mDB == nullptr) {

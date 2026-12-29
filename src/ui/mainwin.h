@@ -211,6 +211,7 @@ class MainWin : public QMainWindow
 		QLabel				 *mHint;
 		QLabel				 *mEditHint;		// originals can be changed
 		QLabel				 *mCount;
+		QString				  mCountText;	// not shown while there is a message
 		QLabel				 *mInfo;		// what a search is doing, with links
 		JobBar				 *mJobBar;
 		QLineEdit			 *mSearch;
@@ -288,6 +289,7 @@ class MainWin : public QMainWindow
 		void		 createWidgets();
 		void		 updateIcons();
 		void		 updateActions();
+		void		 showCount();
 		void		 updateCount();
 		void		 updateOrder();
 		void		 loadFolders(bool another = false);

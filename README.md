@@ -112,7 +112,7 @@ Umgekehrt kann die Version 0.1 neue Kataloge nicht öffnen.
 
 Version 0.2 ist das erste richtige Release. Ändert sich das Format in einem späteren,
 bringt Thumbarium einen Konverter mit, der Kataloge des vorigen Release übernimmt.
-Kataloge der Versionen 0.2 bis 0.4 öffnet die Version 0.5 unverändert.
+Kataloge der Versionen 0.2 bis 0.5 öffnet die Version 0.6 unverändert.
 
 Comics (CBR, CBZ) sind seit der Version 0.5 eine eigene Gruppe. CBZ-Dateien, die
 schon im Katalog stehen, bekommen ihr Bild beim nächsten Auffrischen des Mediums. CBR muss in

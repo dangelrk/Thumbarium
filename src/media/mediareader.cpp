@@ -21,7 +21,6 @@
 #include <QFileInfo>
 #include <QImageReader>
 #include <QPainter>
-#include <QTransform>
 #include <QtEndian>
 
 static const qint64 MaxPhotoInMemory = 1024LL * 1024 * 1024;
@@ -309,46 +308,6 @@ static void readCover(QByteArray &data, MediaResult &result, const MediaSettings
 	if(cover.ok) result.previews = cover.previews;
 }
 
-// The small picture in the first part of the file. Not every camera or program
-// stores one, and some only a tiny one.
-static bool readSmall(const QByteArray &start, MediaResult &result, const MediaSettings &settings)
-{
-	QByteArray thumb;
-	int		   orientation = 1;
-	PhotoMetadata::read(start, result, &thumb, &orientation);
-
-	QImage image = MediaReader::decode(thumb);
-	if(qMax(image.width(), image.height()) < 120) return false;
-
-	QByteArray	 data = start;
-	QBuffer		 buffer(&data);
-	buffer.open(QIODevice::ReadOnly);
-	QImageReader reader(&buffer);
-	reader.setDecideFormatFromContent(true);
-	if(!isPicture(reader)) return false;
-	QSize size = reader.size();
-	if(!size.isValid()) return false;
-
-	// cameras store 4:3 with black bars, whatever shape the photo has
-	const QSize shape = size.scaled(image.size(), Qt::KeepAspectRatio);
-	if(!shape.isEmpty()) image = image.copy(QRect(QPoint((image.width() - shape.width()) / 2, (image.height() - shape.height()) / 2), shape));
-
-	const bool	mirrored = (orientation == 2) || (orientation == 4) || (orientation == 5) || (orientation == 7);
-	const qreal angle	 = ((orientation == 3) || (orientation == 4)) ? 180.0 : ((orientation == 6) || (orientation == 7)) ? 90.0 : ((orientation == 5) || (orientation == 8)) ? 270.0 : 0.0;
-	if(mirrored) image = image.transformed(QTransform().scale(-1.0, 1.0));
-	if(angle != 0.0) image = image.transformed(QTransform().rotate(angle));
-	if(orientation > 4) size.transpose();
-
-	result.codec	= QString::fromLatin1(reader.format());
-	result.width	= size.width();
-	result.height	= size.height();
-	result.previews = {MediaReader::makePreview(image, MediaPreview::Thumb, settings.thumbSize, settings.quality)};
-	result.partial	= true;
-	result.ok		= true;
-
-	return true;
-}
-
 static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type, const SettingsFunction &settingsFor, const StopFunction &stop, const ReadOptions &options)
 {
 	const QString fileName = file.fileName();
@@ -390,15 +349,6 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 	}
 
 	const MediaSettings settings = settingsFor(type);
-	if(options.quick && (type == FileType::GT_IMAGE)) {
-		const QByteArray head = file.read(256 * 1024);
-		if((file.size() > 512 * 1024) && (head.size() == 256 * 1024) && readSmall(head, result, settings)) {
-			result.fingerprint = QCryptographicHash::hash(QByteArray::number(file.size()) + head.left(64 * 1024), QCryptographicHash::Sha1);
-			return result;
-		}
-		result = MediaResult();
-		file.seek(0);
-	}
 	if(type == FileType::GT_RAWIMAGE) {
 		// nearly all have a good picture inside, a small part of the file
 		QImage image = RawReader::readEmbedded(&file, result, settings, stop);

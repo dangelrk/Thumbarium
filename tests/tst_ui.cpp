@@ -2451,7 +2451,6 @@ void TestUi::queueIsRemembered()
 		show(win);
 		QVERIFY(create(win, file));
 		ScanOrder order = orderFor(mDir.filePath("q1"), "Eins");
-		order.photos	= ScanJob::SmallOnly;
 		order.threads	= 1;
 		win.enqueue(order);
 		win.enqueue(orderFor(mDir.filePath("q2"), "Zwei"));
@@ -2463,7 +2462,6 @@ void TestUi::queueIsRemembered()
 	show(win);
 	QVERIFY(open(win, file));
 	QCOMPARE(win.queue()->count(ScanOrder::Paused), 2);
-	QCOMPARE(win.queue()->orders().at(0).photos, ScanJob::SmallOnly);
 	QCOMPARE(win.queue()->orders().at(0).threads, 1);
 	QVERIFY(win.findChild<JobsWin *>()->isVisible());
 	QTest::qWait(300);

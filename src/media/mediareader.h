@@ -89,7 +89,6 @@ struct MediaResult {
 	QMap<QString, QString> extra;
 	void set(const QString &field, const QString &value) { if(!value.isEmpty()) extra[field] = value.simplified().left(1000); }
 
-	bool				 partial = false;	// only the small picture, see ReadOptions
 	bool				 unread = false;	// the drive did not deliver everything, the file may be fine
 };
 
@@ -101,10 +100,6 @@ struct ReadOptions {
 	// turn, false if it was cancelled; both may be empty.
 	std::function<bool()> begin;
 	std::function<void()> end;
-
-	// Photos: the small picture that the camera stored is enough for now. Without
-	// one the whole file is read all the same.
-	bool quick = false;
 
 	// Music: whether the picture with this key is needed, an album has it in every
 	// file. Empty: always.

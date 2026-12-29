@@ -36,13 +36,10 @@ static const qint64 FilmTimeout = 20 * 60 * 1000;		// ... and for all of them
 // names are entered in portions of this many, or once a second
 static const int NamePortion = 5000;
 
-// from this size on the small pictures come first on a slow drive, see ScanJob::Photos
-static const qint64 ManyPhotos = 5LL * 1024 * 1024 * 1024;
-
 static const int BusyStep	= 2000;			// ms, for another program that writes; then it looks whether to stop
 static const int BusyLimit	= 30000;		// ms, if it is not to wait forever
 
-static const double SmallEffort = 0.2;		// also a photo of which only the start is read
+static const double SmallEffort = 0.2;
 
 // rough effort of a file compared to a photo, for the progress bar
 static double effort(FileType::Generic type)
@@ -1259,7 +1256,7 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 	// A disk that delivers only a part may do better next time: without fingerprint it
 	// is read again then. A CD with scratches does not.
 	const bool partly = result.ok && result.unread && !mOptical;
-	query.addBindValue((!result.ok || partly) ? EntryRecord::ES_FAILED : result.partial ? EntryRecord::ES_PARTIAL : EntryRecord::ES_OK);
+	query.addBindValue((!result.ok || partly) ? EntryRecord::ES_FAILED : EntryRecord::ES_OK);
 	query.addBindValue(partly ? QVariant(tr("Only a part of the file could be read")) : result.ok ? QVariant() : QVariant(result.error));
 	query.addBindValue((result.fingerprint.isEmpty() || partly || (result.unread && !result.ok)) ? QVariant() : QVariant(db.cipher().hash(result.fingerprint)));
 	query.addBindValue(static_cast<int>(result.fingerprint.isEmpty() && !result.ok ? task.type : result.type));
@@ -1406,11 +1403,9 @@ Job::Result ScanJob::readFiles(DataBase &db)
 	report(mState, true);
 	if(!loadPaths(db)) return catalogError();
 
-	const bool	 slow = mRotating || mOptical || mNetwork;
 	const double all  = std::numeric_limits<double>::max();
 	QList<Task>	 suspects, failed, crashed, again;
 	double		 total = 0.0, done = 0.0;
-	bool		 smallFirst = (mPhotos == SmallFirst) || (mPhotos == SmallOnly);
 
 	// Only what is left over from before. A file without fingerprint could not even
 	// be opened, e.g. because another program locked it: that is worth another try,
@@ -1433,21 +1428,13 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		for(const Task &task : std::as_const(suspects)) total += effort(task.type);
 		for(const Task &task : std::as_const(failed)) total += effort(task.type);
 		query.prepare("WITH RECURSIVE Tree (id) AS (SELECT ? UNION ALL SELECT f.id FROM Folder f JOIN Tree t ON f.parent = t.id) "
-					  "SELECT generictype, count(*), sum(filesize), status FROM Entry WHERE status <> 0 AND status IN (1, 5, 6) AND folder IN (SELECT id FROM Tree) GROUP BY generictype, status");
+					  "SELECT generictype, count(*) FROM Entry WHERE status <> 0 AND status IN (1, 5, 6) AND folder IN (SELECT id FROM Tree) GROUP BY generictype");
 		query.addBindValue(mMedium);
 		if(!query.exec()) return false;
 		while(query.next()) {
 			const FileType::Generic type  = static_cast<FileType::Generic>(query.value(0).toInt());
 			const qint64			files = query.value(1).toLongLong();
-			const int				status = query.value(3).toInt();
-			const bool				half   = (status == EntryRecord::ES_PARTIAL);		// the small picture is there
-			if(half && (mPhotos == SmallOnly)) continue;
 			mState.total += files;
-			if((type == FileType::GT_IMAGE) && (status == EntryRecord::ES_PENDING)) {
-				if((mPhotos == Automatic) && slow && (query.value(2).toLongLong() > ManyPhotos)) smallFirst = true;
-				if(smallFirst) total += files * SmallEffort;
-				if(mPhotos == SmallOnly) continue;
-			}
 			total += files * effort(type);
 		}
 		return !query.lastError().isValid();
@@ -1493,7 +1480,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 	const auto portion = [this] { return threads() * 12.0; };
 
 	// If the medium disappears it is tried again, as soon as it is there
-	const auto read = [&](const std::function<bool(QList<Task> &)> &fetch, int readers, bool alone, bool quick, bool &empty) {
+	const auto read = [&](const std::function<bool(QList<Task> &)> &fetch, int readers, bool alone, bool &empty) {
 		QSet<DataBase::Id> stored;		// before it disappeared, they may be in a fixed list
 		for(;;) {
 			QList<Task> tasks;
@@ -1502,7 +1489,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 			empty = tasks.isEmpty();
 			tasks.removeIf([&stored](const Task &task) { return stored.contains(task.id); });
 			if(tasks.isEmpty()) return Succeeded;
-			const Result res = readShared(db, tasks, readers, alone, quick, done, total);
+			const Result res = readShared(db, tasks, readers, alone, done, total);
 			if(!mLost) return res;
 			stored += mStored;
 			if(!waitForMedium()) return isCancelled() ? Cancelled : fail(lostText());
@@ -1510,19 +1497,16 @@ Job::Result ScanJob::readFiles(DataBase &db)
 	};
 
 	DataBase::Id shown = 0;		// the preferred folder, once it is done
-	// Never read, then outdated, then the photos that have only a small picture yet.
+	// Never read, then outdated, then the photos of which version 0.6 read only a small picture.
 	// An album may lose its picture in the second step, hence the first one again.
 	const auto pass = [&](const char *where) {
-		const bool	 whole = (qstrcmp(where, "status = 6") == 0);
-		const bool	 quick = smallFirst && !whole;
 		DataBase::Id last  = 0;
-		if(whole && (mPhotos == SmallOnly)) return Succeeded;
 		for(bool empty = false; !empty;) {
 			const DataBase::Id preferred = mPreferred;
 			if((preferred != shown) && mPaths.contains(preferred)) {
 				// all at once, looking for the next ones takes long in a large folder
 				QList<Task> wanted;
-				if(!collect(QString("folder = %1 AND +status IN (1, 5)").arg(preferred), wanted)) return catalogError();
+				if(!collect(QString("folder = %1 AND +status IN (1, 5, 6)").arg(preferred), wanted)) return catalogError();
 				for(qsizetype i = 0; (i < wanted.size()) && (mPreferred == preferred);) {
 					QList<Task> part;
 					for(double size = 0.0; (i < wanted.size()) && (size < portion() / 4); i++) {
@@ -1530,7 +1514,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 						size += effort(wanted.at(i).type);
 					}
 					bool		 none = false;
-					const Result res  = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads(), false, quick, none);
+					const Result res  = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads(), false, none);
 					if(res != Succeeded) return res;
 				}
 				if(isCancelled()) return Cancelled;
@@ -1542,7 +1526,7 @@ Job::Result ScanJob::readFiles(DataBase &db)
 			const Result res = read([&](QList<Task> &tasks) {
 				next = last;
 				return nextTasks(db, where, next, portion(), tasks);
-			}, threads(), false, quick, empty);
+			}, threads(), false, empty);
 			if(res != Succeeded) return res;
 			last = next;
 		}
@@ -1562,14 +1546,14 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		}
 		if(isCancelled()) return Cancelled;
 		mRetried += static_cast<int>(part.size());		// from here on they are not unreadable any more, even if it is paused
-		const Result res = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads(), false, false, empty);
+		const Result res = read([&](QList<Task> &tasks) { tasks = part; return true; }, threads(), false, empty);
 		if(res != Succeeded) return res;
 	}
 
 	// one of these made the program crash last time: read them one by one, so
 	// that a second crash shows which
 	for(const Task &task : std::as_const(suspects)) {
-		const Result res = read([&](QList<Task> &tasks) { tasks = {task}; return true; }, 1, true, false, empty);
+		const Result res = read([&](QList<Task> &tasks) { tasks = {task}; return true; }, 1, true, empty);
 		if(res != Succeeded) return res;
 	}
 
@@ -1585,17 +1569,17 @@ static int waiting(int before)
 
 // A file that may crash the program is read while nothing else is, in any job: or else
 // the next start would suspect the wrong one
-Job::Result ScanJob::readShared(DataBase &db, const QList<Task> &tasks, int threads, bool alone, bool quick, double &done, double total)
+Job::Result ScanJob::readShared(DataBase &db, const QList<Task> &tasks, int threads, bool alone, double &done, double total)
 {
 	static QReadWriteLock everybody;
 
 	while(!(alone ? everybody.tryLockForWrite(500) : everybody.tryLockForRead(500))) if(isCancelled()) return Cancelled;
-	const Result result = readPortion(db, tasks, threads, alone, quick, done, total);
+	const Result result = readPortion(db, tasks, threads, alone, done, total);
 	everybody.unlock();
 	return result;
 }
 
-Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, bool quick, double &done, double total)
+Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, double &done, double total)
 {
 	mLost = false;
 	mStored.clear();
@@ -1661,7 +1645,6 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 
 			// waiting for the others does not count
 			ReadOptions options;
-			options.quick	  = quick && (waiting(tasks.at(i).status) == EntryRecord::ES_PENDING);		// others have a large one already
 			options.times	  = tasks.at(i).times;
 			options.progress  = [&] { timer.restart(); };
 			options.large	  = [&] {
@@ -1699,8 +1682,8 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			if(!result.ok) errors++;
 			results[i]	= result;
 			finished[i] = true;
-			effortDone += result.partial ? SmallEffort : effort(tasks.at(i).type);
-			if(!result.partial || (mPhotos == SmallOnly)) count++;		// comes once more
+			effortDone += effort(tasks.at(i).type);
+			count++;
 		});
 	};
 	for(qsizetype i = 0; i < tasks.size(); i++) start(i);
@@ -1731,15 +1714,13 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 		QMutexLocker lock(&mutex);
 		for(qsizetype i : std::as_const(ready)) {
 			const MediaResult &result = results.at(i);
-			const double	   size	  = result.partial ? SmallEffort : effort(tasks.at(i).type);
+			const double	   size	  = effort(tasks.at(i).type);
 			stored[i]	= true;
 			mStored << tasks.at(i).id;
 			effortDone -= size;
 			done	   += size;
-			if(!result.partial || (mPhotos == SmallOnly)) {
-				count--;
-				mState.count++;
-			}
+			count--;
+			mState.count++;
 			if(!result.ok) {
 				errors--;
 				mState.errors++;
@@ -1781,9 +1762,9 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 		if(!finished.at(i) || stored.at(i) || !result.unread || (mOptical && !result.fingerprint.isEmpty())) continue;
 		again << i;
 		finished[i] = false;
-		effortDone -= result.partial ? SmallEffort : effort(tasks.at(i).type);
+		effortDone -= effort(tasks.at(i).type);
 		if(!result.ok) errors--;
-		if(!result.partial || (mPhotos == SmallOnly)) count--;
+		count--;
 	}
 	if(!again.isEmpty()) {
 		for(int i = 0; (i < 5) && !isCancelled(); i++) msleep(100);

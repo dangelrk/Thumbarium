@@ -30,7 +30,6 @@ struct ScanOrder {
 	QString			token;				// of the medium, as numbers are given again; a new one gets it at the start
 	FolderRecord::Type			 type	= FolderRecord::FR_UNKNOWN;		// these for new ones only
 	std::optional<TypeSelection> selection;
-	ScanJob::Photos	photos		= ScanJob::Automatic;
 	bool			anyVolume	= false;
 	bool			retryFailed = false;
 	bool			retryDamaged = false;

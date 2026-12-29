@@ -54,7 +54,7 @@ class TestCatalog : public QObject
 		void similarFolderNames();
 		void scan();
 		void albumCover();
-		void smallPhotosFirst();
+		void smallPhotosFromBefore();
 		void filmRecords();
 		void copiesThatStay();
 		void olderCatalog();
@@ -365,16 +365,19 @@ void TestCatalog::albumCover()
 	QCOMPARE(shared(), 39);
 }
 
-void TestCatalog::smallPhotosFirst()
+void TestCatalog::smallPhotosFromBefore()
 {
-	QVERIFY(TestFiles::write(mSource.filePath("a.jpg"), TestFiles::jpegWithThumb(TestFiles::picture(1600, 800)) + QByteArray(600 * 1024, '\0')));
-	ScanJob small(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
-	small.setPhotos(ScanJob::SmallOnly);
-	QCOMPARE(run(small), Job::Succeeded);
-	QCOMPARE(count("SELECT status FROM Entry"), 6);
-	QCOMPARE(count("SELECT count(*) FROM Preview"), 1);
+	addPhoto("a.jpg");
+	ScanJob whole(mFile, mSource.path(), "CD", FolderRecord::FR_CD);
+	QCOMPARE(run(whole), Job::Succeeded);
+	QCOMPARE(count("SELECT status FROM Entry"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
 
-	ScanJob rest(mFile, mSource.path(), small.medium(), [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
+	// as version 0.6 left it when it was paused
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("UPDATE Entry SET status = 6") && query.exec("DELETE FROM Preview WHERE kind = 1"));
+	query.finish();
+	ScanJob rest(mFile, mSource.path(), whole.medium(), [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
 	rest.setContentOnly(true);
 	QCOMPARE(run(rest), Job::Succeeded);
 	QCOMPARE(count("SELECT status FROM Entry"), 0);
@@ -654,7 +657,7 @@ void TestCatalog::otherSettings()
 	addPhoto("damaged.jpg", 1);
 	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 100, 5)));
 	QVERIFY(TestFiles::write(mSource.filePath("b.divx"), TestFiles::avi(320, 240, 100, 5)));
-	QVERIFY(TestFiles::write(mSource.filePath("big.jpg"), TestFiles::jpegWithThumb(TestFiles::picture(1600, 800)) + QByteArray(600 * 1024, '\0')));
+	QVERIFY(TestFiles::write(mSource.filePath("big.jpg"), TestFiles::encoded(TestFiles::picture(1600, 800), "JPG")));
 	const DataBase::Id medium = scanSource();
 	const auto frames = [this](const char *name) { return count(QString("SELECT count(*) FROM Preview WHERE kind = 2 AND entry = (SELECT id FROM Entry WHERE filename = '%1')").arg(name)); };
 	QCOMPARE(frames("a.avi"), 10);
@@ -696,10 +699,7 @@ void TestCatalog::otherSettings()
 	QVERIFY(query.exec());
 	query.finish();
 
-	// a large preview is not replaced by a small one first
-	ScanJob small(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
-	small.setPhotos(ScanJob::SmallOnly);
-	QCOMPARE(run(small), Job::Succeeded);
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status IN (5, 6)"), 0);
 	QCOMPARE(count("SELECT max(width) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE filename IN ('a.jpg', 'big.jpg'))"), 300);
 	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE generictype = 1)"), 3);

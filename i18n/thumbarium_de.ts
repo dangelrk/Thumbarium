@@ -2687,22 +2687,6 @@
             <translation>Medium hinzufügen</translation>
         </message>
         <message>
-            <source>Automatic</source>
-            <translation>Automatisch</translation>
-        </message>
-        <message>
-            <source>Small pictures first, large ones later</source>
-            <translation>Erst kleine Bilder, große später</translation>
-        </message>
-        <message>
-            <source>Completely at once</source>
-            <translation>Gleich vollständig</translation>
-        </message>
-        <message>
-            <source>On a slow drive with many photos it takes long to read them completely. The small pictures that cameras store in them are there much sooner.</source>
-            <translation>Auf einem langsamen Laufwerk mit vielen Fotos dauert es lange, sie vollständig zu lesen. Die kleinen Bilder, die Kameras darin ablegen, sind viel früher da.</translation>
-        </message>
-        <message>
             <source>No file types are chosen, so nothing would be read. Please choose them for this medium, or in the settings of the catalog for all.</source>
             <translation>Es sind keine Dateitypen gewählt, es würde also nichts eingelesen. Bitte hier für dieses Medium auswählen oder in den Einstellungen des Katalogs für alle.</translation>
         </message>
@@ -2713,10 +2697,6 @@
         <message>
             <source>On a network drive a small hidden file is added to recognize it.</source>
             <translation>Auf einem Netzlaufwerk kommt eine kleine versteckte Datei dazu, an der es zu erkennen ist.</translation>
-        </message>
-        <message>
-            <source>Previews of photos:</source>
-            <translation>Vorschau von Fotos:</translation>
         </message>
         <message>
             <source>File types:</source>

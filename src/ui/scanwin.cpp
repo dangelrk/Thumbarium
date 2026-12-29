@@ -31,12 +31,6 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent, const QStringList &taken) : QDia
 	mPath = new QLineEdit;
 	mName = new QLineEdit;
 	mType = createTypeBox();
-	mPhotos = new QComboBox;
-	mPhotos->addItem(tr("Automatic"), ScanJob::Automatic);
-	mPhotos->addItem(tr("Small pictures first, large ones later"), ScanJob::SmallFirst);
-	mPhotos->addItem(tr("Completely at once"), ScanJob::Whole);
-	mPhotos->setToolTip(tr("On a slow drive with many photos it takes long to read them completely. The small pictures that cameras store in them are there much sooner."));
-
 	QPushButton *choose = new QPushButton(Icons::get("folder-open"), tr("Choose ..."));
 	QHBoxLayout *line	= new QHBoxLayout;
 	line->addWidget(mPath);
@@ -60,7 +54,6 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent, const QStringList &taken) : QDia
 	layout->addRow(tr("Drive or folder:"), line);
 	layout->addRow(tr("Name in the catalog:"), mName);
 	layout->addRow(tr("Type:"), mType);
-	layout->addRow(tr("Previews of photos:"), mPhotos);
 	layout->addRow(tr("File types:"), mTypes);
 	layout->addRow(mNothing);
 	layout->addRow(note);
@@ -111,11 +104,6 @@ QString ScanWin::name() const
 FolderRecord::Type ScanWin::type() const
 {
 	return static_cast<FolderRecord::Type>(mType->currentData().toInt());
-}
-
-ScanJob::Photos ScanWin::photos() const
-{
-	return static_cast<ScanJob::Photos>(mPhotos->currentData().toInt());
 }
 
 std::optional<TypeSelection> ScanWin::ownSelection() const

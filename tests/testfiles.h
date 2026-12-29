@@ -173,30 +173,6 @@ namespace TestFiles
 		return jpeg.left(2) + "\xff\xe1" + static_cast<char>(length >> 8) + static_cast<char>(length & 0xff) + segment + jpeg.mid(2);
 	}
 
-	// Photo with a small one inside, 160 x 120 with black bars
-	inline QByteArray jpegWithThumb(const QImage &image)
-	{
-		QImage small(160, 120, QImage::Format_RGB32);
-		small.fill(Qt::black);
-		QPainter painter(&small);
-		const QSize size = image.size().scaled(small.size(), Qt::KeepAspectRatio);
-		painter.drawImage(QRect(QPoint((160 - size.width()) / 2, (120 - size.height()) / 2), size), image);
-		painter.end();
-
-		const QByteArray thumb = encoded(small, "JPG");
-		const quint32	 second = 200, thumbAt = 400;
-		QByteArray tiff = "II*" + QByteArray(1, '\0') + number(8);
-		QByteArray first = directory(8, {text(0x0110, "Camera"), word(0x0112, 6)});
-		first.replace(2 + 2 * 12, 4, number(second));		// where the next directory is
-		tiff = (tiff + first).leftJustified(second, '\0') + directory(second, {word(0x0103, 6), number(0x0201, thumbAt), number(0x0202, static_cast<quint32>(thumb.size()))});
-		tiff = tiff.leftJustified(thumbAt, '\0') + thumb;
-
-		const QByteArray jpeg	 = encoded(image, "JPG");
-		const QByteArray segment = QByteArray("Exif\0\0", 6) + tiff;
-		const quint16	 length	 = static_cast<quint16>(segment.size() + 2);
-		return jpeg.left(2) + "\xff\xe1" + static_cast<char>(length >> 8) + static_cast<char>(length & 0xff) + segment + jpeg.mid(2);
-	}
-
 	inline QByteArray bigEndian(quint32 value, int bytes)
 	{
 		QByteArray data;

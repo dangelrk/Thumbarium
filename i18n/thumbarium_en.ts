@@ -2687,22 +2687,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Automatic</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Small pictures first, large ones later</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Completely at once</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>On a slow drive with many photos it takes long to read them completely. The small pictures that cameras store in them are there much sooner.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>No file types are chosen, so nothing would be read. Please choose them for this medium, or in the settings of the catalog for all.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2712,10 +2696,6 @@
         </message>
         <message>
             <source>On a network drive a small hidden file is added to recognize it.</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Previews of photos:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

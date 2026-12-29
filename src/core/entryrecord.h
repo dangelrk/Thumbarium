@@ -19,7 +19,7 @@ class EntryRecord : public RecordBase
 			ES_FAILED	= 3,	// unreadable, see error
 			ES_SUSPECT	= 4,	// read alone after a crash; left over: this one did it
 			ES_OUTDATED = 5,	// changed since it was read; keeps its previews until it is read again
-			ES_PARTIAL	= 6		// a photo of which only the small picture was read so far
+			ES_PARTIAL	= 6		// a photo of which version 0.6 read only the small picture so far
 		};
 
 		EntryRecord(DataBase *database) : RecordBase(database) {}

@@ -2232,7 +2232,6 @@ void MainWin::enqueue(const ScanOrder &order)
 			return;
 		}
 		// Another order for the same medium takes its place, but not what was chosen before
-		if(wanted.photos == ScanJob::Automatic) wanted.photos = known->photos;
 		wanted.threads	   = known->threads;
 		wanted.retryFailed = wanted.retryFailed || known->retryFailed;
 		wanted.retryDamaged = wanted.retryDamaged || known->retryDamaged;
@@ -2414,7 +2413,6 @@ void MainWin::startOrder(const ScanOrder &order)
 	job->setRetryFailed(order.retryFailed);
 	job->setRetryDamaged(order.retryDamaged);
 	job->setContentOnly(order.contentOnly);
-	job->setPhotos(order.photos);
 	job->setThreads(order.threads);
 	// from now on it can be continued, even after a crash
 	connect(job, &ScanJob::entered, this, [this, job, number] {
@@ -2630,7 +2628,6 @@ void MainWin::addMedium()
 	order.name		= dialog.name();
 	order.path		= dialog.path();
 	order.type		= dialog.type();
-	order.photos	= dialog.photos();
 	order.selection = dialog.ownSelection();
 	if(!lookAt(order)) return;
 	enqueue(order);

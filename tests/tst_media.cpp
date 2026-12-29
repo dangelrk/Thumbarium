@@ -72,7 +72,6 @@ class TestMedia : public QObject
 		void failingDrive();
 		void fingerprint();
 		void music();
-		void smallPhotoFirst();
 		void texts_data();
 		void texts();
 		void office();
@@ -748,31 +747,6 @@ void TestMedia::music()
 	const MediaResult damaged = read("b.flac", TestFiles::flac({"TITLE=x"}, "no picture"));
 	QVERIFY(damaged.ok);
 	QVERIFY(damaged.previews.isEmpty());
-}
-
-void TestMedia::smallPhotoFirst()
-{
-	ReadOptions options;
-	options.quick = true;
-	const auto quick = [&](const QString &name, const QByteArray &data) {
-		TestFiles::write(mDir.filePath(name), data);
-		return MediaReader::read(mDir.filePath(name), FileType::GT_IMAGE, fixed(), [] { return false; }, options);
-	};
-	const QByteArray filler(600 * 1024, '\0');
-
-	const MediaResult result = quick("small.jpg", TestFiles::jpegWithThumb(TestFiles::picture(1600, 800)) + filler);
-	QVERIFY2(result.ok, qPrintable(result.error));
-	QVERIFY(result.partial);
-	QCOMPARE(QSize(result.width, result.height), QSize(800, 1600));
-	QCOMPARE(result.previews.size(), 1);
-	const QImage thumb = QImage::fromData(result.previews.constFirst().jpeg);
-	QCOMPARE(thumb.size(), QSize(80, 160));		// upright and without the bars
-
-	// nothing inside: read as a whole
-	const MediaResult whole = quick("none.jpg", TestFiles::encoded(TestFiles::picture(1600, 800), "JPG") + filler);
-	QVERIFY(whole.ok);
-	QVERIFY(!whole.partial);
-	QCOMPARE(whole.previews.size(), 2);
 }
 
 void TestMedia::texts_data()

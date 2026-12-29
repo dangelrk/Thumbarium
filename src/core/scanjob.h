@@ -89,16 +89,6 @@ class ScanJob final : public Job
 		// Wait until the drive or the catalog is there again, instead of failing
 		void setPatient(bool patient) { mPatient = patient; }
 
-		// Reading all photos to the end takes days on a slow drive. The small pictures
-		// that the cameras stored can come first; what is seen then gets better later.
-		enum Photos {
-			Automatic,		// small ones first if the drive is slow and there are many
-			Whole,
-			SmallFirst,
-			SmallOnly
-		};
-		void setPhotos(Photos photos) { mPhotos = photos; }
-
 		// The files of this folder are read next, e.g. because somebody looks at
 		// it. From any thread.
 		void prefer(DataBase::Id folder) { mPreferred = folder; }
@@ -258,7 +248,6 @@ class ScanJob final : public Job
 		bool			   mGone = false;		// another program removed it from the catalog
 		bool			   mBusy = false;		// another program did not let this one read or write
 		bool			   mTaken = false;		// another program used the name meanwhile
-		Photos			   mPhotos		= Automatic;
 		bool			   mContentOnly = false;
 		bool			   mPatient		= false;
 		bool			   mListed		= false;
@@ -317,6 +306,6 @@ class ScanJob final : public Job
 		bool   loadBefore(DataBase &db, QList<Task> &tasks);
 		bool   store(DataBase &db, const Task &task, const MediaResult &result);
 		bool   loadCovers(DataBase &db, const QList<Task> &tasks);
-		Result readShared(DataBase &db, const QList<Task> &tasks, int threads, bool alone, bool quick, double &done, double total);
-		Result readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, bool quick, double &done, double total);
+		Result readShared(DataBase &db, const QList<Task> &tasks, int threads, bool alone, double &done, double total);
+		Result readPortion(DataBase &db, QList<Task> tasks, int threads, bool alone, double &done, double total);
 };

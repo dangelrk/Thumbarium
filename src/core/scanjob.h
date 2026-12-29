@@ -128,6 +128,9 @@ class ScanJob final : public Job
 
 		QString title() const override;
 
+		// It got another name in the catalog, for messages. From any thread.
+		void rename(const QString &name);
+
 		// valid once finished
 		const Summary &summary() const { return mSummary; }
 		int			   failedFiles() const { return mState.errors; }
@@ -211,7 +214,8 @@ class ScanJob final : public Job
 
 		QString			   mCatalog;
 		QString			   mPath;
-		QString			   mName;
+		QString			   mName;			// see name()
+		mutable QMutex	   mNameLock;
 		FolderRecord::Type mType   = FolderRecord::FR_UNKNOWN;
 		DataBase::Id	   mMedium = 0;
 		bool			   mIsNew  = true;
@@ -308,6 +312,7 @@ class ScanJob final : public Job
 		bool	isMediumThere() const;
 		bool	waitForMedium();
 		void	lookAtDrive();
+		QString name() const;
 		QString wrongText() const;
 		QString lostText() const;
 		bool   loadPaths(DataBase &db);

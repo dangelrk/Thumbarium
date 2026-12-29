@@ -127,6 +127,15 @@ void JobBar::start(Job *job, bool canPause, const QString &name)
 	update();
 }
 
+void JobBar::rename(const Job *job, const QString &name)
+{
+	Line *line = lineOf(job);
+
+	if(line == nullptr) return;
+	line->name = name;
+	update();
+}
+
 void JobBar::finish(Job *job)
 {
 	disconnect(job, nullptr, this, nullptr);

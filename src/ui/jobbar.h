@@ -26,6 +26,7 @@ class JobBar : public QWidget
 		// "name": what it is about, if there may be several
 		void start(Job *job, bool canPause, const QString &name = QString());
 		void setWaiting(int jobs);		// after this one
+		void rename(const Job *job, const QString &name);
 		void finish(Job *job);
 		void finish();			// all
 		void offer(const QString &text, const QString &tip, bool canContinue = true);		// empty: nothing

@@ -37,6 +37,8 @@ class UnreadableWin : public QDialog
 		void clear();
 		void add(DataBase::Id medium, const QString &name, const QStringList &folders);		// "folders": without access
 		void setFiles(DataBase::Id medium, const Files &files, const QStringList &folders);
+		bool		shows(DataBase::Id medium) const;
+		QStringList folders(DataBase::Id medium) const;		// without access
 		void setFailed(DataBase::Id medium);		// the catalog could not be read
 
 	private:

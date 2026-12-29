@@ -98,6 +98,18 @@ ScanJob::~ScanJob()
 	stop();
 }
 
+void ScanJob::rename(const QString &name)
+{
+	QMutexLocker lock(&mNameLock);
+	mName = name;
+}
+
+QString ScanJob::name() const
+{
+	QMutexLocker lock(&mNameLock);
+	return mName;
+}
+
 QString ScanJob::title() const
 {
 	return mIsNew ? tr("Reading medium") : tr("Refreshing medium");
@@ -134,7 +146,7 @@ Job::Result ScanJob::work()
 	}
 
 	if(mIsNew) {
-		if(found) return fail(tr("A medium with the name %1 already exists.").arg(mName));
+		if(found) return fail(tr("A medium with the name %1 already exists.").arg(name()));
 	} else {
 		mInCatalog = true;
 
@@ -186,7 +198,7 @@ bool ScanJob::loadKnown(DataBase &db, bool &found)
 		found = false;
 		if(mIsNew) {
 			query.prepare("SELECT 1 FROM Folder WHERE parent IS NULL AND name = ?");
-			query.addBindValue(mName);
+			query.addBindValue(name());
 			if(!query.exec()) return false;
 			found = query.next();
 			return !query.lastError().isValid();
@@ -201,7 +213,7 @@ bool ScanJob::loadKnown(DataBase &db, bool &found)
 			found = true;
 			return true;
 		}
-		mName		  = query.value(0).toString();
+		rename(query.value(0).toString());
 		mType		  = static_cast<FolderRecord::Type>(query.value(1).toInt());
 		mToken		  = query.value(2).toString();
 		mOwnSelection = query.isNull(3) ? std::nullopt : std::optional<TypeSelection>(TypeSelection::fromText(query.value(3).toString()));
@@ -258,8 +270,8 @@ Job::Result ScanJob::catalogError()
 {
 	if(isCancelled()) return Cancelled;
 
-	if(mGone) return fail(tr("The medium \"%1\" is no longer in the catalog, another program has removed it.").arg(mName));
-	if(mTaken) return fail(tr("A medium with the name %1 already exists.").arg(mName));
+	if(mGone) return fail(tr("The medium \"%1\" is no longer in the catalog, another program has removed it.").arg(name()));
+	if(mTaken) return fail(tr("A medium with the name %1 already exists.").arg(name()));
 	if(mBusy) return fail(tr("Another program is using the catalog and did not let this one write. What has been read is kept, \"Refresh medium\" continues from there."));
 
 	const QStorageInfo volume(QFileInfo(mCatalog).absolutePath());
@@ -419,7 +431,7 @@ bool ScanJob::waitForMedium()
 	const auto over = qScopeGuard([&] { mPace.exclude(away.elapsed()); });
 	emit mediumAway(true, {});
 	while(!isCancelled()) {
-		announce(tr("Waiting for the medium \"%1\", please connect it again").arg(mName));
+		announce(tr("Waiting for the medium \"%1\", please connect it again").arg(name()));
 		for(int i = 0; (i < 20) && !isCancelled(); i++) msleep(100);
 		if(isCancelled()) break;
 
@@ -438,12 +450,12 @@ bool ScanJob::waitForMedium()
 
 QString ScanJob::wrongText() const
 {
-	return tr("This is not the medium \"%1\".").arg(mName);
+	return tr("This is not the medium \"%1\".").arg(name());
 }
 
 QString ScanJob::lostText() const
 {
-	return tr("The medium \"%1\" can no longer be reached. What has been read is kept, \"Refresh medium\" continues from there.").arg(mName);
+	return tr("The medium \"%1\" can no longer be reached. What has been read is kept, \"Refresh medium\" continues from there.").arg(name());
 }
 
 void ScanJob::forgetListing()
@@ -1085,13 +1097,13 @@ Job::Result ScanJob::enterNew(DataBase &db)
 				again = true;
 				if(id == 0) {
 					query.prepare("SELECT 1 FROM Folder WHERE parent IS NULL AND name = ?");
-					query.addBindValue(mName);
+					query.addBindValue(name());
 					if(!query.exec()) return false;
 					mTaken = query.next();
 					query.finish();
 					if(mTaken) return false;
 					FolderRecord root(&db);
-					root.setName(mName);
+					root.setName(name());
 					root.setParent(FolderRecord::TopLevel);
 					root.setType(mType);
 					if(!root.save()) return false;

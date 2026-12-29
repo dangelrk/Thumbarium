@@ -32,6 +32,18 @@ class FolderRecord : public RecordBase
 		// it again until there are none, their parents may be empty now.
 		static bool removeEmpty(DataBase *db, DataBase::Id medium, int most, int &removed);
 
+		// Only in the catalog, for a folder that has another name on its medium now: the next
+		// refresh knows it again then. Media are renamed in their window.
+		enum Renamed {
+			NameChanged,
+			NameTaken,		// there is another folder of this name next to it
+			FolderGone		// it is not there any more, or not as it was
+		};
+		// False if the catalog cannot be written. "result" is valid otherwise.
+		static bool rename(DataBase *db, DataBase::Id medium, DataBase::Id id, DataBase::Id parent, const QString &before, const QString &name, Renamed &result);
+		// what cannot be the name of a folder on any system, empty if it is fine
+		static QString nameProblem(const QString &name);
+
 		static const QString &getTableDefinition() { return mTableDefinition; }
 		static void prepareFullSelectQuery(QSqlQuery &query);
 		static void prepareFullSelectQueryByParent(QSqlQuery &query, DataBase::Id parent);

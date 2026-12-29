@@ -18,6 +18,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 static const int MostFiles = 5000;		// of a medium
 
 UnreadableWin::UnreadableWin(QWidget *parent) : QDialog(parent)
@@ -130,6 +132,17 @@ void UnreadableWin::setFiles(DataBase::Id medium, const Files &files, const QStr
 		known.state = Loaded;
 	}
 	fill();
+}
+
+bool UnreadableWin::shows(DataBase::Id medium) const
+{
+	return std::any_of(mMedia.cbegin(), mMedia.cend(), [medium](const Medium &known) { return known.id == medium; });
+}
+
+QStringList UnreadableWin::folders(DataBase::Id medium) const
+{
+	for(const Medium &known : mMedia) if(known.id == medium) return known.folders;
+	return QStringList();
 }
 
 void UnreadableWin::setFailed(DataBase::Id medium)

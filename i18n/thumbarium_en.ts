@@ -642,6 +642,21 @@
         </message>
     </context>
     <context>
+        <name>FolderRecord</name>
+        <message>
+            <source>The name is empty.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>No folder can have this name.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Folders with such a name are not listed when a medium is read, so this one would seem to be missing.</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>FramesWin</name>
         <message>
             <source>Pictures of &quot;%1&quot;</source>
@@ -1102,6 +1117,10 @@
         </message>
         <message>
             <source>Re&amp;name medium or change its type ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Rename folder in the catalog ...</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1693,6 +1712,28 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Rename folder in the catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>This changes only the catalog. Please give the folder the same name on the medium, before the medium is refreshed: otherwise it counts as missing there, and &quot;Remove missing&quot; deletes its previews and the details you entered.
+
+Name of the folder on the medium:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is already a folder &quot;%1&quot; here in the catalog, perhaps because the medium was refreshed after the folder had been renamed.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>To keep the previews and details of &quot;%1&quot;: first give the other folder a name in the catalog that is not on the medium, then rename this one. The next refresh finds the other one missing, &quot;Remove missing&quot; removes it, together with all other files that are missing on the medium.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The folder is not in the catalog any more as it was shown. Please try again.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Remove &quot;%1&quot; with all its previews and the details you entered from the catalog?</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2203,6 +2244,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The medium is being read just now, its file types can be changed when that is done.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Name in the catalog:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2224,6 +2269,10 @@
         </message>
         <message>
             <source>Please choose at least one file type.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Writing to the catalog ...</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

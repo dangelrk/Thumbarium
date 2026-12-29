@@ -3,6 +3,9 @@
 
 #include "folderrecord.h"
 
+#include "folderlisting.h"
+
+#include <QCoreApplication>
 #include <QDebug>
 
 #include <QString>
@@ -114,4 +117,52 @@ bool FolderRecord::removeEmpty(DataBase *db, DataBase::Id medium, int most, int 
 	if(!query.exec()) return false;
 	removed = query.numRowsAffected();
 	return true;
+}
+
+bool FolderRecord::rename(DataBase *db, DataBase::Id medium, DataBase::Id id, DataBase::Id parent, const QString &before, const QString &name, Renamed &result)
+{
+	if(!db->beginTransaction()) return false;
+
+	const auto change = [&] {
+		QSqlQuery query = db->newQuery();
+
+		query.prepare("SELECT 1 FROM Folder WHERE parent = ? AND name = ? AND id <> ?");
+		query.addBindValue(parent);
+		query.addBindValue(name);
+		query.addBindValue(id);
+		if(!query.exec()) return false;
+		if(query.next()) {
+			result = NameTaken;
+			return true;
+		}
+		query.finish();
+
+		query.prepare("UPDATE Folder SET name = ? WHERE id = ? AND parent = ? AND name = ?");
+		query.addBindValue(name);
+		query.addBindValue(id);
+		query.addBindValue(parent);
+		query.addBindValue(before);
+		if(!query.exec()) return false;
+		result = (query.numRowsAffected() == 1) ? NameChanged : FolderGone;
+		if(result != NameChanged) return true;
+
+		// What is not read yet would be looked for in a folder that may not have this name
+		// on the medium: without this time all folders are compared first
+		query.prepare("UPDATE Medium SET scanned = 0 WHERE folder = ? AND EXISTS (WITH RECURSIVE Tree (id) AS (SELECT Medium.folder UNION ALL SELECT f.id FROM Folder f JOIN Tree t ON f.parent = t.id) "
+					  "SELECT 1 FROM Entry WHERE status <> 0 AND status IN (1, 2, 4, 5, 6) AND folder IN (SELECT id FROM Tree))");
+		query.addBindValue(medium);
+		return query.exec();
+	};
+	if(change() && db->commit()) return true;
+	db->rollback();
+	return false;
+}
+
+QString FolderRecord::nameProblem(const QString &name)
+{
+	if(name.trimmed().isEmpty()) return QCoreApplication::translate("FolderRecord", "The name is empty.");
+	// macOS and Linux allow what Windows does not
+	if((name == ".") || (name == "..") || name.contains('/') || name.contains(QChar(0))) return QCoreApplication::translate("FolderRecord", "No folder can have this name.");
+	if(FolderListing::isIgnored(name)) return QCoreApplication::translate("FolderRecord", "Folders with such a name are not listed when a medium is read, so this one would seem to be missing.");
+	return QString();
 }

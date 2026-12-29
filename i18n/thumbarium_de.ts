@@ -642,6 +642,21 @@
         </message>
     </context>
     <context>
+        <name>FolderRecord</name>
+        <message>
+            <source>The name is empty.</source>
+            <translation>Der Name ist leer.</translation>
+        </message>
+        <message>
+            <source>No folder can have this name.</source>
+            <translation>So kann kein Ordner heißen.</translation>
+        </message>
+        <message>
+            <source>Folders with such a name are not listed when a medium is read, so this one would seem to be missing.</source>
+            <translation>Ordner mit so einem Namen werden beim Einlesen übergangen, dieser würde also als fehlend gelten.</translation>
+        </message>
+    </context>
+    <context>
         <name>FramesWin</name>
         <message>
             <source>Pictures of &quot;%1&quot;</source>
@@ -1103,6 +1118,10 @@
         <message>
             <source>Re&amp;name medium or change its type ...</source>
             <translation>Medium um&amp;benennen oder Typ ändern ...</translation>
+        </message>
+        <message>
+            <source>Rename folder in the catalog ...</source>
+            <translation>Ordner im Katalog umbenennen ...</translation>
         </message>
         <message>
             <source>&amp;Statistics of this medium ...</source>
@@ -1693,6 +1712,30 @@
             <translation>Kopie oder Ersatz</translation>
         </message>
         <message>
+            <source>Rename folder in the catalog</source>
+            <translation>Ordner im Katalog umbenennen</translation>
+        </message>
+        <message>
+            <source>This changes only the catalog. Please give the folder the same name on the medium, before the medium is refreshed: otherwise it counts as missing there, and &quot;Remove missing&quot; deletes its previews and the details you entered.
+
+Name of the folder on the medium:</source>
+            <translation>Das ändert nur den Katalog. Bitte benenne den Ordner auch auf dem Medium um, bevor es aufgefrischt wird: Sonst gilt er dort als fehlend, und „Fehlende entfernen“ löscht seine Vorschauen und deine eigenen Angaben.
+
+Name des Ordners auf dem Medium:</translation>
+        </message>
+        <message>
+            <source>There is already a folder &quot;%1&quot; here in the catalog, perhaps because the medium was refreshed after the folder had been renamed.</source>
+            <translation>Einen Ordner „%1“ gibt es hier im Katalog schon, vielleicht weil das Medium nach dem Umbenennen aufgefrischt wurde.</translation>
+        </message>
+        <message>
+            <source>To keep the previews and details of &quot;%1&quot;: first give the other folder a name in the catalog that is not on the medium, then rename this one. The next refresh finds the other one missing, &quot;Remove missing&quot; removes it, together with all other files that are missing on the medium.</source>
+            <translation>So bleiben Vorschauen und Angaben von „%1“ erhalten: Gib zuerst dem anderen Ordner im Katalog einen Namen, den es auf dem Medium nicht gibt, und benenne dann diesen um. Beim nächsten Auffrischen fehlt der andere, und „Fehlende entfernen“ entfernt ihn, zusammen mit allen anderen Dateien, die auf dem Medium fehlen.</translation>
+        </message>
+        <message>
+            <source>The folder is not in the catalog any more as it was shown. Please try again.</source>
+            <translation>Der Ordner ist nicht mehr so im Katalog, wie er angezeigt wurde. Bitte versuche es noch einmal.</translation>
+        </message>
+        <message>
             <source>Remove &quot;%1&quot; with all its previews and the details you entered from the catalog?</source>
             <translation>„%1“ mit allen Vorschauen und deinen Angaben aus dem Katalog entfernen?</translation>
         </message>
@@ -2203,6 +2246,10 @@
             <translation>Eine andere Auswahl gilt, sobald das Medium aufgefrischt wird.</translation>
         </message>
         <message>
+            <source>The medium is being read just now, its file types can be changed when that is done.</source>
+            <translation>Das Medium wird gerade gelesen, seine Dateitypen lassen sich danach ändern.</translation>
+        </message>
+        <message>
             <source>Name in the catalog:</source>
             <translation>Name im Katalog:</translation>
         </message>
@@ -2225,6 +2272,10 @@
         <message>
             <source>Please choose at least one file type.</source>
             <translation>Bitte mindestens einen Dateityp wählen.</translation>
+        </message>
+        <message>
+            <source>Writing to the catalog ...</source>
+            <translation>Der Katalog wird geschrieben ...</translation>
         </message>
         <message>
             <source>The catalog cannot be written.</source>

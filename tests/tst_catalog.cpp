@@ -55,6 +55,9 @@ class TestCatalog : public QObject
 		void scan();
 		void albumCover();
 		void smallPhotosFromBefore();
+		void renamedFolder();
+		void renamedTooLate();
+		void renamedUnfinished();
 		void pace();
 		void paceOfScan();
 		void driveKinds_data();
@@ -386,6 +389,92 @@ void TestCatalog::smallPhotosFromBefore()
 	QCOMPARE(run(rest), Job::Succeeded);
 	QCOMPARE(count("SELECT status FROM Entry"), 0);
 	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+}
+
+// Renamed in the catalog and on the medium: the next refresh finds nothing new
+void TestCatalog::renamedFolder()
+{
+	addPhoto("old/a.jpg", 1);
+	addPhoto("old/below/b.jpg", 2);
+	addPhoto("other/c.jpg", 3);
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	const QString	   ids	  = text("SELECT group_concat(id || filename) FROM (SELECT id, filename FROM Entry ORDER BY id)");
+	const DataBase::Id old	  = text("SELECT id FROM Folder WHERE name = 'old'").toLongLong();
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("UPDATE Medium SET scanned = 5"));
+	query.finish();
+
+	FolderRecord::Renamed result = FolderRecord::NameChanged;
+	QVERIFY(FolderRecord::rename(mDB, medium, old, medium, "old", "other", result));
+	QCOMPARE(result, FolderRecord::NameTaken);
+	QVERIFY(FolderRecord::rename(mDB, medium, old, medium, "somebody else was faster", "new", result));
+	QCOMPARE(result, FolderRecord::FolderGone);
+	QCOMPARE(count("SELECT count(*) FROM Folder WHERE name = 'old'"), 1);
+	QVERIFY(FolderRecord::rename(mDB, medium, old, medium, "old", "new", result));
+	QCOMPARE(result, FolderRecord::NameChanged);
+	QCOMPARE(count("SELECT scanned FROM Medium"), 5);		// everything was read
+
+	QVERIFY(mSource.rename("old", "new"));
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.added, 0);
+	QCOMPARE(summary.missing, 0);
+	QCOMPARE(text("SELECT group_concat(id || filename) FROM (SELECT id, filename FROM Entry ORDER BY id)"), ids);
+	QCOMPARE(count("SELECT count(*) FROM Preview"), 6);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status <> 0"), 0);
+
+	for(const char *bad : {"", "  ", ".", "..", "a/b"}) QVERIFY(!FolderRecord::nameProblem(bad).isEmpty());
+	for(const char *good : {"a", "What?", "a\\b", "con", "end."}) QVERIFY2(FolderRecord::nameProblem(good).isEmpty(), good);
+}
+
+// Refreshed before the catalog was told: the way out that the message names
+void TestCatalog::renamedTooLate()
+{
+	addPhoto("old/a.jpg", 1);
+	const DataBase::Id medium = scanSource();
+	const QString	   entry  = text("SELECT id FROM Entry");
+	const DataBase::Id old	  = text("SELECT id FROM Folder WHERE name = 'old'").toLongLong();
+	QVERIFY(mSource.rename("old", "new"));
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+
+	const DataBase::Id	  second = text("SELECT id FROM Folder WHERE name = 'new'").toLongLong();
+	FolderRecord::Renamed result = FolderRecord::NameChanged;
+	QVERIFY(FolderRecord::rename(mDB, medium, old, medium, "old", "new", result));
+	QCOMPARE(result, FolderRecord::NameTaken);
+	QVERIFY(FolderRecord::rename(mDB, medium, second, medium, "new", "new, twice", result));
+	QVERIFY(FolderRecord::rename(mDB, medium, old, medium, "old", "new", result));
+	QCOMPARE(result, FolderRecord::NameChanged);
+
+	ScanJob::Summary summary;
+	QCOMPARE(refreshAll(medium, ScanJob::RemoveMissing, &summary), Job::Succeeded);
+	QCOMPARE(summary.added, 0);
+	QCOMPARE(summary.missing, 1);
+	QCOMPARE(text("SELECT id FROM Entry"), entry);
+}
+
+// Without comparing the folders, the rest would be looked for under the new name only
+void TestCatalog::renamedUnfinished()
+{
+	addPhoto("old/a.jpg", 1);
+	addPhoto("old/b.jpg", 2);
+	const DataBase::Id medium = scanSource();
+	const DataBase::Id old	  = text("SELECT id FROM Folder WHERE name = 'old'").toLongLong();
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("UPDATE Entry SET status = 1 WHERE filename = 'b.jpg'") && query.exec("UPDATE Medium SET scanned = 5"));
+	query.finish();
+	FolderRecord::Renamed result = FolderRecord::FolderGone;
+	QVERIFY(FolderRecord::rename(mDB, medium, old, medium, "old", "new", result));
+	QCOMPARE(result, FolderRecord::NameChanged);
+	QCOMPARE(count("SELECT scanned FROM Medium"), 0);
+
+	QVERIFY(mSource.rename("old", "new"));
+	ScanJob rest(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
+	rest.setContentOnly(true);
+	QCOMPARE(run(rest), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 2);
 }
 
 // PDFs need the processor, films the drive: one after the other they are not alike

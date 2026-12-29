@@ -27,6 +27,7 @@
 #include "settingswin.h"
 #include "statisticswin.h"
 #include "tagcolorswin.h"
+#include "typeselector.h"
 #include "testfiles.h"
 #include "unreadablewin.h"
 
@@ -124,6 +125,8 @@ class TestUi : public QObject
 		void refreshQuestion();
 		void jobQueue();
 		void queueIsRemembered();
+		void renameWhileReading();
+		void renameFolder();
 		void parallelMedia();
 		void missingMedium();
 		void unreadableList();
@@ -2488,6 +2491,162 @@ void TestUi::queueIsRemembered()
 	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->count(ScanOrder::Done), 1, 60000);
 	DriveBox::remember(first.token, Drive::Automatic);
 	QCOMPARE(DriveBox::remembered(first.token), Drive::Automatic);
+}
+
+// A medium is known by its number: another name changes nothing for what is being read
+void TestUi::renameWhileReading()
+{
+	const QByteArray jpeg = TestFiles::encoded(TestFiles::picture(2000, 1500), "JPG");
+	QDir			 source(mDir.filePath("renamed"));
+	QVERIFY(source.mkpath("sub"));
+	for(int i = 0; i < 300; i++) QVERIFY(TestFiles::write(source.filePath(QString((i % 2) ? "%1.jpg" : "sub/%1.jpg").arg(i)), jpeg));
+
+	const QString file = mDir.filePath("renaming.thumbarium");
+	MainWin		  win;
+	show(win);
+	QVERIFY(create(win, file));
+	ScanOrder order = orderFor(source.path(), "Eins");
+	order.threads	= 1;
+	win.enqueue(order);
+	const auto first = [&win] { return win.queue()->orders().at(0); };
+	QTRY_VERIFY_WITH_TIMEOUT((first().medium != 0) && first().item.endsWith(".jpg"), 30000);
+	const DataBase::Id medium = first().medium;
+
+	QTreeView *tree = win.findChild<QTreeView *>();
+	const auto select = [&] {
+		const QModelIndex index = tree->model()->index(0, 0, tree->model()->index(0, 0));
+		tree->setCurrentIndex(index);
+		return index.data(FolderModel::IdRole).toLongLong() == static_cast<qlonglong>(medium);
+	};
+	bool	   types = true;
+	const auto rename = [&](const QString &name) {
+		QTimer::singleShot(100, &win, [&types, name] {
+			MediumWin *dialog = qobject_cast<MediumWin *>(QApplication::activeModalWidget());
+			if(dialog == nullptr) return;
+			types = dialog->findChild<TypeSelector *>()->isEnabled();
+			dialog->findChild<QLineEdit *>()->setText(name);
+			dialog->accept();
+			if(dialog->isVisible()) dialog->reject();
+		});
+		return QMetaObject::invokeMethod(&win, "editMedium");
+	};
+	DataBase db;
+	db.setFile(file);
+	QVERIFY(db.init() && db.open());
+	const auto value = [&db](const QString &sql) {
+		QSqlQuery query = db.newQuery();
+		return (query.exec(sql) && query.next()) ? query.value(0).toString() : QString("failed");
+	};
+	const QString names = "SELECT group_concat(name) FROM Folder WHERE parent IS NULL";
+
+	QTRY_VERIFY(select());
+	QTRY_VERIFY(win.findChild<QAction *>("editMedium")->isEnabled());
+	QVERIFY(rename("Zwei"));
+	QVERIFY(!types);		// these are in use
+	QCOMPARE(first().state, ScanOrder::Running);
+	QCOMPARE(value(names), QString("Zwei"));
+	QCOMPARE(first().name, QString("Zwei"));
+	QTRY_VERIFY(win.findChild<JobBar *>()->toolTip().contains("Zwei") || win.findChild<JobBar *>()->isRunning());
+	QTRY_COMPARE(tree->model()->index(0, 0, tree->model()->index(0, 0)).data().toString(), QString("Zwei"));
+
+	// paused, renamed, continued
+	win.showJobs();
+	JobsWin		*jobs = win.findChild<JobsWin *>();
+	QTreeWidget *list = jobs->findChild<QTreeWidget *>("orders");
+	list->setCurrentItem(list->topLevelItem(0));
+	jobs->findChild<QPushButton *>("pause")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(first().state, ScanOrder::Paused, 30000);
+	QVERIFY(value("SELECT count(*) FROM Entry WHERE status <> 0").toInt() > 0);
+	QTRY_VERIFY(!win.findChild<JobBar *>()->isRunning() && ready(win));
+	QVERIFY(select());
+	QVERIFY(rename("Drei"));
+	QVERIFY(types);
+	jobs->findChild<QPushButton *>("continueAll")->click();
+	QTRY_COMPARE_WITH_TIMEOUT(first().state, ScanOrder::Done, 60000);
+	QCOMPARE(value(names), QString("Drei"));
+	QCOMPARE(value("SELECT count(*) FROM Entry"), QString("300"));
+	QCOMPARE(value("SELECT count(*) FROM Entry WHERE status <> 0"), QString("0"));
+	QCOMPARE(value("SELECT count(*) FROM Folder"), QString("2"));
+
+	// refreshing asks nothing, as nothing is new or missing; renamed meanwhile as well
+	jobs->findChild<QPushButton *>("clear")->click();
+	QVERIFY(ready(win) && select());
+	const QString ids = value("SELECT sum(id) FROM Entry");
+	QVERIFY(QMetaObject::invokeMethod(&win, "refreshMedium"));
+	QVERIFY(rename("Vier"));
+	QTRY_COMPARE_WITH_TIMEOUT(first().state, ScanOrder::Done, 60000);
+	QCOMPARE(value(names), QString("Vier"));
+	QCOMPARE(value("SELECT sum(id) FROM Entry"), ids);
+	QCOMPARE(value("SELECT count(*) FROM Entry WHERE status = 0"), QString("300"));
+	ScanJob::Summary summary;
+	ScanJob			 again(file, source.path(), medium, [&summary](const ScanJob::Summary &found) {
+		 summary = found;
+		 return ScanJob::Cancel;
+	 });
+	again.start();
+	QVERIFY(again.wait(60000));
+	QCOMPARE(again.summary().added + again.summary().missing + again.summary().changed, 0);
+}
+
+void TestUi::renameFolder()
+{
+	QDir source(mDir.filePath("folders"));
+	QVERIFY(source.mkpath("old") && source.mkpath("other"));
+	QVERIFY(TestFiles::write(source.filePath("old/a.jpg"), TestFiles::encoded(TestFiles::picture(400, 300), "JPG")));
+	QVERIFY(TestFiles::write(source.filePath("other/b.jpg"), TestFiles::encoded(TestFiles::picture(400, 300, 1), "JPG")));
+	const QString file = mDir.filePath("folders.thumbarium");
+	MainWin		  win;
+	show(win);
+	QVERIFY(create(win, file));
+	win.enqueue(orderFor(source.path(), "M"));
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->count(ScanOrder::Done), 1, 30000);
+	QVERIFY(ready(win));
+
+	QTreeView *tree	 = win.findChild<QTreeView *>();
+	QAction	  *action = win.findChild<QAction *>("renameFolder");
+	const auto medium = [&] { return tree->model()->index(0, 0, tree->model()->index(0, 0)); };
+	const auto folder = [&](const QString &name) {
+		for(int i = 0; i < tree->model()->rowCount(medium()); i++) if(tree->model()->index(i, 0, medium()).data().toString() == name) return tree->model()->index(i, 0, medium());
+		return QModelIndex();
+	};
+	QTRY_VERIFY(medium().isValid());
+	tree->setCurrentIndex(medium());
+	QVERIFY(!action->isEnabled());		// that is done in its window
+	QTRY_VERIFY(folder("old").isValid());
+	tree->setCurrentIndex(folder("old"));
+	QTRY_VERIFY(action->isEnabled());
+
+	// what was chosen for duplicates stays with the folder
+	const DataBase::Id id	  = folder("old").data(FolderModel::IdRole).toLongLong();
+	const FolderModel *model = qobject_cast<FolderModel *>(tree->model());
+	const auto		   loaded = [&] { return DuplicateChoice::load(file, *model->tree()); };
+	DuplicateChoice	   choice;
+	choice.folders.insert(id, false);
+	choice.save(file, *model->tree());
+	QVERIFY(loaded().folders.contains(id));
+
+	const auto rename = [&](const QString &name) {
+		QTimer::singleShot(100, &win, [this, name] {
+			QInputDialog *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+			if(dialog == nullptr) return;
+			dialog->setTextValue(name);
+			shot(dialog, "17-rename-folder");
+			dialog->accept();
+		});
+		action->trigger();
+	};
+	answer(1500, QMessageBox::Ok);
+	rename("other");
+	QTest::qWait(2000);
+	QVERIFY(QApplication::activeModalWidget() == nullptr);
+	QVERIFY(folder("old").isValid());
+
+	rename("new");
+	QTRY_VERIFY(folder("new").isValid());
+	QVERIFY(!folder("old").isValid());
+	QCOMPARE(tree->currentIndex().data().toString(), QString("new"));
+	QTRY_VERIFY(loaded().folders.contains(id));
+	QVERIFY(source.exists("old"));		// nothing happens to the medium
 }
 
 // Media on different drives are read at the same time, those on the same one are not

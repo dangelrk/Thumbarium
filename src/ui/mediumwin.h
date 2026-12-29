@@ -22,7 +22,8 @@ class MediumWin : public QDialog
 
 	public:
 		// "taken": names of media that are still to be read
-		MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent = nullptr, const QStringList &taken = {});
+		// "reading": its files are being read just now, by the types chosen before
+		MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent = nullptr, const QStringList &taken = {}, bool reading = false);
 
 		QString		name() const;
 		Drive::Kind drive() const;

@@ -17,6 +17,7 @@
 #include <QSet>
 
 #include <memory>
+#include <optional>
 
 class QComboBox;
 class QDateEdit;
@@ -81,6 +82,7 @@ class MainWin : public QMainWindow
 		void retryFailed();
 		void showMediumUnreadable();
 		void editMedium();
+		void renameFolder();
 		void removeMedium();
 		void showMediumStatistics();
 		void importCdCat();
@@ -127,6 +129,14 @@ class MainWin : public QMainWindow
 		};
 		QList<Active>		  mActive;
 		bool				  mCloseAfterJob = false;
+		// Until a tree with the new name is there: the details show the one from before, and
+		// the folders chosen for duplicates are remembered by it
+		struct Renamed {
+			DataBase::Id	folder = 0;
+			QString			name;
+			std::shared_ptr<DuplicateChoice> choice;	// null for a medium
+		};
+		std::optional<Renamed> mRenamed;
 
 		// One for each purpose, so that nothing waits for something slow. The window
 		// itself uses mDB only when the user changes something.
@@ -225,7 +235,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QMenu	*mStart;
-		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mShowFailed, *mRetry, *mEdit, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
+		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mShowFailed, *mRetry, *mEdit, *mRenameFolder, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
 		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mChooseFolders, *mSelectSurplus, *mApart, *mTogetherAgain, *mNaming, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
@@ -297,6 +307,7 @@ class MainWin : public QMainWindow
 		void		 loadEntries(Loading loading);
 		void		 setThumbSize(int size);
 		void		 chooseThumb(DataBase::Id entry, qint64 ms, bool reload);
+		void		 nameChanged(DataBase::Id medium, DataBase::Id folder, const QString &name, const std::shared_ptr<DuplicateChoice> &choice = nullptr);
 		void		 refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder = false, bool contentOnly = false);
 		// other pictures for a film, "done" gets an error or nothing
 		void replaceFrames(const EntryRef &entry, const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, const std::function<void(const QString &)> &done);

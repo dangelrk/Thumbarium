@@ -118,6 +118,7 @@ class MainWin::Hold
 		explicit Hold(MainWin *win) : mWin(win) { mWin->mHolds++; }
 		~Hold()
 		{
+			if(mWin.isNull()) return;
 			mWin->mHolds--;
 			QTimer::singleShot(0, mWin, &MainWin::startNext);
 		}
@@ -126,7 +127,7 @@ class MainWin::Hold
 		Hold &operator=(const Hold &) = delete;
 
 	private:
-		MainWin *mWin;
+		QPointer<MainWin> mWin;		// one may wait for something that is written
 };
 
 MainWin::~MainWin()
@@ -160,6 +161,9 @@ void MainWin::createActions()
 	mShowFailed = action(tr("Sho&w unreadable files ..."), QKeySequence(), &MainWin::showMediumUnreadable);
 	mShowFailed->setObjectName("showUnreadable");
 	mEdit	  = action(tr("Re&name medium or change its type ..."), QKeySequence("F2"), &MainWin::editMedium);
+	mEdit->setObjectName("editMedium");
+	mRenameFolder = action(tr("Rename folder in the catalog ..."), QKeySequence(), &MainWin::renameFolder);
+	mRenameFolder->setObjectName("renameFolder");
 	mMediumStatistics = action(tr("&Statistics of this medium ..."), QKeySequence("Ctrl+Shift+I"), &MainWin::showMediumStatistics);
 	mJobs	  = action(tr("&Jobs ..."), QKeySequence("Ctrl+J"), &MainWin::showJobs);
 	mJobs->setObjectName("showJobs");
@@ -375,7 +379,7 @@ void MainWin::createWidgets()
 	mTree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
 	mTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	mTree->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mTree->addActions({mRefresh, mShowFailed, mRetry, mEdit, mMediumStatistics, mRemove});
+	mTree->addActions({mRefresh, mShowFailed, mRetry, mEdit, mRenameFolder, mMediumStatistics, mRemove});
 	connect(mTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::folderChanged);
 	connect(mTree, &QTreeView::expanded, this, [this](const QModelIndex &index) { mExpanded << index.data(FolderModel::IdRole).toLongLong(); });
 	connect(mTree, &QTreeView::collapsed, this, [this](const QModelIndex &index) { mExpanded.remove(index.data(FolderModel::IdRole).toLongLong()); });
@@ -647,7 +651,8 @@ void MainWin::updateActions()
 	mRetry->setEnabled(medium && scans);
 	mShowFailed->setEnabled(medium);
 	mJobs->setEnabled(open);
-	mEdit->setEnabled(medium && idle);
+	mEdit->setEnabled(medium && scans);		// a scan knows the medium by its number, not by its name
+	mRenameFolder->setEnabled(medium && idle && mTree->currentIndex().parent().parent().isValid());
 	mMediumStatistics->setEnabled(medium);
 	mRemove->setEnabled(medium && idle);
 	mImport->setEnabled(open && idle);
@@ -973,6 +978,13 @@ void MainWin::treeLoaded(const FolderTreePointer &tree, bool another)
 		mTree->verticalScrollBar()->setValue(scrolled);
 	}
 	mEntries->setTree(tree);
+	bool renamed = false;
+	if(mRenamed.has_value()) {
+		const int node = tree->find(mRenamed->folder);
+		renamed = (node < 0) || (tree->nodes().at(node).name == mRenamed->name);		// not one that was on its way
+		if(renamed && !another && (node >= 0) && (mRenamed->choice != nullptr)) mRenamed->choice->save(mDB->file(), *tree);
+		if(renamed || another) mRenamed.reset();
+	}
 	mEntries->setChoice(DuplicateChoice::load(mDB->file(), *tree));
 
 	if(another || (selected != currentFolder())) loadEntries(Another);
@@ -980,6 +992,7 @@ void MainWin::treeLoaded(const FolderTreePointer &tree, bool another)
 	else if(!mEntries->isBusy()) loadEntries(Quiet);
 	else if(mActive.isEmpty() || mFullReload) mReloadLater = true;		// what it finds until then can be seen
 	mFullReload = false;
+	if(renamed && mList->currentIndex().isValid()) entryChanged();
 	if(again) {
 		mEntries->retryThumbs();
 		if(mList->currentIndex().isValid()) entryChanged();
@@ -2369,6 +2382,10 @@ void MainWin::startOrder(const ScanOrder &order)
 {
 	const quint64	number = order.number;
 	const QString	name   = order.name;
+	const auto		called = [this, number, name] {		// by now
+		const ScanOrder *known = mQueue->find(number);
+		return (known != nullptr) ? known->name : name;
+	};
 	const QString	token  = order.token.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : order.token;
 	ScanJob		   *job	   = nullptr;
 	const auto		choose = std::make_shared<bool>(false);		// the user wants another folder than this
@@ -2402,12 +2419,12 @@ void MainWin::startOrder(const ScanOrder &order)
 			}
 			return answer->value;
 		};
-		const ScanJob::ConfirmFunction confirm = [this, ask, name, choose](const ScanJob::Summary &summary) {
-			return ask([this, name, summary, choose] { return confirmRefresh(name, summary, *choose); }, ScanJob::Cancel);
+		const ScanJob::ConfirmFunction confirm = [this, ask, called, choose](const ScanJob::Summary &summary) {
+			return ask([this, called, summary, choose] { return confirmRefresh(called(), summary, *choose); }, ScanJob::Cancel);
 		};
 		job		   = new ScanJob(mDB->file(), order.path, order.medium, confirm);
 		*cancelled = job;
-		job->setLostMark([this, ask, name](bool other) { return ask([this, name, other] { return askLostMark(name, other); }, ScanJob::StopRefresh); });
+		job->setLostMark([this, ask, called](bool other) { return ask([this, called, other] { return askLostMark(called(), other); }, ScanJob::StopRefresh); });
 		job->setToken(order.token, name);
 	}
 	job->setExpected(order.volume);
@@ -2457,15 +2474,15 @@ void MainWin::startOrder(const ScanOrder &order)
 	active.job		= job;
 	active.order	= number;
 	active.disks	= order.disks;
-	active.finished = [this, job, number, name, isNew, choose, medium = order.medium, retry = order.retryFailed] {
+	active.finished = [this, job, number, called, isNew, choose, medium = order.medium, retry = order.retryFailed] {
 		const auto		&summary = job->summary();
 		const ScanOrder *done	 = mQueue->find(number);		// also what was found before it was paused
 		if(mCloseAfterJob) return;
 		if((job->result() == Job::Succeeded) && ((((done != nullptr) ? done->failed : job->failedFiles()) > 0) || (isNew && !summary.unreadable.isEmpty()) || ((mUnreadableWin != nullptr) && mUnreadableWin->isVisible()))) {
-			showUnreadable(job->medium(), name, summary.unreadable, false);
+			showUnreadable(job->medium(), called(), summary.unreadable, false);
 		}
 		if(!isNew) {
-			if(*choose) QTimer::singleShot(0, this, [this, medium, name, retry] { refresh(medium, name, retry, true); });
+			if(*choose) QTimer::singleShot(0, this, [this, medium, name = called(), retry] { refresh(medium, name, retry, true); });
 			if(job->result() != Job::Cancelled) statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
 			return;
 		}
@@ -2909,12 +2926,91 @@ void MainWin::editMedium()
 	const DataBase::Id medium = currentMedium();
 	if((medium == FolderRecord::TopLevel) || !checkCatalog()) return;
 
-	MediumWin dialog(mDB, medium, this, mQueue->newNames());
+	const ScanOrder *reading = mQueue->ofMedium(medium);
+	MediumWin		 dialog(mDB, medium, this, mQueue->newNames(), (reading != nullptr) && (reading->state == ScanOrder::Running));
 	if(!dialog.exec()) return;
 	mQueue->renameMedium(medium, dialog.name());
 	if(const ScanOrder *order = mQueue->ofMedium(medium)) mQueue->change(order->number, [kind = dialog.drive()](ScanOrder &changed) { changed.drive = kind; });
+	for(const Active &one : std::as_const(mActive)) {
+		const ScanOrder *order = mQueue->find(one.order);
+		if((order == nullptr) || (order->medium != medium)) continue;
+		mJobBar->rename(one.job, dialog.name());
+		if(ScanJob *job = qobject_cast<ScanJob *>(one.job)) job->rename(dialog.name());
+	}
+	nameChanged(medium, medium, dialog.name());
+}
+
+// Everything that shows names of folders
+void MainWin::nameChanged(DataBase::Id medium, DataBase::Id folder, const QString &name, const std::shared_ptr<DuplicateChoice> &choice)
+{
+	mFoldersLoading = false;		// one that is on its way may be too old
+	mRenamed		= Renamed{folder, name, choice};
 	loadFolders();
 	loadUnfinished();
+	if((mUnreadableWin == nullptr) || !mUnreadableWin->isVisible() || !mUnreadableWin->shows(medium) || (mReaders == nullptr)) return;
+
+	const QStringList folders = mUnreadableWin->folders(medium);
+	mReaders->slow.add([this, medium, folders](const CatalogReader::Reading &reading) {
+		QSqlQuery query = reading.db.newQuery();
+		query.prepare("SELECT name FROM Folder WHERE id = ?");
+		query.addBindValue(medium);
+		if(!query.exec() || !query.next()) return false;
+		const QString name = query.value(0).toString();
+		reading.deliver([this, medium, folders, name] { showUnreadable(medium, name, folders, false); });
+		return true;
+	});
+}
+
+// Somebody has renamed it on the medium, or is about to. Only the catalog is changed.
+void MainWin::renameFolder()
+{
+	const auto hold = std::make_shared<Hold>(this);		// until it is written: a scan would look for the old name
+
+	const QModelIndex index = mTree->currentIndex();
+	if(!mActive.isEmpty() || !index.parent().parent().isValid() || !checkCatalog()) return;
+	const DataBase::Id		medium = currentMedium(), folder = index.data(FolderModel::IdRole).toLongLong(), parent = index.parent().data(FolderModel::IdRole).toLongLong();
+	const FolderTreePointer tree   = mFolders->tree();
+	const QString			before = tree->nodes().at(tree->find(folder)).name;
+
+	QInputDialog dialog(this);
+	dialog.setWindowTitle(tr("Rename folder in the catalog"));
+	dialog.setLabelText(tr("This changes only the catalog. Please give the folder the same name on the medium, before the medium is refreshed: otherwise it counts as missing there, and \"Remove missing\" deletes its previews and the details you entered.\n\nName of the folder on the medium:"));
+	for(QLabel *label : dialog.findChildren<QLabel *>()) label->setWordWrap(true);
+	dialog.setTextValue(before);
+	dialog.resize(520, dialog.sizeHint().height());
+
+	QString name;
+	for(;;) {
+		if(dialog.exec() != QDialog::Accepted) return;
+		name = dialog.textValue();
+		if(name == before) return;
+		const QString problem = FolderRecord::nameProblem(name);
+		if(problem.isEmpty()) break;
+		QMessageBox::warning(this, dialog.windowTitle(), problem);
+	}
+	if(!mActive.isEmpty() || (mDB == nullptr)) return;
+
+	const auto			  outcome = std::make_shared<FolderRecord::Renamed>(FolderRecord::FolderGone);
+	const QString		  file	  = mDB->file(), title = dialog.windowTitle();
+	const DuplicateChoice choice  = DuplicateChoice::load(file, *tree);		// remembers folders by their names
+	write([=](DataBase &db) { return FolderRecord::rename(&db, medium, folder, parent, before, name, *outcome); }, [=](bool ok) {
+		Q_UNUSED(hold)
+		if(!ok) {
+			QMessageBox::critical(this, title, tr("The catalog cannot be written."));
+			return;
+		}
+		if(*outcome == FolderRecord::NameTaken) {
+			QMessageBox::warning(this, title, tr("There is already a folder \"%1\" here in the catalog, perhaps because the medium was refreshed after the folder had been renamed.").arg(plain(name)) + "\n\n"
+											  + tr("To keep the previews and details of \"%1\": first give the other folder a name in the catalog that is not on the medium, then rename this one. The next refresh finds the other one missing, \"Remove missing\" removes it, together with all other files that are missing on the medium.").arg(plain(before)));
+			return;
+		}
+		if(*outcome == FolderRecord::FolderGone) {
+			QMessageBox::warning(this, title, tr("The folder is not in the catalog any more as it was shown. Please try again."));
+			loadFolders();
+			return;
+		}
+		nameChanged(medium, folder, name, std::make_shared<DuplicateChoice>(choice));
+	});
 }
 
 void MainWin::removeMedium()

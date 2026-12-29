@@ -2563,8 +2563,12 @@ Name des Ordners auf dem Medium:</translation>
             <translation>Passwort ändern</translation>
         </message>
         <message>
-            <source>Encrypt the pictures with a password</source>
-            <translation>Bilder mit einem Passwort verschlüsseln</translation>
+            <source>Encrypt pictures and details with a password</source>
+            <translation>Bilder und Angaben mit einem Passwort verschlüsseln</translation>
+        </message>
+        <message>
+            <source>NOT encrypted: names of media, folders and files, paths and IDs of the drives, sizes, dates (also when a photo was taken) and technical details such as length, resolution, codec and languages. Whoever has the catalog file can read them without the password.</source>
+            <translation>NICHT verschlüsselt: Namen von Medien, Ordnern und Dateien, Pfade und Kennungen der Laufwerke, Größen, Datum (auch Aufnahmedatum) und technische Angaben wie Länge, Auflösung, Codec und Sprachen. Wer die Katalogdatei hat, kann das ohne Passwort lesen.</translation>
         </message>
         <message>
             <source>Old password:</source>
@@ -2583,12 +2587,12 @@ Name des Ordners auf dem Medium:</translation>
             <translation>Noch einmal:</translation>
         </message>
         <message>
-            <source>Without the password the pictures are lost, nobody can recover them.</source>
-            <translation>Ohne das Passwort sind die Bilder verloren, niemand kann sie wiederherstellen.</translation>
+            <source>Without the password the encrypted part is lost, nobody can recover it.</source>
+            <translation>Ohne das Passwort ist der verschlüsselte Teil verloren, niemand kann ihn wiederherstellen.</translation>
         </message>
         <message>
-            <source>Encrypted are all pictures and what is known about the content: camera, lens and position of photos, title, author, album and short summaries, and all details you enter yourself. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.</source>
-            <translation>Verschlüsselt werden alle Bilder und was über den Inhalt bekannt ist: Kamera, Objektiv und Position von Fotos, Titel, Autor, Album und kurze Inhaltsangaben sowie alle eigenen Angaben. Datei- und Ordnernamen, Größen und Datum bleiben lesbar, ebenso technische Angaben wie die Länge von Filmen, die Größe von Bildern und Sprachen. Das lässt sich nur jetzt festlegen, nicht später.</translation>
+            <source>Encrypted: all pictures, camera, lens, position of photos, title, author, album, short summaries and all details you enter yourself. This can only be decided now, not later.</source>
+            <translation>Verschlüsselt: alle Bilder, Kamera, Objektiv, Aufnahmeort, Titel, Autor, Album, Inhaltsangaben und alle eigenen Angaben. Das lässt sich nur jetzt festlegen, nicht später.</translation>
         </message>
         <message>
             <source>Older copies of the catalog can still be opened with the old password.</source>

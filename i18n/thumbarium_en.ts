@@ -2561,7 +2561,11 @@ Name of the folder on the medium:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Encrypt the pictures with a password</source>
+            <source>Encrypt pictures and details with a password</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>NOT encrypted: names of media, folders and files, paths and IDs of the drives, sizes, dates (also when a photo was taken) and technical details such as length, resolution, codec and languages. Whoever has the catalog file can read them without the password.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2581,11 +2585,11 @@ Name of the folder on the medium:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Without the password the pictures are lost, nobody can recover them.</source>
+            <source>Without the password the encrypted part is lost, nobody can recover it.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Encrypted are all pictures and what is known about the content: camera, lens and position of photos, title, author, album and short summaries, and all details you enter yourself. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.</source>
+            <source>Encrypted: all pictures, camera, lens, position of photos, title, author, album, short summaries and all details you enter yourself. This can only be decided now, not later.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

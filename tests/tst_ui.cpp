@@ -1018,6 +1018,10 @@ void TestUi::password()
 	QVERIFY(ok != nullptr);
 	QVERIFY(ok->isEnabled());					// not encrypted is fine as well
 	QVERIFY(window.password().isEmpty());
+	const QLabel *hint = window.findChild<QLabel *>("notEncrypted");
+	QVERIFY((hint != nullptr) && hint->isVisible());
+	QVERIFY(hint->height() >= hint->heightForWidth(hint->width()));		// all of it can be read
+	QVERIFY(PasswordWin(PasswordWin::Change).findChild<QLabel *>("notEncrypted") == nullptr);
 	window.findChild<QCheckBox *>()->setChecked(true);
 	shot(&window, "20-password");
 	QVERIFY(!ok->isEnabled());

@@ -30,8 +30,15 @@ PasswordWin::PasswordWin(Mode mode, QWidget *parent) : QDialog(parent), mMode(mo
 	QFormLayout *layout = new QFormLayout(this);
 	layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	if(mode == NewCatalog) {
-		mEncrypt = new QCheckBox(tr("Encrypt the pictures with a password"));
+		mEncrypt = new QCheckBox(tr("Encrypt pictures and details with a password"));
 		layout->addRow(mEncrypt);
+		QLabel *open = new QLabel(tr("NOT encrypted: names of media, folders and files, paths and IDs of the drives, sizes, dates (also when a photo was taken) and technical details such as length, resolution, codec and languages. Whoever has the catalog file can read them without the password."));
+		open->setObjectName("notEncrypted");
+		open->setTextFormat(Qt::PlainText);
+		open->setWordWrap(true);
+		open->setMargin(6);
+		open->setStyleSheet("background: #b3261e; color: white; font-weight: bold;");		// as the hint of the edit mode
+		layout->addRow(open);
 		connect(mEncrypt, &QCheckBox::toggled, this, &PasswordWin::check);
 	} else {
 		mOld = passwordEdit("old");
@@ -48,8 +55,8 @@ PasswordWin::PasswordWin(Mode mode, QWidget *parent) : QDialog(parent), mMode(mo
 	mProblem = new QLabel;
 	layout->addRow(mProblem);
 
-	QString text = tr("Without the password the pictures are lost, nobody can recover them.");
-	if(mode == NewCatalog) text = tr("Encrypted are all pictures and what is known about the content: camera, lens and position of photos, title, author, album and short summaries, and all details you enter yourself. Names of files and folders, sizes and dates stay readable, and so do technical details such as the length of films, the size of pictures and languages. This can only be decided now, not later.") + "\n\n" + text;
+	QString text = tr("Without the password the encrypted part is lost, nobody can recover it.");
+	if(mode == NewCatalog) text = tr("Encrypted: all pictures, camera, lens, position of photos, title, author, album, short summaries and all details you enter yourself. This can only be decided now, not later.") + "\n\n" + text;
 	else				   text = tr("Older copies of the catalog can still be opened with the old password.") + "\n\n" + text;
 	QLabel *note = new QLabel(text);
 	note->setWordWrap(true);

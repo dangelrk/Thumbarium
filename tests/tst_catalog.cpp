@@ -414,6 +414,8 @@ void TestCatalog::renamedFolder()
 	QVERIFY(FolderRecord::rename(mDB, medium, old, medium, "old", "new", result));
 	QCOMPARE(result, FolderRecord::NameChanged);
 	QCOMPARE(count("SELECT scanned FROM Medium"), 5);		// everything was read
+	QVERIFY(FolderRecord::rename(mDB, medium, old, medium, "old", "new", result));		// tried again after a lost connection
+	QCOMPARE(result, FolderRecord::NameChanged);
 
 	QVERIFY(mSource.rename("old", "new"));
 	ScanJob::Summary summary;

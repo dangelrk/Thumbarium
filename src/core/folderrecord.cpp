@@ -144,7 +144,16 @@ bool FolderRecord::rename(DataBase *db, DataBase::Id medium, DataBase::Id id, Da
 		query.addBindValue(before);
 		if(!query.exec()) return false;
 		result = (query.numRowsAffected() == 1) ? NameChanged : FolderGone;
-		if(result != NameChanged) return true;
+		if(result != NameChanged) {
+			// the connection may have been lost just after it was written, and this is the next try
+			query.prepare("SELECT 1 FROM Folder WHERE id = ? AND parent = ? AND name = ?");
+			query.addBindValue(id);
+			query.addBindValue(parent);
+			query.addBindValue(name);
+			if(!query.exec()) return false;
+			if(query.next()) result = NameChanged;
+			return true;
+		}
 
 		// What is not read yet would be looked for in a folder that may not have this name
 		// on the medium: without this time all folders are compared first

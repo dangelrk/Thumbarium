@@ -288,7 +288,7 @@ class ScanJob final : public Job
 		bool reconnect(DataBase &db);
 		bool isStillThere(DataBase &db);
 		void announce(const QString &step);
-		void rest(int ms);			// while nothing can be read
+		void rest(int ms);			// ends when cancelled
 		void showPace(JobProgress &state) const;
 
 		Result listFolders(DataBase &db);

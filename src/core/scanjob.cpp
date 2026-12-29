@@ -247,11 +247,7 @@ void ScanJob::announce(const QString &step)
 
 void ScanJob::rest(int ms)
 {
-	QElapsedTimer timer;
-
-	timer.start();
-	while((timer.elapsed() < ms) && !isCancelled()) msleep(100);
-	mPace.exclude(timer.elapsed());
+	for(int i = 0; (i < ms / 100) && !isCancelled(); i++) msleep(100);
 }
 
 void ScanJob::showPace(JobProgress &state) const
@@ -283,6 +279,8 @@ bool ScanJob::attempt(DataBase &db, bool writing, const Step &step)
 {
 	QElapsedTimer waiting;
 	for(int tries = 1;; tries++) {
+		QElapsedTimer lost;		// with the time that opening and locking take until they give up
+		lost.start();
 		if((!writing || (db.beginTransaction() && isStillThere(db))) && step() && (!writing || db.commit())) {
 			mBusy = false;
 			return true;
@@ -296,6 +294,7 @@ bool ScanJob::attempt(DataBase &db, bool writing, const Step &step)
 			announce(tr("Waiting until the catalog can be written"));
 			rest(1000);
 			tries = 0;
+			mPace.exclude(lost.elapsed());
 			continue;
 		}
 		// A lost connection has to be made anew, even if the file is there again.
@@ -306,6 +305,7 @@ bool ScanJob::attempt(DataBase &db, bool writing, const Step &step)
 			rest(1000);
 		}
 		if(!reconnect(db)) return false;
+		mPace.exclude(lost.elapsed());
 	}
 }
 

@@ -118,7 +118,6 @@ class MainWin::Hold
 		explicit Hold(MainWin *win) : mWin(win) { mWin->mHolds++; }
 		~Hold()
 		{
-			if(mWin.isNull()) return;
 			mWin->mHolds--;
 			QTimer::singleShot(0, mWin, &MainWin::startNext);
 		}
@@ -127,11 +126,12 @@ class MainWin::Hold
 		Hold &operator=(const Hold &) = delete;
 
 	private:
-		QPointer<MainWin> mWin;		// one may wait for something that is written
+		MainWin *mWin;
 };
 
 MainWin::~MainWin()
 {
+	mRenaming.reset();
 	const QList<Active> active = std::exchange(mActive, {});
 	for(const Active &one : active) one.job->cancel();
 	for(const Active &one : active) delete one.job;		// waits
@@ -652,7 +652,7 @@ void MainWin::updateActions()
 	mShowFailed->setEnabled(medium);
 	mJobs->setEnabled(open);
 	mEdit->setEnabled(medium && scans);		// a scan knows the medium by its number, not by its name
-	mRenameFolder->setEnabled(medium && idle && mTree->currentIndex().parent().parent().isValid());
+	mRenameFolder->setEnabled(medium && idle && (mRenaming == nullptr) && mTree->currentIndex().parent().parent().isValid());
 	mMediumStatistics->setEnabled(medium);
 	mRemove->setEnabled(medium && idle);
 	mImport->setEnabled(open && idle);
@@ -799,6 +799,8 @@ void MainWin::replaceCatalog(DataBase *db)
 	mUnreadableWin = nullptr;
 	mReaders.reset();
 	mWriting = 0;
+	mRenaming.reset();
+	mRenamed.reset();
 	mDB		 = db;
 	delete old;
 	if((old != nullptr) && ((db == nullptr) || (before != db->cipher().catalog()))) Cipher::forget(before);
@@ -2944,7 +2946,8 @@ void MainWin::editMedium()
 void MainWin::nameChanged(DataBase::Id medium, DataBase::Id folder, const QString &name, const std::shared_ptr<DuplicateChoice> &choice)
 {
 	mFoldersLoading = false;		// one that is on its way may be too old
-	mRenamed		= Renamed{folder, name, choice};
+	// one that still has to be saved is not lost, it knows folders by their numbers
+	mRenamed = Renamed{folder, name, ((choice == nullptr) && mRenamed.has_value()) ? mRenamed->choice : choice};
 	loadFolders();
 	loadUnfinished();
 	if((mUnreadableWin == nullptr) || !mUnreadableWin->isVisible() || !mUnreadableWin->shows(medium) || (mReaders == nullptr)) return;
@@ -2964,10 +2967,10 @@ void MainWin::nameChanged(DataBase::Id medium, DataBase::Id folder, const QStrin
 // Somebody has renamed it on the medium, or is about to. Only the catalog is changed.
 void MainWin::renameFolder()
 {
-	const auto hold = std::make_shared<Hold>(this);		// until it is written: a scan would look for the old name
+	const Hold hold(this);
 
 	const QModelIndex index = mTree->currentIndex();
-	if(!mActive.isEmpty() || !index.parent().parent().isValid() || !checkCatalog()) return;
+	if(!mActive.isEmpty() || (mRenaming != nullptr) || !index.parent().parent().isValid() || !checkCatalog()) return;
 	const DataBase::Id		medium = currentMedium(), folder = index.data(FolderModel::IdRole).toLongLong(), parent = index.parent().data(FolderModel::IdRole).toLongLong();
 	const FolderTreePointer tree   = mFolders->tree();
 	const QString			before = tree->nodes().at(tree->find(folder)).name;
@@ -2988,13 +2991,16 @@ void MainWin::renameFolder()
 		if(problem.isEmpty()) break;
 		QMessageBox::warning(this, dialog.windowTitle(), problem);
 	}
-	if(!mActive.isEmpty() || (mDB == nullptr)) return;
+	if(!mActive.isEmpty() || (mReaders == nullptr)) return;
 
 	const auto			  outcome = std::make_shared<FolderRecord::Renamed>(FolderRecord::FolderGone);
 	const QString		  file	  = mDB->file(), title = dialog.windowTitle();
 	const DuplicateChoice choice  = DuplicateChoice::load(file, *tree);		// remembers folders by their names
+	mRenaming = std::make_unique<Hold>(this);
+	updateActions();
 	write([=](DataBase &db) { return FolderRecord::rename(&db, medium, folder, parent, before, name, *outcome); }, [=](bool ok) {
-		Q_UNUSED(hold)
+		mRenaming.reset();
+		updateActions();
 		if(!ok) {
 			QMessageBox::critical(this, title, tr("The catalog cannot be written."));
 			return;

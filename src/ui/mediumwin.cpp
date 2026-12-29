@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSemaphore>
 #include <QThread>
 
 #include <atomic>
@@ -38,18 +39,24 @@ enum Outcome {
 	Taken,
 	Failed
 };
+// Cancelling counts until it is being written, not in between
+enum Phase {
+	Trying,
+	Writing,
+	Stopped
+};
 
 } // namespace
 
 // Not in the thread of the window: a scan may be writing just now, and that takes a while
-static Outcome write(const QString &catalog, const Change &change, const std::atomic<bool> &stopped)
+static Outcome write(const QString &catalog, const Change &change, std::atomic<int> &phase)
 {
 	DataBase db;
 
 	db.setFile(catalog);
 	db.setPatience(1000);
 	if(!db.init()) return Failed;
-	while(!stopped) {
+	while(phase != Stopped) {
 		if((!db.isOpen() && !db.open()) || !db.beginTransaction()) {
 			if(!db.isBusy()) return Failed;
 			QThread::msleep(50);
@@ -73,9 +80,15 @@ static Outcome write(const QString &catalog, const Change &change, const std::at
 		query.addBindValue(change.medium);
 		ok = ok && query.exec() && (!change.ownChanged || CatalogSettings::setOwnSelection(&db, change.medium, change.own)) && (!change.otherFiles || CatalogSettings::selectionChanged(&db, change.medium));
 		query.clear();
+		int trying = Trying;
+		if(ok && !phase.compare_exchange_strong(trying, Writing)) {
+			db.rollback();
+			break;
+		}
 		if(ok && db.commit()) return Written;
 		const bool busy = ok && db.isBusy();		// somebody is reading
 		db.rollback();
+		phase = Trying;
 		if(!busy) return Failed;
 	}
 	return Failed;
@@ -165,13 +178,23 @@ void MediumWin::accept()
 	change.otherFiles = mTypes->isEnabled() && (before.value_or(all) != own.value_or(all));
 
 	struct State {
-		std::atomic<bool> stopped{false};
-		Outcome			  outcome = Failed;
+		std::atomic<int> phase{Trying};
+		QSemaphore		 finished;
+		Outcome			 outcome = Failed;
 	};
-	const auto state = std::make_shared<State>();
-	if(!Background::run(this, tr("Writing to the catalog ..."), [state, change, file = mDB->file()] { state->outcome = write(file, change, state->stopped); })) {
-		state->stopped = true;		// the user can try again
-		return;
+	const auto	  state = std::make_shared<State>();
+	const QString text	= tr("Writing to the catalog ...");
+	bool		  ended = Background::run(this, text, [state, change, file = mDB->file()] {
+		 state->outcome = write(file, change, state->phase);
+		 state->finished.release();
+	 });
+	while(!ended) {
+		int trying = Trying;
+		if(state->phase.compare_exchange_strong(trying, Stopped)) return;		// nothing is changed, the user can try again
+		ended = Background::run(this, text, [state] {
+			state->finished.acquire();
+			state->finished.release();
+		});
 	}
 	if(state->outcome == Taken) {
 		taken();

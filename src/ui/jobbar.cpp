@@ -217,7 +217,7 @@ void JobBar::showProgress(Job *job, const JobProgress &state)
 	QStringList	  parts = {state.step};
 	double		  fraction = state.fraction;
 
-	if(!line->typeShown.isValid() || (line->typeShown.elapsed() > 2000) || (state.type == FileType::GT_UNKNOWN)) {
+	if(!line->typeShown.isValid() || (line->typeShown.elapsed() > 2000) || state.item.isEmpty()) {
 		if(line->type != state.type) line->typeShown.start();
 		line->type = state.type;
 	}

@@ -137,6 +137,7 @@ class MainWin : public QMainWindow
 			std::shared_ptr<DuplicateChoice> choice;	// null for a medium
 		};
 		std::optional<Renamed> mRenamed;
+		std::unique_ptr<Hold>  mRenaming;	// until a folder has its new name: a scan would look for the old one
 
 		// One for each purpose, so that nothing waits for something slow. The window
 		// itself uses mDB only when the user changes something.

@@ -265,6 +265,33 @@
         </message>
     </context>
     <context>
+        <name>DriveBox</name>
+        <message>
+            <source>Automatic</source>
+            <translation>Automatisch</translation>
+        </message>
+        <message>
+            <source>Hard disk</source>
+            <translation>Festplatte</translation>
+        </message>
+        <message>
+            <source>SSD</source>
+            <translation>SSD</translation>
+        </message>
+        <message>
+            <source>USB stick, memory card</source>
+            <translation>USB-Stick, Speicherkarte</translation>
+        </message>
+        <message>
+            <source>CD, DVD, Blu-ray</source>
+            <translation>CD, DVD, Blu-ray</translation>
+        </message>
+        <message>
+            <source>Several files at once are read faster from an SSD, but slower from a hard disk or a CD. What is behind a network drive or an encrypted one cannot be seen from here: unless the type of the medium tells it, &quot;Automatic&quot; takes it for a hard disk.</source>
+            <translation>Mehrere Dateien gleichzeitig liest eine SSD schneller, eine Festplatte oder CD aber langsamer. Was hinter einem Netzlaufwerk oder einem verschlüsselten Laufwerk steckt, ist von hier aus nicht zu sehen: Wenn es nicht der Typ des Mediums verrät, gilt es bei „Automatisch“ als Festplatte.</translation>
+        </message>
+    </context>
+    <context>
         <name>DuplicatesWin</name>
         <message>
             <source>Search for duplicates</source>
@@ -954,6 +981,14 @@
         <message>
             <source>How many files of this medium are worked on at once. By default it depends on the drive and the processor; more need more memory. A CD is always read by one, and on a hard disk only one reads while the others work on what it has read.</source>
             <translation>Wie viele Dateien dieses Mediums gleichzeitig bearbeitet werden. Normalerweise richtet es sich nach Laufwerk und Prozessor; mehr brauchen mehr Speicher. Eine CD liest immer nur einer, und auf einer Festplatte liest nur einer, während die anderen das Gelesene bearbeiten.</translation>
+        </message>
+        <message>
+            <source>If the medium is being read just now, another choice applies after &quot;Pause&quot; and &quot;Continue&quot;.</source>
+            <translation>Wird das Medium gerade gelesen, gilt eine andere Auswahl erst nach „Pause“ und „Fortsetzen“.</translation>
+        </message>
+        <message>
+            <source>Read from:</source>
+            <translation>Gelesen von:</translation>
         </message>
         <message>
             <source>Threads:</source>
@@ -2152,6 +2187,10 @@
             <translation>Typ:</translation>
         </message>
         <message>
+            <source>Read from:</source>
+            <translation>Gelesen von:</translation>
+        </message>
+        <message>
             <source>File types:</source>
             <translation>Dateitypen:</translation>
         </message>
@@ -2697,6 +2736,10 @@
         <message>
             <source>On a network drive a small hidden file is added to recognize it.</source>
             <translation>Auf einem Netzlaufwerk kommt eine kleine versteckte Datei dazu, an der es zu erkennen ist.</translation>
+        </message>
+        <message>
+            <source>Read from:</source>
+            <translation>Gelesen von:</translation>
         </message>
         <message>
             <source>File types:</source>

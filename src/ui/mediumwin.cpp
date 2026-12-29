@@ -4,6 +4,7 @@
 #include "mediumwin.h"
 
 #include "catalogsettings.h"
+#include "drivebox.h"
 #include "plaintext.h"
 #include "scanwin.h"
 #include "typeselector.h"
@@ -28,6 +29,9 @@ MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent, const Q
 	mType = ScanWin::createTypeBox();
 	mType->setCurrentIndex(loaded ? mType->findData(mFolder.getType()) : -1);		// -1: a type not to choose here, it stays
 
+	mDrive = DriveBox::create();
+	DriveBox::setKind(mDrive, DriveBox::remembered(mToken));
+
 	mTypes = new TypeSelector;
 	mTypes->setInherited(mDB->getSettings()->selection(), CatalogSettings::ownSelection(mDB, medium));
 	QLabel *note = new QLabel(tr("Another choice applies as soon as the medium is refreshed."));
@@ -44,6 +48,7 @@ MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent, const Q
 	layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	layout->addRow(tr("Name in the catalog:"), mName);
 	layout->addRow(tr("Type:"), mType);
+	layout->addRow(tr("Read from:"), mDrive);
 	layout->addRow(tr("File types:"), mTypes);
 	layout->addRow(note);
 	layout->addRow(buttons);
@@ -52,6 +57,11 @@ MediumWin::MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent, const Q
 QString MediumWin::name() const
 {
 	return mName->text().trimmed();
+}
+
+Drive::Kind MediumWin::drive() const
+{
+	return DriveBox::kind(mDrive);
 }
 
 QString MediumWin::token() const
@@ -89,5 +99,6 @@ void MediumWin::accept()
 		QMessageBox::critical(this, windowTitle(), tr("The catalog cannot be written."));
 		return;
 	}
+	DriveBox::remember(mToken, drive());
 	QDialog::accept();
 }

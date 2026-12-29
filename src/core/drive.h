@@ -7,9 +7,24 @@
 #include <QString>
 #include <QStringList>
 
+#include "folderrecord.h"
+
 // What a long reading needs to know of the drive and the computer
 namespace Drive
 {
+	enum Kind {
+		Automatic,
+		HardDisk,		// one reads, the others work on what it has read
+		Solid,			// many readers
+		Flash,			// a few readers
+		Optical			// one file after the other
+	};
+	Kind kindFrom(int value);		// Automatic if there is no such kind
+
+	// Never Automatic. "optical", "solid": what the system knows for certain, else the type
+	// of the medium in the catalog tells more. "chosen" wins, but a CD stays a CD.
+	Kind kindOf(Kind chosen, FolderRecord::Type medium, bool optical, bool solid);
+
 	// Heads have to move there, so that several readers only disturb each other.
 	// Also true if the system does not know, as with many USB cases.
 	bool isRotating(const QString &path);

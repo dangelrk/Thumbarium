@@ -20,6 +20,7 @@
 #include "passwordwin.h"
 #include "resample.h"
 #include "previewwin.h"
+#include "drivebox.h"
 #include "jobswin.h"
 #include "scanqueue.h"
 #include "scanwin.h"
@@ -2452,6 +2453,7 @@ void TestUi::queueIsRemembered()
 		QVERIFY(create(win, file));
 		ScanOrder order = orderFor(mDir.filePath("q1"), "Eins");
 		order.threads	= 1;
+		order.drive		= Drive::Flash;
 		win.enqueue(order);
 		win.enqueue(orderFor(mDir.filePath("q2"), "Zwei"));
 		answer(200, QMessageBox::Yes);
@@ -2463,11 +2465,29 @@ void TestUi::queueIsRemembered()
 	QVERIFY(open(win, file));
 	QCOMPARE(win.queue()->count(ScanOrder::Paused), 2);
 	QCOMPARE(win.queue()->orders().at(0).threads, 1);
+	QCOMPARE(win.queue()->orders().at(0).drive, Drive::Flash);
+	QCOMPARE(win.queue()->orders().at(1).drive, Drive::Automatic);
 	QVERIFY(win.findChild<JobsWin *>()->isVisible());
 	QTest::qWait(300);
 	QVERIFY(!win.findChild<JobBar *>()->isRunning());
 	win.findChild<JobsWin *>()->findChild<QPushButton *>("continueAll")->click();
 	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->count(ScanOrder::Done), 2, 60000);
+
+	// what was chosen applies to the next refresh as well, and is forgotten with the medium
+	const ScanOrder	   first  = win.queue()->orders().at(0);
+	const auto		   drive  = [&win] { return win.queue()->orders().constLast().drive; };
+	QCOMPARE(DriveBox::remembered(first.token), Drive::Flash);
+	win.findChild<JobsWin *>()->findChild<QPushButton *>("clear")->click();
+	QTreeView *tree = win.findChild<QTreeView *>();
+	QTRY_COMPARE(tree->model()->rowCount(tree->model()->index(0, 0)), 2);
+	tree->setCurrentIndex(tree->model()->index(0, 0, tree->model()->index(0, 0)));
+	QCOMPARE(tree->currentIndex().data(FolderModel::IdRole).toLongLong(), static_cast<qlonglong>(first.medium));
+	QVERIFY(QMetaObject::invokeMethod(&win, "refreshMedium"));
+	QTRY_COMPARE(win.queue()->orders().size(), 1);
+	QCOMPARE(drive(), Drive::Flash);
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->count(ScanOrder::Done), 1, 60000);
+	DriveBox::remember(first.token, Drive::Automatic);
+	QCOMPARE(DriveBox::remembered(first.token), Drive::Automatic);
 }
 
 // Media on different drives are read at the same time, those on the same one are not

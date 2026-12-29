@@ -43,11 +43,33 @@ static QString mediumType(const QString &path)
 }
 #endif
 
+Drive::Kind Drive::kindFrom(int value)
+{
+	return ((value > Automatic) && (value <= Optical)) ? static_cast<Kind>(value) : Automatic;
+}
+
+Drive::Kind Drive::kindOf(Kind chosen, FolderRecord::Type medium, bool optical, bool solid)
+{
+	if(optical)				return Optical;
+	if(chosen != Automatic) return chosen;
+	if(solid)				return Solid;
+
+	switch(medium) {
+		case FolderRecord::FR_CD:
+		case FolderRecord::FR_DVD:
+		case FolderRecord::FR_BD:	 return Optical;
+		case FolderRecord::FR_FLASH: return Flash;
+		// Also behind a network drive there is a disk, and nobody knows of which kind: with
+		// an SSD little is lost, with a hard disk several readers only disturb each other
+		default:					 return HardDisk;
+	}
+}
+
 bool Drive::isRotating(const QString &path)
 {
 #if defined(Q_OS_WIN)
 	QString volume = QString::fromUtf8(QStorageInfo(path).device());
-	if(!volume.startsWith("\\\\?\\Volume{")) return false;		// a network drive: its server copes with several readers
+	if(!volume.startsWith("\\\\?\\Volume{")) return false;		// a network drive, see kindOf()
 	if(volume.endsWith('\\')) volume.chop(1);
 
 	// without access rights, so that nobody has to be administrator

@@ -5,6 +5,7 @@
 
 #include "plaintext.h"
 #include "background.h"
+#include "drivebox.h"
 #include "appsettings.h"
 #include "icons.h"
 #include "mediumrecord.h"
@@ -31,6 +32,7 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent, const QStringList &taken) : QDia
 	mPath = new QLineEdit;
 	mName = new QLineEdit;
 	mType = createTypeBox();
+	mDrive = DriveBox::create();
 	QPushButton *choose = new QPushButton(Icons::get("folder-open"), tr("Choose ..."));
 	QHBoxLayout *line	= new QHBoxLayout;
 	line->addWidget(mPath);
@@ -54,6 +56,7 @@ ScanWin::ScanWin(DataBase *db, QWidget *parent, const QStringList &taken) : QDia
 	layout->addRow(tr("Drive or folder:"), line);
 	layout->addRow(tr("Name in the catalog:"), mName);
 	layout->addRow(tr("Type:"), mType);
+	layout->addRow(tr("Read from:"), mDrive);
 	layout->addRow(tr("File types:"), mTypes);
 	layout->addRow(mNothing);
 	layout->addRow(note);
@@ -104,6 +107,11 @@ QString ScanWin::name() const
 FolderRecord::Type ScanWin::type() const
 {
 	return static_cast<FolderRecord::Type>(mType->currentData().toInt());
+}
+
+Drive::Kind ScanWin::drive() const
+{
+	return DriveBox::kind(mDrive);
 }
 
 std::optional<TypeSelection> ScanWin::ownSelection() const

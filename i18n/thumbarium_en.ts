@@ -265,6 +265,33 @@
         </message>
     </context>
     <context>
+        <name>DriveBox</name>
+        <message>
+            <source>Automatic</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Hard disk</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>SSD</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>USB stick, memory card</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>CD, DVD, Blu-ray</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Several files at once are read faster from an SSD, but slower from a hard disk or a CD. What is behind a network drive or an encrypted one cannot be seen from here: unless the type of the medium tells it, &quot;Automatic&quot; takes it for a hard disk.</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>DuplicatesWin</name>
         <message>
             <source>Search for duplicates</source>
@@ -953,6 +980,14 @@
         </message>
         <message>
             <source>How many files of this medium are worked on at once. By default it depends on the drive and the processor; more need more memory. A CD is always read by one, and on a hard disk only one reads while the others work on what it has read.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>If the medium is being read just now, another choice applies after &quot;Pause&quot; and &quot;Continue&quot;.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Read from:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2152,6 +2187,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Read from:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>File types:</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2696,6 +2735,10 @@
         </message>
         <message>
             <source>On a network drive a small hidden file is added to recognize it.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Read from:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

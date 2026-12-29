@@ -7,6 +7,7 @@
 #include <QStringList>
 
 #include "database.h"
+#include "drive.h"
 #include "folderrecord.h"
 
 class QComboBox;
@@ -23,7 +24,8 @@ class MediumWin : public QDialog
 		// "taken": names of media that are still to be read
 		MediumWin(DataBase *db, DataBase::Id medium, QWidget *parent = nullptr, const QStringList &taken = {});
 
-		QString name() const;
+		QString		name() const;
+		Drive::Kind drive() const;
 
 		void accept() override;
 
@@ -34,6 +36,7 @@ class MediumWin : public QDialog
 		QStringList	 mTaken;
 		QLineEdit	*mName;
 		QComboBox	*mType;
+		QComboBox	*mDrive;
 		TypeSelector *mTypes;
 
 		QString token() const;

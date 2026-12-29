@@ -388,9 +388,8 @@ void ScanJob::lookAtDrive()
 	static QHash<QString, std::shared_ptr<QMutex>> drives;
 
 	mOptical  = mVolume.isOptical();
-	mRotating = !mOptical && Drive::isRotating(mPath);
 	mNetwork  = Drive::isNetwork(mPath);
-	mSolid	  = !mOptical && Drive::isSolid(mPath);
+	mKind	  = Drive::kindOf(mChosen, mType, mOptical, !mOptical && Drive::isSolid(mPath));
 
 	const QString				 disks = Drive::disks(mPath).join('|');
 	QMutexLocker				 lock(&mutex);
@@ -1390,9 +1389,10 @@ int ScanJob::mostThreads()
 int ScanJob::threads() const
 {
 	const int wanted = mThreads;
+	const int most	 = (mKind == Drive::Flash) ? 4 : ((mKind == Drive::Solid) && !mNetwork) ? 16 : 6;
 
-	if(mOptical) return 1;
-	return (wanted > 0) ? qMin(wanted, mostThreads()) : qBound(1, mostThreads() / mShare, mSolid ? 16 : 6);
+	if(mKind == Drive::Optical) return 1;
+	return (wanted > 0) ? qMin(wanted, mostThreads()) : qBound(1, mostThreads() / mShare, most);
 }
 
 // Step 3: previews and details of everything that is not read yet
@@ -1661,7 +1661,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 				claimed.insert(wanted, i);
 				return true;
 			};
-			if(mRotating) {
+			if(mKind == Drive::HardDisk) {
 				options.begin = [&] {
 					while(!mDrive->tryLock(100)) if(isCancelled()) return false;
 					begun();

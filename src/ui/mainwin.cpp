@@ -9,6 +9,7 @@
 #include "catalogjobs.h"
 #include "cdcatimporter.h"
 #include "drive.h"
+#include "drivebox.h"
 #include "entrydetail.h"
 #include "duplicateswin.h"
 #include "exportwin.h"
@@ -2233,6 +2234,7 @@ void MainWin::enqueue(const ScanOrder &order)
 		}
 		// Another order for the same medium takes its place, but not what was chosen before
 		wanted.threads	   = known->threads;
+		wanted.drive	   = known->drive;
 		wanted.retryFailed = wanted.retryFailed || known->retryFailed;
 		wanted.retryDamaged = wanted.retryDamaged || known->retryDamaged;
 		mQueue->remove(known->number);
@@ -2414,6 +2416,8 @@ void MainWin::startOrder(const ScanOrder &order)
 	job->setRetryDamaged(order.retryDamaged);
 	job->setContentOnly(order.contentOnly);
 	job->setThreads(order.threads);
+	job->setDrive(order.drive);
+	DriveBox::remember(token, order.drive);
 	// from now on it can be continued, even after a crash
 	connect(job, &ScanJob::entered, this, [this, job, number] {
 		const ScanOrder *known = mQueue->find(number);
@@ -2574,6 +2578,10 @@ void MainWin::showJobs()
 			mQueue->change(number, [threads](ScanOrder &changed) { changed.threads = threads; });
 			if(ScanJob *job = qobject_cast<ScanJob *>(jobOf(number))) job->setThreads(threads);
 		});
+		connect(mJobsWin, &JobsWin::driveChanged, this, [this](quint64 number, Drive::Kind kind) {
+			mQueue->change(number, [kind](ScanOrder &changed) { changed.drive = kind; });
+			if(const ScanOrder *order = mQueue->find(number)) DriveBox::remember(order->token, kind);
+		});
 	}
 	mJobsWin->show();
 	mJobsWin->raise();
@@ -2628,6 +2636,7 @@ void MainWin::addMedium()
 	order.name		= dialog.name();
 	order.path		= dialog.path();
 	order.type		= dialog.type();
+	order.drive		= dialog.drive();
 	order.selection = dialog.ownSelection();
 	if(!lookAt(order)) return;
 	enqueue(order);
@@ -2866,6 +2875,7 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	query.finish();
 	// the number may belong to another medium by now, the one that is shown is meant
 	if(!mFolders->tree()->token(medium).isEmpty()) order.token = mFolders->tree()->token(medium);
+	order.drive = DriveBox::remembered(order.token);
 	if(!lookAt(order)) return;
 	enqueue(order);
 }
@@ -2901,6 +2911,7 @@ void MainWin::editMedium()
 	MediumWin dialog(mDB, medium, this, mQueue->newNames());
 	if(!dialog.exec()) return;
 	mQueue->renameMedium(medium, dialog.name());
+	if(const ScanOrder *order = mQueue->ofMedium(medium)) mQueue->change(order->number, [kind = dialog.drive()](ScanOrder &changed) { changed.drive = kind; });
 	loadFolders();
 	loadUnfinished();
 }
@@ -2923,7 +2934,8 @@ void MainWin::removeMedium()
 	if(box.clickedButton() != remove) return;
 
 	RemoveJob *job = new RemoveJob(mDB->file(), medium, token, name);
-	connect(job, &RemoveJob::removed, this, [this, medium] {
+	connect(job, &RemoveJob::removed, this, [this, medium, token] {
+		DriveBox::remember(token, Drive::Automatic);
 		mQueue->removeMedium(medium);
 		loadFolders();
 	});

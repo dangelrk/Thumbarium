@@ -7,6 +7,7 @@
 
 #include "scanqueue.h"
 
+class QComboBox;
 class QPushButton;
 class QSpinBox;
 class QTreeWidget;
@@ -26,6 +27,7 @@ class JobsWin : public QDialog
 		void pauseRequested(quint64 number);		// 0: all
 		void continueRequested(quint64 number);
 		void threadsChanged(quint64 number, int threads);
+		void driveChanged(quint64 number, Drive::Kind kind);
 		void parallelChanged();
 		void unreadableRequested(quint64 number);
 
@@ -34,6 +36,7 @@ class JobsWin : public QDialog
 		QTreeWidget *mList;
 		QPushButton *mPause, *mContinue, *mRemove, *mUp, *mDown, *mPauseAll, *mContinueAll, *mClear, *mUnreadable;
 		QSpinBox	*mThreads, *mParallel;
+		QComboBox	*mDrive;
 
 		quint64 current() const;
 		void	fill();

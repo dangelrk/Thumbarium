@@ -27,6 +27,7 @@ class ScanWin : public QDialog
 		QString			   path() const;
 		QString			   name() const;
 		FolderRecord::Type type() const;
+		Drive::Kind		   drive() const;
 		std::optional<TypeSelection> ownSelection() const;		// none: that of the catalog
 
 		void accept() override;
@@ -44,6 +45,7 @@ class ScanWin : public QDialog
 		QLineEdit	*mPath;
 		QLineEdit	*mName;
 		QComboBox	*mType;
+		QComboBox	*mDrive;
 		TypeSelector *mTypes;
 		QLabel		*mNothing;		// no types are chosen
 		QPushButton *mStart;

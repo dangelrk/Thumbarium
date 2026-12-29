@@ -4,7 +4,9 @@
 #include "jobswin.h"
 
 #include "appsettings.h"
+#include "drivebox.h"
 
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -65,6 +67,10 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 	mThreads->setToolTip(tr("How many files of this medium are worked on at once. By default it depends on the drive and the processor; more need more memory. A CD is always read by one, and on a hard disk only one reads while the others work on what it has read."));
 	connect(mThreads, &QSpinBox::valueChanged, this, [this](int threads) { if(current() != 0) emit threadsChanged(current(), threads); });
 
+	mDrive = DriveBox::create();
+	mDrive->setToolTip(mDrive->toolTip() + "\n\n" + tr("If the medium is being read just now, another choice applies after \"Pause\" and \"Continue\"."));
+	connect(mDrive, &QComboBox::currentIndexChanged, this, [this] { if(current() != 0) emit driveChanged(current(), DriveBox::kind(mDrive)); });
+
 	mParallel = new QSpinBox;
 	mParallel->setObjectName("parallel");
 	mParallel->setRange(1, MostParallel);
@@ -78,6 +84,8 @@ JobsWin::JobsWin(ScanQueue *queue, QWidget *parent) : QDialog(parent), mQueue(qu
 	QHBoxLayout *one = new QHBoxLayout;
 	for(QPushButton *widget : {mPause, mContinue, mRemove, mUp, mDown, mUnreadable}) one->addWidget(widget);
 	one->addStretch();
+	one->addWidget(new QLabel(tr("Read from:")));
+	one->addWidget(mDrive);
 	one->addWidget(new QLabel(tr("Threads:")));
 	one->addWidget(mThreads);
 
@@ -169,7 +177,9 @@ void JobsWin::updateButtons()
 	mContinueAll->setEnabled(mQueue->count(ScanOrder::Paused) > 0);
 	mClear->setEnabled(mQueue->count(ScanOrder::Done) + mQueue->count(ScanOrder::Failed) > 0);
 
-	const QSignalBlocker block(mThreads);
+	const QSignalBlocker block(mThreads), blockDrive(mDrive);
+	mDrive->setEnabled(open);
+	DriveBox::setKind(mDrive, (order != nullptr) ? order->drive : Drive::Automatic);
 	mThreads->setEnabled(open);
 	mThreads->setValue((order != nullptr) ? order->threads : 0);
 }

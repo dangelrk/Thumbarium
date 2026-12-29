@@ -35,6 +35,7 @@ struct ScanOrder {
 	bool			retryDamaged = false;
 	bool			contentOnly = false;
 	int				threads		= 0;	// 0: as it suits the drive
+	Drive::Kind		drive		= Drive::Automatic;
 
 	// where it is now, not remembered
 	QStringList		disks;				// empty: nobody has looked yet

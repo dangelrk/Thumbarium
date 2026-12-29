@@ -4,6 +4,7 @@
 #pragma once
 
 #include "catalogsettings.h"
+#include "drive.h"
 #include "folderlisting.h"
 #include "folderrecord.h"
 #include "job.h"
@@ -114,6 +115,8 @@ class ScanJob final : public Job
 		// also while it runs. A CD always has one reader.
 		void setThreads(int threads) { mThreads = threads; }
 		static int mostThreads();
+		// What the medium is read from, before the start
+		void setDrive(Drive::Kind kind) { mChosen = kind; }
 		// So many media are read right now, they share the processor. From any thread.
 		void setShare(int jobs) { mShare = qMax(1, jobs); }
 
@@ -240,9 +243,10 @@ class ScanJob final : public Job
 		TypeSelection	   mSelection;		// files that go into the catalog
 		std::optional<TypeSelection> mOwnSelection;
 		bool			   mOptical	 = false;
-		bool			   mRotating = false;
+		Drive::Kind		   mChosen	 = Drive::Automatic;
+		Drive::Kind		   mKind	 = Drive::HardDisk;		// never Automatic
 		bool			   mNetwork	 = false;
-		std::shared_ptr<QMutex> mDrive;		// one reader at a time on a rotating disk, of all jobs
+		std::shared_ptr<QMutex> mDrive;		// one reader at a time on a hard disk, of all jobs
 		bool			   mInCatalog = false;	// the medium is there for certain
 		QString			   mToken;				// tells it from another medium with the same number
 		bool			   mGone = false;		// another program removed it from the catalog
@@ -251,7 +255,6 @@ class ScanJob final : public Job
 		bool			   mContentOnly = false;
 		bool			   mPatient		= false;
 		bool			   mListed		= false;
-		bool			   mSolid		= false;
 		int				   mStoreInterval = 2000;
 		std::atomic<int>   mThreads{0};
 		std::atomic<int>   mShare{1};

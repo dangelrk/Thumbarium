@@ -55,6 +55,8 @@ class TestCatalog : public QObject
 		void scan();
 		void albumCover();
 		void smallPhotosFromBefore();
+		void driveKinds_data();
+		void driveKinds();
 		void filmRecords();
 		void copiesThatStay();
 		void olderCatalog();
@@ -382,6 +384,50 @@ void TestCatalog::smallPhotosFromBefore()
 	QCOMPARE(run(rest), Job::Succeeded);
 	QCOMPARE(count("SELECT status FROM Entry"), 0);
 	QCOMPARE(count("SELECT count(*) FROM Preview"), 2);
+}
+
+void TestCatalog::driveKinds_data()
+{
+	QTest::addColumn<int>("chosen");
+	QTest::addColumn<int>("medium");
+	QTest::addColumn<bool>("optical");
+	QTest::addColumn<bool>("solid");
+	QTest::addColumn<int>("kind");
+
+	const auto add = [](const char *name, Drive::Kind chosen, FolderRecord::Type medium, bool optical, bool solid, Drive::Kind kind) {
+		QTest::newRow(name) << static_cast<int>(chosen) << static_cast<int>(medium) << optical << solid << static_cast<int>(kind);
+	};
+	add("nobody knows", Drive::Automatic, FolderRecord::FR_FOLDER, false, false, Drive::HardDisk);
+	add("network", Drive::Automatic, FolderRecord::FR_NETWORK, false, false, Drive::HardDisk);
+	add("disk", Drive::Automatic, FolderRecord::FR_HDD, false, false, Drive::HardDisk);
+	add("stick", Drive::Automatic, FolderRecord::FR_FLASH, false, false, Drive::Flash);
+	add("CD", Drive::Automatic, FolderRecord::FR_CD, false, false, Drive::Optical);
+	add("DVD", Drive::Automatic, FolderRecord::FR_DVD, false, false, Drive::Optical);
+	add("Blu-ray", Drive::Automatic, FolderRecord::FR_BD, false, false, Drive::Optical);
+	add("CD copied to an SSD", Drive::Automatic, FolderRecord::FR_CD, false, true, Drive::Solid);
+	add("SSD in the network", Drive::Solid, FolderRecord::FR_NETWORK, false, false, Drive::Solid);
+	add("chosen against the type", Drive::HardDisk, FolderRecord::FR_CD, false, true, Drive::HardDisk);
+	add("chosen stick", Drive::Flash, FolderRecord::FR_NETWORK, false, false, Drive::Flash);
+	add("a CD stays one", Drive::Solid, FolderRecord::FR_HDD, true, false, Drive::Optical);
+}
+
+void TestCatalog::driveKinds()
+{
+	QFETCH(int, chosen);
+	QFETCH(int, medium);
+	QFETCH(bool, optical);
+	QFETCH(bool, solid);
+	QFETCH(int, kind);
+
+	QCOMPARE(static_cast<int>(Drive::kindOf(Drive::kindFrom(chosen), static_cast<FolderRecord::Type>(medium), optical, solid)), kind);
+	QCOMPARE(Drive::kindFrom(99), Drive::Automatic);
+
+	// with each of them everything is read
+	for(int i = 0; i < 8; i++) addPhoto(QString("%1.jpg").arg(i), i);
+	ScanJob job(mFile, mSource.path(), "M", static_cast<FolderRecord::Type>(medium));
+	job.setDrive(static_cast<Drive::Kind>(chosen));
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 8);
 }
 
 // What names say about films came later: it is added once, and older programs may go on

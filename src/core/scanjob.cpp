@@ -180,6 +180,7 @@ Job::Result ScanJob::work()
 		Result res = listFolders(db);
 		if(res == Succeeded) res = updateCatalog(db);
 		if(res != Succeeded) return res;
+		mCompared = true;
 	}
 
 	mListed = true;
@@ -1282,10 +1283,12 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 
 	query.prepare("UPDATE Entry SET status = ?, error = ?, fingerprint = ?, generictype = ? WHERE id = ? AND folder = ? AND filename = ?");
 	// A disk that delivers only a part may do better next time: without fingerprint it
-	// is read again then. A CD with scratches does not.
+	// is read again then. A CD with scratches does not. In any case the user has to know,
+	// even if there is a picture.
 	const bool partly = result.ok && result.unread && !mOptical;
-	query.addBindValue((!result.ok || partly) ? EntryRecord::ES_FAILED : EntryRecord::ES_OK);
-	query.addBindValue(partly ? QVariant(tr("Only a part of the file could be read")) : result.ok ? QVariant() : QVariant(result.error));
+	query.addBindValue(result.hasProblem() ? EntryRecord::ES_FAILED : EntryRecord::ES_OK);
+	query.addBindValue(!result.ok ? QVariant(result.error) : result.unread ? QVariant(tr("Only a part of the file could be read"))
+					   : result.tooSlow ? QVariant(tr("Reading took too long, some pictures or details may be missing")) : QVariant());
 	query.addBindValue((result.fingerprint.isEmpty() || partly || (result.unread && !result.ok)) ? QVariant() : QVariant(db.cipher().hash(result.fingerprint)));
 	query.addBindValue(static_cast<int>(result.fingerprint.isEmpty() && !result.ok ? task.type : result.type));
 	query.addBindValue(task.id);
@@ -1731,9 +1734,10 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			// only some of its pictures
 			if(isCancelled()) return;
 			if(timedOut && !result.ok) result.error = tr("Reading took too long");
+			result.tooSlow = timedOut;
 
 			QMutexLocker lock(&mutex);
-			if(!result.ok) errors++;
+			if(result.hasProblem()) errors++;
 			results[i]	= result;
 			measured[i] = {tasks.at(i).counted, tasks.at(i).size, held, sinceBegun.elapsed() - waited};
 			finished[i] = true;
@@ -1778,7 +1782,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			done	   += size;
 			count--;
 			mState.count++;
-			if(!result.ok) {
+			if(result.hasProblem()) {
 				errors--;
 				mState.errors++;
 			}
@@ -1826,7 +1830,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 		again << i;
 		finished[i] = false;
 		effortDone -= Pace::effort(tasks.at(i).type);
-		if(!result.ok) errors--;
+		if(result.hasProblem()) errors--;
 		count--;
 	}
 	if(!again.isEmpty()) {
@@ -1850,6 +1854,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 	for(qsizetype i = 0; i < tasks.size(); i++) {
 		if(!finished.at(i) || results.at(i).coverKey.isEmpty() || mCovers.contains({tasks.at(i).folder, cipher.hash(results.at(i).coverKey)})) continue;
 		finished[i] = false;
+		if(results.at(i).hasProblem()) errors--;
 		count--;
 		effortDone -= Pace::effort(tasks.at(i).type);
 	}

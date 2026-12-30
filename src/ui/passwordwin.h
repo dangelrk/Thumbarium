@@ -30,6 +30,9 @@ class PasswordWin : public QDialog
 	private slots:
 		void check();
 
+	protected:
+		void showEvent(QShowEvent *event) override;
+
 	private:
 		Mode		 mMode;
 		QCheckBox	*mEncrypt = nullptr;

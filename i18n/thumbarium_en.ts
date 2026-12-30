@@ -2784,6 +2784,10 @@ Name of the folder on the medium:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Reading took too long, some pictures or details may be missing</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Previews and details</source>
             <translation type="unfinished"></translation>
         </message>

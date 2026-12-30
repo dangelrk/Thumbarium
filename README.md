@@ -27,7 +27,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
   Datei, die gerade gelesen wird, und die Zahl der Threads lässt sich je Auftrag einstellen
 - ob hinter einem Laufwerk eine Festplatte, SSD, ein USB-Stick oder eine CD steckt, lässt sich
   angeben: Danach richtet sich, wie viele Dateien gleichzeitig gelesen werden
-- nach dem Einlesen eine Liste der Dateien, die sich nicht lesen ließen, mit dem Grund;
+- nach dem Einlesen eine Liste der Dateien, die sich nicht lesen ließen, mit dem Grund, auch wenn
+  nur ein Teil fehlt. Sie erscheint nach einem Neustart wieder, bis man sie geschlossen hat;
   beim Auffrischen versucht Thumbarium sie erneut
 - alles in einer einzigen Katalogdatei (`*.thumbarium`, SQLite), die man
   kopieren und mitnehmen kann

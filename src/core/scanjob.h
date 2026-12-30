@@ -137,6 +137,7 @@ class ScanJob final : public Job
 		int			   retriedFiles() const { return mRetried; }		// could not be read before, and were tried again
 		DataBase::Id   medium() const { return mMedium; }		// also after entered()
 		const QString &token() const { return mToken; }			// the same
+		bool		   isCompared() const { return mCompared; }	// all folders were listed, see Summary::unreadable
 		bool		   isListed() const { return mListed; }		// only content was missing in the end
 
 		// Before a file or its picture is removed: others may show it, too
@@ -263,6 +264,7 @@ class ScanJob final : public Job
 		bool			   mTaken = false;		// another program used the name meanwhile
 		bool			   mContentOnly = false;
 		bool			   mPatient		= false;
+		bool			   mCompared	= false;
 		bool			   mListed		= false;
 		int				   mStoreInterval = 2000;
 		std::atomic<int>   mThreads{0};

@@ -26,6 +26,7 @@
 #include "previewwin.h"
 #include "jobswin.h"
 #include "scanqueue.h"
+#include "scanreport.h"
 #include "scanwin.h"
 #include "settingswin.h"
 #include "statisticswin.h"
@@ -781,6 +782,7 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	loadFolders(true);
 	loadFileTypes();
 	loadUnfinished();
+	showUnseen();
 	updateActions();
 	if(mQueue->orders().size() > 1) showJobs();		// remembered from the last time
 
@@ -2480,8 +2482,8 @@ void MainWin::startOrder(const ScanOrder &order)
 		const auto		&summary = job->summary();
 		const ScanOrder *done	 = mQueue->find(number);		// also what was found before it was paused
 		if(mCloseAfterJob) return;
-		if((job->result() == Job::Succeeded) && ((((done != nullptr) ? done->failed : job->failedFiles()) > 0) || (isNew && !summary.unreadable.isEmpty()) || ((mUnreadableWin != nullptr) && mUnreadableWin->isVisible()))) {
-			showUnreadable(job->medium(), called(), summary.unreadable, false);
+		if((job->result() == Job::Succeeded) && ((((done != nullptr) ? done->failed : job->failedFiles()) > 0) || ScanReport::isUnseen(job->token()) || ((mUnreadableWin != nullptr) && mUnreadableWin->isVisible()))) {
+			showUnreadable(job->medium(), called(), job->token(), false);
 		}
 		if(!isNew) {
 			if(*choose) QTimer::singleShot(0, this, [this, medium, name = called(), retry] { refresh(medium, name, retry, true); });
@@ -2528,6 +2530,10 @@ bool MainWin::orderFinished(const Active &active)
 	}
 	// or it would be offered to be continued until the catalog was looked through again
 	if(job->result() == Job::Succeeded) mUnfinished.removeIf([job](const Unfinished &medium) { return medium.medium == job->medium(); });
+	// Remembered until somebody has seen it. What was found before a pause or before the
+	// program ended is only in the catalog: after the first time it is looked for there.
+	if(job->isCompared()) ScanReport::setFolders(job->token(), job->summary().unreadable);
+	if((job->result() == Job::Succeeded) && (isNew || order->contentOnly || (order->failed + job->failedFiles() > 0) || !ScanReport::folders(job->token()).isEmpty())) ScanReport::setUnseen(job->token(), true);
 	mQueue->change(number, [&](ScanOrder &changed) {
 		changed.disks.clear();
 		changed.failed = qMax(0, changed.failed - job->retriedFiles()) + job->failedFiles();		// nobody is counted twice
@@ -2591,7 +2597,7 @@ void MainWin::showJobs()
 		connect(mJobsWin, &JobsWin::continueRequested, this, &MainWin::continueOrder);
 		connect(mJobsWin, &JobsWin::unreadableRequested, this, [this](quint64 number) {
 			const ScanOrder *order = mQueue->find(number);
-			if((order != nullptr) && (order->medium != 0)) showUnreadable(order->medium, order->name, {}, true);
+			if((order != nullptr) && (order->medium != 0)) showUnreadable(order->medium, order->name, order->token, true);
 		});
 		connect(mJobsWin, &JobsWin::parallelChanged, this, &MainWin::startNext);
 		connect(mJobsWin, &JobsWin::threadsChanged, this, [this](quint64 number, int threads) {
@@ -2641,7 +2647,10 @@ void MainWin::closeEvent(QCloseEvent *event)
 	settings.setValue("keepTogether", mTogether->isChecked());
 	settings.setValue("enlargePreview", mEnlarge->isChecked());
 	if(mJobsWin != nullptr) mJobsWin->close();
-	if(mUnreadableWin != nullptr) mUnreadableWin->close();
+	if(mUnreadableWin != nullptr) {
+		disconnect(mUnreadableWin, &UnreadableWin::seen, this, nullptr);		// not closed by the user
+		mUnreadableWin->close();
+	}
 	mQueue->setAll(ScanOrder::Waiting, ScanOrder::Paused);		// nothing starts any more, they are remembered
 	event->accept();
 }
@@ -2791,38 +2800,61 @@ void MainWin::showMediumUnreadable()
 {
 	QString			   name;
 	const DataBase::Id medium = currentMedium(&name);
-	if(medium != FolderRecord::TopLevel) showUnreadable(medium, name, {}, true);
+	if(medium != FolderRecord::TopLevel) showUnreadable(medium, name, mFolders->tree()->token(medium), true);
 }
 
 // Not a dialog that has to be closed first: other media may still be read
-void MainWin::showUnreadable(DataBase::Id medium, const QString &name, const QStringList &folders, bool asked)
+void MainWin::showUnreadable(DataBase::Id medium, const QString &name, const QString &token, bool asked)
 {
 	if(mReaders == nullptr) return;
-	if(asked) openUnreadable(medium, name, folders, true);
+	if(asked) openUnreadable(medium, name, token, true);
 
-	mReaders->slow.add([this, medium, name, folders, asked](const CatalogReader::Reading &reading) {
+	mReaders->slow.add([this, medium, name, token, asked](const CatalogReader::Reading &reading) {
 		UnreadableWin::Files files;
 		if(!UnreadableWin::load(reading.db, medium, files)) return false;
-		reading.deliver([this, medium, name, folders, asked, files] {
-			// all may have been read after all
-			if(!asked && (!files.files.isEmpty() || !folders.isEmpty())) openUnreadable(medium, name, folders, false);
+		reading.deliver([this, medium, name, token, asked, files] {
+			const QStringList folders = ScanReport::folders(token);
+			if(files.files.isEmpty() && folders.isEmpty()) ScanReport::setUnseen(token, false);		// all may have been read after all
+			else if(!asked) openUnreadable(medium, name, token, false);
 			if(mUnreadableWin != nullptr) mUnreadableWin->setFiles(medium, files, folders);
 		});
 		return true;
-	}, [this, medium, name, folders, asked] {
-		if(!asked) openUnreadable(medium, name, folders, false);
+	}, [this, medium, name, token, asked] {
+		if(!asked) openUnreadable(medium, name, token, false);
 		if(mUnreadableWin != nullptr) mUnreadableWin->setFailed(medium);
 	});
 }
 
-void MainWin::openUnreadable(DataBase::Id medium, const QString &name, const QStringList &folders, bool asked)
+// Somebody closed the program, or the computer was started again, before anybody looked
+void MainWin::showUnseen()
+{
+	const QStringList tokens = ScanReport::unseen();
+	if(tokens.isEmpty() || (mReaders == nullptr)) return;
+
+	mReaders->slow.add([this, tokens](const CatalogReader::Reading &reading) {
+		struct Found {
+			DataBase::Id medium;
+			QString		 name, token;
+		};
+		QList<Found> media;
+		QSqlQuery	 query = reading.db.newQuery();
+		if(!query.exec("SELECT f.id, f.name, f.token FROM Medium m JOIN Folder f ON f.id = m.folder")) return false;
+		while(query.next()) if(tokens.contains(query.value(2).toString())) media << Found{query.value(0).toLongLong(), query.value(1).toString(), query.value(2).toString()};
+		if(query.lastError().isValid()) return false;
+		reading.deliver([this, media] { for(const Found &one : media) showUnreadable(one.medium, one.name, one.token, false); });
+		return true;
+	});
+}
+
+void MainWin::openUnreadable(DataBase::Id medium, const QString &name, const QString &token, bool asked)
 {
 	if(mUnreadableWin == nullptr) {
 		mUnreadableWin = new UnreadableWin(this);
 		mUnreadableWin->setObjectName("unreadableWindow");
+		connect(mUnreadableWin, &UnreadableWin::seen, this, [](const QStringList &tokens) { for(const QString &token : tokens) ScanReport::setUnseen(token, false); });
 	}
 	if(!mUnreadableWin->isVisible() || asked) mUnreadableWin->clear();
-	mUnreadableWin->add(medium, name, folders);
+	mUnreadableWin->add(medium, name, token, ScanReport::folders(token));
 
 	// it must not take away the keyboard while somebody types
 	mUnreadableWin->setAttribute(Qt::WA_ShowWithoutActivating, !asked);
@@ -2952,14 +2984,14 @@ void MainWin::nameChanged(DataBase::Id medium, DataBase::Id folder, const QStrin
 	loadUnfinished();
 	if((mUnreadableWin == nullptr) || !mUnreadableWin->isVisible() || !mUnreadableWin->shows(medium) || (mReaders == nullptr)) return;
 
-	const QStringList folders = mUnreadableWin->folders(medium);
-	mReaders->slow.add([this, medium, folders](const CatalogReader::Reading &reading) {
+	const QString token = mUnreadableWin->token(medium);
+	mReaders->slow.add([this, medium, token](const CatalogReader::Reading &reading) {
 		QSqlQuery query = reading.db.newQuery();
 		query.prepare("SELECT name FROM Folder WHERE id = ?");
 		query.addBindValue(medium);
 		if(!query.exec() || !query.next()) return false;
 		const QString name = query.value(0).toString();
-		reading.deliver([this, medium, folders, name] { showUnreadable(medium, name, folders, false); });
+		reading.deliver([this, medium, token, name] { showUnreadable(medium, name, token, false); });
 		return true;
 	});
 }
@@ -3039,6 +3071,7 @@ void MainWin::removeMedium()
 	RemoveJob *job = new RemoveJob(mDB->file(), medium, token, name);
 	connect(job, &RemoveJob::removed, this, [this, medium, token] {
 		DriveBox::remember(token, Drive::Automatic);
+		ScanReport::forget(token);
 		mQueue->removeMedium(medium);
 		loadFolders();
 	});

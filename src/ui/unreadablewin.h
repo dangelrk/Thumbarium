@@ -35,11 +35,14 @@ class UnreadableWin : public QDialog
 		static bool load(DataBase &db, DataBase::Id medium, Files &files);
 
 		void clear();
-		void add(DataBase::Id medium, const QString &name, const QStringList &folders);		// "folders": without access
+		void add(DataBase::Id medium, const QString &name, const QString &token, const QStringList &folders);		// "folders": without access
 		void setFiles(DataBase::Id medium, const Files &files, const QStringList &folders);
-		bool		shows(DataBase::Id medium) const;
-		QStringList folders(DataBase::Id medium) const;		// without access
+		bool	shows(DataBase::Id medium) const;
+		QString token(DataBase::Id medium) const;
 		void setFailed(DataBase::Id medium);		// the catalog could not be read
+
+	signals:
+		void seen(const QStringList &tokens);		// closed, after it had shown all of these media
 
 	private:
 		enum State {
@@ -50,6 +53,7 @@ class UnreadableWin : public QDialog
 		struct Medium {
 			DataBase::Id id = 0;
 			QString		 name;
+			QString		 token;
 			QStringList	 folders;
 			Files		 files;
 			State		 state = Loading;

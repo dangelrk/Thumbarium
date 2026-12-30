@@ -102,6 +102,7 @@ class TestCatalog : public QObject
 		void scanRefusesDuplicateName();
 		void cancelAndResume();
 		void crashedFiles();
+		void partlyRead();
 		void refresh();
 		void chosenThumbSurvives();
 		void refreshKeepsMissing();
@@ -2062,6 +2063,28 @@ void TestCatalog::crashedFiles()
 	count("UPDATE Entry SET status = 4, fingerprint = NULL");
 	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0 AND length(fingerprint) > 0"), 2);
+}
+
+// The drive does not deliver the end of a film: there are pictures, but the user has to know
+void TestCatalog::partlyRead()
+{
+#ifdef Q_OS_WIN
+	const QString path = mSource.filePath("half.avi");
+	QVERIFY(TestFiles::write(path, TestFiles::avi(640, 360, 400, 5)));
+	const qint64 size = QFileInfo(path).size();
+	const HANDLE file = CreateFileW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(path).utf16()), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+	QVERIFY(file != INVALID_HANDLE_VALUE);
+	const auto closed = qScopeGuard([file] { CloseHandle(file); });
+	QVERIFY(LockFile(file, static_cast<DWORD>(size / 2), 0, static_cast<DWORD>(size / 4), 0));
+
+	ScanJob job(mFile, mSource.path(), "Halb", FolderRecord::FR_HDD);
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 3 AND error IS NOT NULL"), 1);
+	QVERIFY(count("SELECT count(*) FROM Preview") > 0);
+	QCOMPARE(job.failedFiles(), 1);		// it was in the catalog, but nobody was told
+#else
+	QSKIP("Only Windows can lock a part of a file");
+#endif
 }
 
 // Another program, or another computer, holds the catalog for a while

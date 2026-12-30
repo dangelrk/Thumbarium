@@ -53,7 +53,12 @@ UnreadableWin::UnreadableWin(QWidget *parent) : QDialog(parent)
 	layout->addWidget(buttons);
 	resize(900, 360);
 	restoreGeometry(AppSettings().value("unreadableGeometry").toByteArray());
-	connect(this, &QDialog::finished, this, [this] { AppSettings().setValue("unreadableGeometry", saveGeometry()); });
+	connect(this, &QDialog::finished, this, [this] {
+		AppSettings().setValue("unreadableGeometry", saveGeometry());
+		QStringList tokens;
+		for(const Medium &medium : std::as_const(mMedia)) if(medium.state == Loaded) tokens << medium.token;
+		emit seen(tokens);
+	});
 }
 
 bool UnreadableWin::load(DataBase &db, DataBase::Id medium, Files &files)
@@ -112,12 +117,13 @@ void UnreadableWin::clear()
 	fill();
 }
 
-void UnreadableWin::add(DataBase::Id medium, const QString &name, const QStringList &folders)
+void UnreadableWin::add(DataBase::Id medium, const QString &name, const QString &token, const QStringList &folders)
 {
 	mMedia.removeIf([medium](const Medium &known) { return known.id == medium; });
 	Medium added;
 	added.id	  = medium;
 	added.name	  = name;
+	added.token	  = token;
 	added.folders = folders;
 	mMedia << added;
 	fill();
@@ -139,10 +145,10 @@ bool UnreadableWin::shows(DataBase::Id medium) const
 	return std::any_of(mMedia.cbegin(), mMedia.cend(), [medium](const Medium &known) { return known.id == medium; });
 }
 
-QStringList UnreadableWin::folders(DataBase::Id medium) const
+QString UnreadableWin::token(DataBase::Id medium) const
 {
-	for(const Medium &known : mMedia) if(known.id == medium) return known.folders;
-	return QStringList();
+	for(const Medium &known : mMedia) if(known.id == medium) return known.token;
+	return QString();
 }
 
 void UnreadableWin::setFailed(DataBase::Id medium)

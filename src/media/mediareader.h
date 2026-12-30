@@ -90,6 +90,9 @@ struct MediaResult {
 	void set(const QString &field, const QString &value) { if(!value.isEmpty()) extra[field] = value.simplified().left(1000); }
 
 	bool				 unread = false;	// the drive did not deliver everything, the file may be fine
+	bool				 tooSlow = false;	// it was given up before the end, some pictures may be missing
+
+	bool hasProblem() const { return !ok || unread || tooSlow; }		// something the user has to know
 };
 
 // returns true as soon as reading should stop (cancelled or timed out)

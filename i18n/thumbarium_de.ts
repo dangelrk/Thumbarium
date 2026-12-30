@@ -2786,6 +2786,10 @@ Name des Ordners auf dem Medium:</translation>
             <translation>Nur ein Teil der Datei war lesbar</translation>
         </message>
         <message>
+            <source>Reading took too long, some pictures or details may be missing</source>
+            <translation>Das Lesen hat zu lange gedauert, Bilder oder Angaben können fehlen</translation>
+        </message>
+        <message>
             <source>Previews and details</source>
             <translation>Vorschauen und Details</translation>
         </message>

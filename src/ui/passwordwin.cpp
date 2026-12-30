@@ -71,6 +71,15 @@ PasswordWin::PasswordWin(Mode mode, QWidget *parent) : QDialog(parent), mMode(mo
 	check();
 }
 
+// The first size of a window does not consider how high long texts get: they would be cut off
+void PasswordWin::showEvent(QShowEvent *event)
+{
+	const int needed = layout()->totalHeightForWidth(width());
+
+	QDialog::showEvent(event);
+	setMinimumSize(width(), needed);
+}
+
 QString PasswordWin::oldPassword() const
 {
 	return (mOld != nullptr) ? mOld->text() : QString();

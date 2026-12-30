@@ -23,6 +23,7 @@
 #include "drivebox.h"
 #include "jobswin.h"
 #include "scanqueue.h"
+#include "scanreport.h"
 #include "scanwin.h"
 #include "settingswin.h"
 #include "statisticswin.h"
@@ -41,6 +42,7 @@
 #include <QPushButton>
 #include <QAbstractButton>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QListView>
 #include <QScrollBar>
@@ -130,6 +132,7 @@ class TestUi : public QObject
 		void parallelMedia();
 		void missingMedium();
 		void unreadableList();
+		void unseenProblems();
 		void menuKeys();
 		void waitsForDialogs();
 		void otherDiscSameDrive();
@@ -1020,7 +1023,7 @@ void TestUi::password()
 	QVERIFY(window.password().isEmpty());
 	const QLabel *hint = window.findChild<QLabel *>("notEncrypted");
 	QVERIFY((hint != nullptr) && hint->isVisible());
-	QVERIFY(hint->height() >= hint->heightForWidth(hint->width()));		// all of it can be read
+	QVERIFY2(hint->height() >= hint->heightForWidth(hint->width()), qPrintable(QString("%1 < %2, width %3, window %4 x %5, wanted %6").arg(hint->height()).arg(hint->heightForWidth(hint->width())).arg(hint->width()).arg(window.width()).arg(window.height()).arg(window.layout()->totalHeightForWidth(window.width()))));		// all of it can be read
 	QVERIFY(PasswordWin(PasswordWin::Change).findChild<QLabel *>("notEncrypted") == nullptr);
 	window.findChild<QCheckBox *>()->setChecked(true);
 	shot(&window, "20-password");
@@ -2764,6 +2767,55 @@ void TestUi::unreadableList()
 	QTRY_COMPARE(files->topLevelItemCount(), 1);
 	QCOMPARE(files->topLevelItem(0)->text(0), QString("bad.pdf"));
 	QVERIFY(files->topLevelItem(0)->text(1) != "old");
+}
+
+// Nobody was there when it was done: it is shown the next time, until somebody closes it
+void TestUi::unseenProblems()
+{
+	QDir source(mDir.filePath("unseen"));
+	QVERIFY(source.mkpath("."));
+	QVERIFY(TestFiles::write(source.filePath("good.pdf"), TestFiles::pdf(2, 300, 400)));
+	QVERIFY(TestFiles::write(source.filePath("bad.pdf"), "nothing"));
+	const QString catalog = mDir.filePath("unseen.thumbarium");
+	QString		  token;
+	{
+		MainWin win;
+		show(win);
+		QVERIFY(create(win, catalog));
+		win.enqueue(orderFor(source.path(), "Nachts"));
+		QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
+		token = win.queue()->orders().at(0).token;
+		QTRY_VERIFY((win.findChild<UnreadableWin *>() != nullptr) && win.findChild<UnreadableWin *>()->isVisible());
+		QVERIFY(ScanReport::isUnseen(token));
+		win.close();			// that is not the user who has looked at it
+		QTRY_VERIFY(!win.isVisible());
+	}
+	QVERIFY(ScanReport::isUnseen(token));
+	ScanReport::setFolders(token, {"locked/away"});		// is not in the catalog
+	{
+		MainWin win;
+		show(win);
+		QVERIFY(open(win, catalog));
+		QTRY_VERIFY((win.findChild<UnreadableWin *>() != nullptr) && win.findChild<UnreadableWin *>()->isVisible());
+		UnreadableWin *window = win.findChild<UnreadableWin *>();
+		QTreeWidget	  *files  = window->findChild<QTreeWidget *>("files");
+		QTRY_COMPARE(files->topLevelItemCount(), 2);
+		QVERIFY(files->topLevelItem(0)->text(2).contains("away"));
+		QCOMPARE(files->topLevelItem(1)->text(0), QString("bad.pdf"));
+		window->close();
+		QVERIFY(!ScanReport::isUnseen(token));
+		QCOMPARE(ScanReport::folders(token).size(), 1);		// for whoever asks later
+		win.close();
+	}
+	{
+		MainWin win;
+		show(win);
+		QVERIFY(open(win, catalog));
+		QTest::qWait(1000);
+		QVERIFY(win.findChild<UnreadableWin *>() == nullptr);
+	}
+	ScanReport::forget(token);
+	QVERIFY(ScanReport::folders(token).isEmpty());
 }
 
 // Each letter once in a menu, also with the entries that are not always there

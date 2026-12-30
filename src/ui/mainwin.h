@@ -174,8 +174,9 @@ class MainWin : public QMainWindow
 		JobsWin	  *mJobsWin = nullptr;
 		UnreadableWin *mUnreadableWin = nullptr;
 		// "folders": without access, "asked": by the user and not after reading
-		void showUnreadable(DataBase::Id medium, const QString &name, const QStringList &folders, bool asked);
-		void openUnreadable(DataBase::Id medium, const QString &name, const QStringList &folders, bool asked);
+		void showUnreadable(DataBase::Id medium, const QString &name, const QString &token, bool asked);
+		void showUnseen();
+		void openUnreadable(DataBase::Id medium, const QString &name, const QString &token, bool asked);
 		QSet<quint64> mLooking;			// somebody looks for their media just now
 		QTimer	  *mLookAgain;			// for media that are not connected
 		QHash<quint64, QString> mSeen;	// the drives there were then, see ScanJob::findMedium()

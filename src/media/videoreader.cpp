@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QPainter>
 #include <QSet>
+#include <QtEndian>
 #include <QCoreApplication>
 #include <QIODevice>
 #include <QRegularExpression>
@@ -18,6 +19,7 @@
 #include <QTransform>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -480,9 +482,25 @@ QImage Film::toRgb(const AVFrame *frame, const QSize &size)
 	const int fullRange = (frame->color_range == AVCOL_RANGE_JPEG) ? 1 : 0;
 	sws_setColorspaceDetails(mScaler, sws_getCoefficients(space), fullRange, sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
 
+	// An AVI has its colours in the header. FFmpeg hands them out once, with the first
+	// packet, and after a jump everything would be black.
+	const uint8_t *source[4] = {frame->data[0], frame->data[1], frame->data[2], frame->data[3]};
+	std::array<uint32_t, 256> colours{};
+	if((frame->format == AV_PIX_FMT_PAL8) && (mStream != nullptr) && (qstrcmp(mFormat->iformat->name, "avi") == 0) && (std::memcmp(frame->data[1], colours.data(), sizeof(colours)) == 0)) {
+		const AVCodecParameters *par   = mStream->codecpar;
+		const int				 bits  = par->bits_per_coded_sample;
+		int						 bytes = par->extradata_size;
+		static const char		 mark[] = "BottomUp";		// FFmpeg notes this behind them, with its end
+		if((bytes >= static_cast<int>(sizeof(mark))) && (std::memcmp(par->extradata + bytes - sizeof(mark), mark, sizeof(mark)) == 0)) bytes -= static_cast<int>(sizeof(mark));
+		const int count = ((bits >= 1) && (bits <= 8)) ? qMin(1 << bits, bytes / 4) : 0;
+		for(int i = 0; i < count; i++) colours[i] = 0xff000000U | qFromLittleEndian<quint32>(par->extradata + bytes - (count - i) * 4);
+		if(count == 0) for(size_t i = 0; i < colours.size(); i++) colours[i] = 0xff000000U | static_cast<uint32_t>(i * 0x010101U);		// none at all: grey
+		source[1] = reinterpret_cast<const uint8_t *>(colours.data());
+	}
+
 	uint8_t	 *data[4]	  = {image.bits(), nullptr, nullptr, nullptr};
 	const int lines[4]	  = {static_cast<int>(image.bytesPerLine()), 0, 0, 0};
-	return (sws_scale(mScaler, frame->data, frame->linesize, 0, frame->height, data, lines) > 0) ? image : QImage();
+	return (sws_scale(mScaler, source, frame->linesize, 0, frame->height, data, lines) > 0) ? image : QImage();
 }
 
 QImage Film::firstFrame(int maxSide)

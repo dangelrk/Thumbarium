@@ -81,6 +81,26 @@ namespace TestFiles
 		return chunk("RIFF", "AVI " + lists + chunk("LIST", movie) + chunk("idx1", index));
 	}
 
+	// Uncompressed with a palette, as telescopes record the moon: left dark, right "colour"
+	inline QByteArray paletteAvi(int width, int height, int frames, const QByteArray &colour)
+	{
+		QByteArray movie = "movi", index, palette;
+		for(int i = 0; i < 256; i++) palette += (i == 200) ? colour + QByteArray(1, '\0') : QByteArray(4, '\0');
+		const QByteArray line  = QByteArray(width / 2, '\x01') + QByteArray(width - width / 2, '\xc8') + QByteArray((4 - width % 4) % 4, '\0');
+		for(int i = 0; i < frames; i++) {
+			index += "00db" + number(0x10) + number(static_cast<quint32>(movie.size())) + number(static_cast<quint32>(line.size() * height));
+			movie += chunk("00db", line.repeated(height));
+		}
+
+		const quint32 w = width, h = height, n = frames;
+		const QByteArray header = number(100000) + number(0) + number(0) + number(0x10) + number(n) + number(0) + number(1) + number(0) + number(w) + number(h) + QByteArray(16, '\0');
+		const QByteArray stream = "vidsDIB " + number(0) + number(0) + number(0) + number(1) + number(10) + number(0) + number(n) + number(0) + number(0xffffffff) + number(0) + QByteArray(8, '\0');
+		const QByteArray format = number(40) + number(w) + number(h) + number(1 | (8 << 16)) + number(0) + number(static_cast<quint32>(line.size() * height)) + number(0) + number(0) + number(256) + number(0) + palette;
+		const QByteArray lists	= chunk("LIST", "hdrl" + chunk("avih", header) + chunk("LIST", "strl" + chunk("strh", stream) + chunk("strf", format)));
+
+		return chunk("RIFF", "AVI " + lists + chunk("LIST", movie) + chunk("idx1", index));
+	}
+
 	// PDF whose pages have a red upper half; "extra" goes into each page, "trailer" into the trailer,
 	// "drawing" replaces the red half
 	inline QByteArray pdf(int pages, int width, int height, const QByteArray &extra = QByteArray(), const QByteArray &trailer = QByteArray(), const QByteArray &drawing = QByteArray())

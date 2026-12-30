@@ -73,6 +73,8 @@ class TestMedia : public QObject
 		void drawings();
 		void fits();
 		void damagedFits();
+		void fitsBrightSky();
+		void filmWithPalette();
 		void manyScans();
 		void targa();
 		void musicWithCover();
@@ -1493,6 +1495,38 @@ void TestMedia::damagedFits()
 		}
 		MediaResult result;
 		FitsReader::read(data, result, MediaSettings(), [] { return false; });
+	}
+}
+
+// Hardly any stars and a sky that is brighter on one side: still a dark picture
+void TestMedia::fitsBrightSky()
+{
+	QByteArray values;
+	for(int y = 0; y < 400; y++) {
+		for(int x = 0; x < 400; x++) {
+			const bool star = (qAbs(x - 200) < 3) && (qAbs(y - 200) < 3);
+			values += TestFiles::bigEndian(static_cast<quint32>((star ? 65000 : 8000 + x * 5 + (x * 7 + y * 13) % 50) - 32768) & 0xffff, 2);
+		}
+	}
+	const MediaResult result = read("a.fits", fitsHeader({"SIMPLE  =                    T", "BITPIX  =                   16", "NAXIS   =                    2", "NAXIS1  =                  400", "NAXIS2  =                  400", "BZERO   =                32768"}) + fitsData(values));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	const QImage image = QImage::fromData(result.previews.constLast().jpeg);
+	QVERIFY(qGray(image.pixel(200, 200)) > 200);
+	QVERIFY((qGray(image.pixel(100, 100)) < 60) && (qGray(image.pixel(380, 100)) < 110));
+}
+
+// FFmpeg tells the colours of an AVI only once, and the pictures are taken after jumps
+void TestMedia::filmWithPalette()
+{
+	const MediaResult result = read("moon.avi", TestFiles::paletteAvi(64, 48, 60, QByteArray("\x20\x40\xf0", 3)));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QVERIFY(result.previews.size() > 3);
+	for(const MediaPreview &preview : result.previews) {
+		const QImage image = QImage::fromData(preview.jpeg);
+		const QColor right = image.pixelColor(image.width() * 3 / 4, image.height() / 2);
+		QVERIFY(qGray(image.pixel(image.width() / 4, image.height() / 2)) < 30);
+		const QString shown = QString("%1 %2: %3").arg(preview.kind).arg(preview.position).arg(right.name());
+		QVERIFY2((right.red() > 200) && (right.green() < 110) && (right.blue() < 90), qPrintable(shown));
 	}
 }
 

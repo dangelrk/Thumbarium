@@ -252,11 +252,11 @@ static QImage stretched(const std::vector<float> (&planes)[3], int channels, int
 	std::array<double, 3> medians{}, noises{}, whites{};
 
 	for(int c = 0; c < channels; c++) {
-		std::vector<float> values;
+		std::vector<float> values;		// the few brightest are stars, even if there are hardly any
 		values.reserve(planes[c].size());
 		for(const float value : planes[c]) if(std::isfinite(value)) values.push_back(value);
 		if(values.empty()) return QImage();
-		const double median = quantile(values, 0.5), white = quantile(values, 0.9998), least = quantile(values, 0.001);
+		const double median = quantile(values, 0.5), white = quantile(values, 0.99999), least = quantile(values, 0.001);
 		std::vector<float> distances = values;
 		for(float &value : distances) value = static_cast<float>(std::abs(value - median));
 		const double noise = quantile(distances, 0.5) * 1.4826;

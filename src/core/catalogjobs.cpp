@@ -174,7 +174,7 @@ Job::Result OutdateJob::work()
 	const DataBase::Id highest = query.value(0).toLongLong();
 	query.finish();
 
-	query.prepare("SELECT id, filename, generictype FROM Entry WHERE id > ? AND id <= ? AND status = 0 AND generictype IN (" + types.join(", ") + ")");
+	query.prepare("SELECT id, filename, generictype, curated FROM Entry WHERE id > ? AND id <= ? AND status = 0 AND generictype IN (" + types.join(", ") + ")");
 	mark.prepare(QString("UPDATE Entry SET status = %1 WHERE id = ? AND status = 0").arg(static_cast<int>(EntryRecord::ES_OUTDATED)));
 	for(DataBase::Id last = 0; last < highest; last += page) {
 		if(isCancelled()) return Cancelled;
@@ -185,7 +185,7 @@ Job::Result OutdateJob::work()
 		query.bindValue(1, last + page);
 		bool ok = query.exec();
 		while(ok && query.next()) {
-			if(mAfter.changes(mBefore, query.value(1).toString(), static_cast<FileType::Generic>(query.value(2).toInt())) & CatalogSettings::Larger) files << query.value(0).toLongLong();
+			if(mAfter.changes(mBefore, query.value(1).toString(), static_cast<FileType::Generic>(query.value(2).toInt()), query.value(3).toInt() > 0) & CatalogSettings::Larger) files << query.value(0).toLongLong();
 		}
 		ok = ok && !query.lastError().isValid();
 		query.finish();
@@ -218,110 +218,125 @@ struct ShrinkJob::Picture {
 	bool		 changed  = false;
 };
 
-// The files with these numbers, in a transaction
-bool ShrinkJob::shrink(DataBase &db, DataBase::Id after, DataBase::Id last, qint64 &files)
+// What has to be done with the pictures of a file
+bool ShrinkJob::take(DataBase &db, DataBase::Id entry, QList<Picture> &pictures, QList<DataBase::Id> &removed, qint64 &bytes) const
 {
-	QList<Picture>		pictures;
-	QList<DataBase::Id> removed;
-	QSqlQuery			query = db.newQuery();
-	QStringList			types;
+	QSqlQuery query = db.newQuery();
 
-	for(FileType::Generic group : FileType::groups()) if(CatalogSettings::uses(group) != 0) types << QString::number(static_cast<int>(group));
-	query.setForwardOnly(true);
-	query.prepare("SELECT p.id, p.entry, p.kind, p.position, p.timems, p.width, p.height, e.filename, e.generictype, e.curated FROM Entry e JOIN Preview p ON p.entry = e.id "
-				  "WHERE e.id > ? AND e.id <= ? AND e.generictype IN (" + types.join(", ") + ") ORDER BY e.id, p.kind, p.position");
-	query.addBindValue(after);
-	query.addBindValue(last);
+	query.prepare("SELECT filename, generictype, curated FROM Entry WHERE id = ?");
+	query.addBindValue(entry);
 	if(!query.exec()) return false;
+	if(!query.next()) return true;		// removed meanwhile
+	const QString			name   = query.value(0).toString();
+	const FileType::Generic type   = static_cast<FileType::Generic>(query.value(1).toInt());
+	const bool				chosen = query.value(2).toInt() > 0;
+	query.finish();
+	if((CatalogSettings::uses(type) == 0) || (mBefore && !(mAfter.changes(*mBefore, name, type, chosen) & CatalogSettings::Smaller))) return true;
+	const MediaSettings now	 = mAfter.media(name, type);
+	const bool			less = !mBefore || (now.quality < mBefore->media(name, type).quality);
 
 	QList<Picture> file;
-	QString		   name;
-	int			   type	   = 0;
-	bool		   curated = false;
-	const auto	   take	   = [&] {
-		const FileType::Generic group = static_cast<FileType::Generic>(type);
-		if(file.isEmpty() || (mBefore && !(mAfter.changes(*mBefore, name, group) & CatalogSettings::Smaller))) return;
-		const MediaSettings now	 = mAfter.media(name, group);
-		const bool			less = mBefore && (now.quality < mBefore->media(name, group).quality);
-
-		// Fewer pictures of a film: spread over it as before. Those that somebody chose stay,
-		// and so does the one that is shown for the film.
-		QList<int> frames;
-		qint64	   title = 0;
-		for(int i = 0; i < file.size(); i++) {
-			if(file.at(i).preview.kind == MediaPreview::Frame) frames << i;
-			if(file.at(i).preview.kind == MediaPreview::Thumb) title = file.at(i).preview.timeMs;
-		}
-		QSet<int> gone;
-		if(!curated && (frames.size() > now.framesPerVideo)) {
-			QList<int> kept;
-			for(int i = 1; i <= now.framesPerVideo; i++) kept << qRound(static_cast<double>(i) * (frames.size() + 1) / (now.framesPerVideo + 1)) - 1;
-			if(title > 0) {
-				QList<qint64> all, times;
-				for(int frame : std::as_const(frames)) all << file.at(frame).preview.timeMs;
-				for(int frame : std::as_const(kept)) times << all.at(frame);
-				const int shown = ThumbnailRecord::nearest(all, title);
-				if(!kept.contains(shown)) kept[ThumbnailRecord::nearest(times, all.at(shown))] = shown;
-			}
-			for(int i = 0; i < frames.size(); i++) if(!kept.contains(i)) gone << frames.at(i);
-		}
-
-		int	 position = 0;
-		bool touched  = !gone.isEmpty();
-		for(int i = 0; i < file.size(); i++) {
-			Picture &picture = file[i];
-			if(gone.contains(i)) {
-				removed << picture.id;
-				continue;
-			}
-			picture.position = (gone.isEmpty() || (picture.preview.kind != MediaPreview::Frame)) ? picture.preview.position : position++;
-			picture.limit	 = (picture.preview.kind == MediaPreview::Thumb) ? now.thumbSize : (picture.preview.kind == MediaPreview::Frame) ? now.frameSize : now.previewSize;
-			picture.quality	 = now.quality;
-			picture.tooLarge = qMax(picture.preview.size.width(), picture.preview.size.height()) > picture.limit;
-			picture.again	 = picture.tooLarge || less;
-			touched			 = touched || picture.again;
-			if(picture.again || (picture.position != picture.preview.position)) pictures << picture;
-		}
-		if(touched) files++;
-	};
+	query.prepare("SELECT id, kind, position, timems, width, height FROM Preview WHERE entry = ? ORDER BY kind, position");
+	query.addBindValue(entry);
+	if(!query.exec()) return false;
 	while(query.next()) {
 		Picture picture;
 		picture.id				 = query.value(0).toLongLong();
-		picture.entry			 = query.value(1).toLongLong();
-		picture.preview.kind	 = static_cast<MediaPreview::Kind>(query.value(2).toInt());
-		picture.preview.position = query.value(3).toInt();
-		picture.preview.timeMs	 = query.value(4).toLongLong();
-		picture.preview.size	 = QSize(query.value(5).toInt(), query.value(6).toInt());
-		if(!file.isEmpty() && (file.constFirst().entry != picture.entry)) {
-			take();
-			file.clear();
-		}
-		name	= query.value(7).toString();
-		type	= query.value(8).toInt();
-		curated = query.value(9).toInt() > 0;
+		picture.entry			 = entry;
+		picture.preview.kind	 = static_cast<MediaPreview::Kind>(query.value(1).toInt());
+		picture.preview.position = query.value(2).toInt();
+		picture.preview.timeMs	 = query.value(3).toLongLong();
+		picture.preview.size	 = QSize(query.value(4).toInt(), query.value(5).toInt());
+		picture.position		 = picture.preview.position;
+		picture.limit			 = (picture.preview.kind == MediaPreview::Thumb) ? now.thumbSize : (picture.preview.kind == MediaPreview::Frame) ? now.frameSize : now.previewSize;
+		picture.quality			 = now.quality;
+		picture.tooLarge		 = qMax(picture.preview.size.width(), picture.preview.size.height()) > picture.limit;
+		picture.again			 = picture.tooLarge || less;
 		file << picture;
 	}
 	if(query.lastError().isValid()) return false;
-	take();
 	query.finish();
 
+	// Fewer pictures of a film: spread over it as before, the one that is shown for it stays
+	QList<int>			frames;
+	QList<DataBase::Id> gone;
+	qint64				title = 0;
+	for(int i = 0; i < file.size(); i++) {
+		if(file.at(i).preview.kind == MediaPreview::Frame) frames << i;
+		if(file.at(i).preview.kind == MediaPreview::Thumb) title = file.at(i).preview.timeMs;
+	}
+	QSet<int> kept;
+	const bool fewer = !chosen && (frames.size() > now.framesPerVideo);
+	if(fewer) {
+		QList<int> places;
+		for(int i = 1; i <= now.framesPerVideo; i++) places << qRound(static_cast<double>(i) * (frames.size() + 1) / (now.framesPerVideo + 1)) - 1;
+		if(title > 0) {
+			QList<qint64> all, times;
+			for(int frame : std::as_const(frames)) all << file.at(frame).preview.timeMs;
+			for(int place : std::as_const(places)) times << all.at(place);
+			const int shown = ThumbnailRecord::nearest(all, title);
+			if(!places.contains(shown)) places[ThumbnailRecord::nearest(times, all.at(shown))] = shown;
+		}
+		for(int place : std::as_const(places)) kept << frames.at(place);
+	}
+
+	bool readable = true;
 	query.prepare("SELECT image FROM Preview WHERE id = ?");
-	for(Picture &picture : pictures) {
+	for(int i = 0; i < file.size(); i++) {
+		Picture	  &picture = file[i];
+		const bool stays   = !fewer || (picture.preview.kind != MediaPreview::Frame) || kept.contains(i);
+		if(!stays || !(picture.again || fewer)) continue;
 		query.bindValue(0, picture.id);
 		if(!query.exec() || !query.next()) return false;
-		picture.preview.jpeg = ThumbnailRecord::jpeg(&db, picture.entry, picture.preview.kind, picture.preview.position, query.value(0).toByteArray());
+		picture.preview.jpeg = ThumbnailRecord::jpeg(&db, entry, picture.preview.kind, picture.preview.position, query.value(0).toByteArray());
 		query.finish();
+		bytes += picture.preview.jpeg.size();
+		readable = readable && !picture.preview.jpeg.isEmpty();
+	}
+
+	int position = 0;
+	for(int i = 0; i < file.size(); i++) {
+		Picture &picture = file[i];
+		// one of them is damaged: then the others are not given up for it
+		if(fewer && readable && (picture.preview.kind == MediaPreview::Frame)) {
+			if(!kept.contains(i)) {
+				removed << picture.id;
+				continue;
+			}
+			picture.position = position++;
+		}
+		if(!picture.preview.jpeg.isEmpty()) pictures << picture;
+	}
+	return true;
+}
+
+// As many of the files as it is good to have in memory, and to let others wait for. In a transaction.
+bool ShrinkJob::shrink(DataBase &db, const QList<DataBase::Id> &entries, qsizetype &next)
+{
+	const qint64		most = 16 * 1024 * 1024;
+	QList<Picture>		pictures;
+	QList<DataBase::Id> removed;
+	QSet<DataBase::Id>	touched;
+	qint64				bytes = 0;
+
+	for(int files = 0; (next < entries.size()) && (files < 50) && (bytes < most) && !isCancelled(); files++) {
+		const qsizetype gone = removed.size();
+		if(!take(db, entries.at(next), pictures, removed, bytes)) return false;
+		if(removed.size() > gone) touched << entries.at(next);
+		next++;
 	}
 
 	QThreadPool pool;
 	for(Picture &picture : pictures) {
 		picture.changed = (picture.position != picture.preview.position);
 		if(!picture.again) continue;
-		pool.start([&picture] {
+		pool.start([&picture, all = !mBefore] {
 			const QImage image = QImage::fromData(picture.preview.jpeg);
 			if(image.isNull()) return;		// damaged: stays as it is
 			const MediaPreview smaller = MediaReader::makePreview(image, picture.preview.kind, picture.limit, picture.quality);
-			if(smaller.jpeg.isEmpty() || (!picture.tooLarge && (smaller.jpeg.size() >= picture.preview.jpeg.size()))) return;
+			const qsizetype	   before  = picture.preview.jpeg.size();
+			// the same quality once more gives about the same size, and only costs some of it
+			if(smaller.jpeg.isEmpty() || (!picture.tooLarge && (smaller.jpeg.size() >= (all ? before * 85 / 100 : before)))) return;
 			picture.preview.jpeg = smaller.jpeg;
 			picture.preview.size = smaller.size;
 			picture.changed		 = true;
@@ -329,6 +344,7 @@ bool ShrinkJob::shrink(DataBase &db, DataBase::Id after, DataBase::Id last, qint
 	}
 	pool.waitForDone();
 
+	QSqlQuery query = db.newQuery();
 	query.prepare("DELETE FROM Preview WHERE id = ?");
 	for(DataBase::Id id : std::as_const(removed)) {
 		query.bindValue(0, id);
@@ -344,15 +360,18 @@ bool ShrinkJob::shrink(DataBase &db, DataBase::Id after, DataBase::Id last, qint
 		query.bindValue(3, ThumbnailRecord::stored(&db, picture.entry, picture.preview.kind, picture.position, picture.preview.jpeg));
 		query.bindValue(4, picture.id);
 		if(!query.exec()) return false;
+		touched << picture.entry;
 	}
+	mFiles += touched.size();
 	return true;
 }
 
 Job::Result ShrinkJob::work()
 {
-	const int	page = 50;		// all their pictures are in memory, and others wait for the catalog
-	DataBase	db;
-	JobProgress state;
+	const int			page = 5000;
+	DataBase			db;
+	JobProgress			state;
+	QList<DataBase::Id> entries;
 
 	state.step = tr("Making previews smaller");
 	report(state, true);
@@ -360,21 +379,36 @@ Job::Result ShrinkJob::work()
 	if(!db.init() || !db.open()) return fail(db.errorText());
 	const QString error = tr("The catalog cannot be written.");
 	QSqlQuery	  query = db.newQuery();
+	query.setForwardOnly(true);
 	if(!query.exec("SELECT max(id) FROM Entry") || !query.next()) return fail(error);
 	const DataBase::Id highest = query.value(0).toLongLong();
 	query.finish();
 
+	// the pictures of all others need not even be looked at
+	query.prepare("SELECT id, filename, generictype, curated FROM Entry WHERE id > ? AND id <= ?");
 	for(DataBase::Id last = 0; last < highest; last += page) {
 		if(isCancelled()) return Cancelled;
-		qint64 files = 0;
+		query.bindValue(0, last);
+		query.bindValue(1, last + page);
+		if(!query.exec()) return fail(error);
+		while(query.next()) {
+			const FileType::Generic type = static_cast<FileType::Generic>(query.value(2).toInt());
+			if(CatalogSettings::uses(type) == 0) continue;
+			if(!mBefore || (mAfter.changes(*mBefore, query.value(1).toString(), type, query.value(3).toInt() > 0) & CatalogSettings::Smaller)) entries << query.value(0).toLongLong();
+		}
+		if(query.lastError().isValid()) return fail(error);
+		query.finish();
+	}
+
+	for(qsizetype next = 0; next < entries.size();) {
+		if(isCancelled()) return Cancelled;
 		if(!db.beginTransaction()) return fail(error);
-		if(!shrink(db, last, last + page, files) || !db.commit()) {
+		if(!shrink(db, entries, next) || !db.commit()) {
 			db.rollback();
 			return fail(error);
 		}
-		mFiles		  += files;
 		state.count	   = mFiles;
-		state.fraction = qMin(1.0, static_cast<double>(last + page) / highest);
+		state.fraction = static_cast<double>(next) / entries.size();
 		report(state);
 	}
 
@@ -393,20 +427,23 @@ Job::Result CompactJob::work()
 	return isCancelled() ? Cancelled : Succeeded;
 }
 
-EncryptJob::EncryptJob(const QString &catalog, const QString &target, const QString &password, const QString &newPassword, QObject *parent) : Job(parent), mCatalog(catalog), mPassword(password), mNewPassword(newPassword)
+EncryptJob::EncryptJob(const QString &catalog, const QString &target, const QString &password, const QString &newPassword, QObject *parent) : Job(parent), mCatalog(catalog), mTarget(target), mPassword(password), mNewPassword(newPassword)
 {
 	mWritten = QFileInfo(target).absoluteDir().filePath(QUuid::createUuid().toString(QUuid::Id128).left(8) + ".new");		// as DataBase::create()
 }
 
 Job::Result EncryptJob::work()
 {
-	DataBase	db;
+	DataBase	db, lock;
 	JobProgress state;
 
 	state.step = tr("Copying and encrypting");
 	report(state, true);
 	db.setFile(mCatalog);
 	if(!db.init() || !db.open(mPassword)) return fail(db.errorText());
+	// its key is known by now
+	lock.setFile(mCatalog);
+	if(!lock.init() || !lock.open() || !lock.beginTransaction()) return fail(tr("The catalog is in use by another program."));
 
 	const qint64 size = QFileInfo(mCatalog).size(), room = QStorageInfo(QFileInfo(mWritten).path()).bytesAvailable();
 	if((room >= 0) && (room < size + size / 20)) return fail(tr("There is not enough room for a second file of this size."));
@@ -416,7 +453,17 @@ Job::Result EncryptJob::work()
 		report(state);
 		return !isCancelled();
 	});
-	if(ok && isCancelled()) QFile::remove(mWritten);
-	if(isCancelled()) return Cancelled;
-	return ok ? Succeeded : fail(db.errorText());
+	if(!ok) return isCancelled() ? Cancelled : fail(db.errorText());
+
+	db.forgetPassword();		// the old one
+	db.close();
+	QString	   error;
+	const bool same = (QFileInfo(mTarget) == QFileInfo(mCatalog));
+	lock.rollback();
+	lock.close();
+	if(DataBase::exchange(mWritten, mTarget, same, [this] { return !isCancelled(); }, error)) return Succeeded;
+
+	DataBase::forgetPassword(mWritten);
+	QFile::remove(mWritten);
+	return error.isEmpty() ? Cancelled : fail(error);
 }

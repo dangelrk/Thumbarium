@@ -756,7 +756,12 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		}
 	};
 
-	const int decodeSize = qMax(settings.frameSize, settings.thumbSize);
+	const int	 decodeSize = qMax(settings.frameSize, settings.thumbSize);
+	const qint64 titleTime	= (titleMs == 1) ? 0 : titleMs;		// the very first one: 0 would mean that nobody chose it
+	const auto	 inOrder	= [&result] {
+		std::sort(result.previews.begin(), result.previews.end(), [](const MediaPreview &a, const MediaPreview &b) { return a.timeMs < b.timeMs; });
+		for(int i = 0; i < result.previews.size(); i++) result.previews[i].position = i;
+	};
 
 	if(film.isIff()) {
 		describeIff(film.format(), result);
@@ -769,7 +774,7 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		for(const qint64 time : times) if(time <= result.durationMs) wanted << pictureAt(starts, time);
 		const bool chosen = !wanted.isEmpty();
 		for(int i = 1; !chosen && (i <= settings.framesPerVideo); i++) wanted << static_cast<int>(static_cast<qint64>(count) * i / (settings.framesPerVideo + 1));
-		if(!chosen && (titleMs > 1) && (titleMs <= result.durationMs) && !wanted.isEmpty()) {
+		if(!chosen && (titleMs > 0) && (titleMs <= result.durationMs) && !wanted.isEmpty()) {
 			const int picture = pictureAt(starts, titleMs);
 			wanted.remove(*std::min_element(wanted.cbegin(), wanted.cend(), [picture](int a, int b) { return qAbs(a - picture) < qAbs(b - picture); }));
 			wanted << picture;
@@ -797,12 +802,12 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		const qint64 step  = result.durationMs / (settings.framesPerVideo + 1);
 		const bool	 exact = (step < 10000);
 		// the one that somebody chose takes the place of the nearest
-		const bool	 hasTitle = (titleMs > 1) && (titleMs <= result.durationMs) && (step > 0);
+		const bool	 hasTitle = (titleMs > 0) && (titleMs <= result.durationMs) && (step > 0);
 		const int	 titleAt  = hasTitle ? static_cast<int>(qBound(qint64(1), (titleMs + step / 2) / step, qint64(settings.framesPerVideo))) : 0;
 
 		int64_t last = AV_NOPTS_VALUE;
 		for(int i = 1; (i <= settings.framesPerVideo) && !stop() && !film.isTooSlow(); i++) {
-			const qint64 time  = (i == titleAt) ? titleMs : step * i;
+			const qint64 time  = (i == titleAt) ? titleTime : step * i;
 			QImage		 image = film.frameAt(time, exact || (i == titleAt), decodeSize);
 			if(image.isNull() && !exact) image = film.frameAt(time, true, decodeSize);
 			if(image.isNull()) continue;
@@ -811,6 +816,7 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 			last = film.timestamp();
 			add(image, film.timeMs(time));
 		}
+		inOrder();		// others are from the key frame before their time, which may be before the chosen one
 	}
 
 	if(film.isTooSlow() && !stop()) {
@@ -825,17 +831,19 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 			const double reach = static_cast<double>(result.durationMs) * qMin(1.0, 0.8 * MostAtStart / static_cast<double>(device->size()));
 			const qint64 step  = qBound(qint64(1), static_cast<qint64>(reach) / (settings.framesPerVideo + 1), qint64(10000));
 			for(int i = 1; (i <= qMax(1, settings.framesPerVideo)) && !stop() && !start.isTooSlow(); i++) {
-				QImage image = start.frameAt(step * i, false, decodeSize);
-				if(image.isNull()) image = start.frameAt(step * i, true, decodeSize);
+				const bool	 title = (titleMs > 0) && (static_cast<double>(titleTime) <= reach) && (i == qBound(qint64(1), (titleTime + step / 2) / step, qint64(qMax(1, settings.framesPerVideo))));
+				const qint64 time  = title ? titleTime : step * i;
+				QImage		 image = start.frameAt(time, title, decodeSize);
+				if(image.isNull()) image = start.frameAt(time, true, decodeSize);
 				if(image.isNull() || ((last != AV_NOPTS_VALUE) && (start.timestamp() <= last))) continue;
 				last = start.timestamp();
-				const qint64 ms = start.timeMs(step * i);
+				const qint64 ms = start.timeMs(time);
 				if(std::none_of(result.previews.cbegin(), result.previews.cend(), [ms](const MediaPreview &known) { return known.timeMs == ms; })) add(image, ms);
 			}
 		}
-		std::sort(result.previews.begin(), result.previews.end(), [](const MediaPreview &a, const MediaPreview &b) { return a.timeMs < b.timeMs; });
-		for(int i = 0; i < result.previews.size(); i++) result.previews[i].position = i;
+		inOrder();
 	}
+	result.tooSlow = film.isTooSlow() && !stop();		// has something, but the user has to know
 
 	if(result.previews.isEmpty() && !film.isIff() && !film.isTooSlow() && !stop()) {
 		// no length or no index: at least the beginning

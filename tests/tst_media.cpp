@@ -396,6 +396,23 @@ void TestMedia::sameFramesAgain()
 	options.times = {99999999};
 	QCOMPARE(MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; }, options).previews.size(), mSettings.framesPerVideo + 1);
 
+	// one that somebody chose for the film: among the others, in its order, and their number stays
+	for(const qint64 title : {qint64(1), qint64(1234), qint64(1999)}) {
+		ReadOptions chosen;
+		chosen.title = title;
+		const MediaResult film = MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; }, chosen);
+		QCOMPARE(film.previews.size(), mSettings.framesPerVideo + 1);
+		options.times = {(title == 1) ? 0 : title};
+		const MediaResult alone = MediaReader::read(path, FileType::GT_VIDEO, fixed(), [] { return false; }, options);
+		int found = 0;
+		for(int i = 1; i < film.previews.size(); i++) {
+			QCOMPARE(film.previews.at(i).position, i - 1);
+			if(i > 1) QVERIFY(film.previews.at(i).timeMs > film.previews.at(i - 1).timeMs);
+			if(film.previews.at(i).jpeg == alone.previews.at(1).jpeg) found++;
+		}
+		QCOMPARE(found, 1);
+	}
+
 	const QString anim = mDir.filePath("again.anim");
 	QVERIFY(TestFiles::write(anim, TestFiles::anim(60)));
 	options.times = {500, 2000};

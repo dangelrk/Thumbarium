@@ -141,12 +141,28 @@
             <translation>Der Katalog ist beschädigt.</translation>
         </message>
         <message>
+            <source>The catalog cannot be read.</source>
+            <translation>Der Katalog kann nicht gelesen werden.</translation>
+        </message>
+        <message>
             <source>The existing file cannot be replaced.</source>
             <translation>Die vorhandene Datei kann nicht ersetzt werden.</translation>
         </message>
         <message>
             <source>The catalog cannot be written.</source>
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
+        </message>
+        <message>
+            <source>There is another file of this name by now.</source>
+            <translation>Inzwischen gibt es eine andere Datei mit diesem Namen.</translation>
+        </message>
+        <message>
+            <source>Another program has changed the catalog meanwhile. It was left as it is.</source>
+            <translation>Ein anderes Programm hat den Katalog inzwischen geändert. Er bleibt, wie er ist.</translation>
+        </message>
+        <message>
+            <source>The existing file cannot be replaced. Is it open somewhere else?</source>
+            <translation>Die vorhandene Datei kann nicht ersetzt werden. Ist sie noch woanders geöffnet?</translation>
         </message>
         <message>
             <source>The new file cannot be written.</source>
@@ -350,6 +366,10 @@
         <message>
             <source>Copying and encrypting</source>
             <translation>Wird kopiert und verschlüsselt</translation>
+        </message>
+        <message>
+            <source>The catalog is in use by another program.</source>
+            <translation>Der Katalog wird gerade von einem anderen Programm benutzt.</translation>
         </message>
         <message>
             <source>There is not enough room for a second file of this size.</source>
@@ -1516,16 +1536,16 @@
             <source>Use as thumbnail</source>
             <translation>Als Vorschaubild festlegen</translation>
         </message>
+        <message>
+            <source>The settings of the catalog have a button to make the larger ones smaller.</source>
+            <translation>In den Einstellungen des Katalogs gibt es einen Knopf, um die größeren zu verkleinern.</translation>
+        </message>
         <message numerus="yes">
             <source>%n file(s) with smaller previews</source>
             <translation>
-            <numerusform>%n Datei mit kleineren Vorschauen</numerusform>
-            <numerusform>%n Dateien mit kleineren Vorschauen</numerusform>
-        </translation>
-        </message>
-        <message>
-            <source>The others are as they were. The settings of the catalog have a button to go on with them.</source>
-            <translation>Die übrigen sind unverändert. In den Einstellungen des Katalogs gibt es einen Knopf, um mit ihnen weiterzumachen.</translation>
+                <numerusform>%n Datei mit kleineren Vorschauen</numerusform>
+                <numerusform>%n Dateien mit kleineren Vorschauen</numerusform>
+            </translation>
         </message>
         <message>
             <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).&lt;/p&gt;</source>
@@ -1786,6 +1806,14 @@ Name des Ordners auf dem Medium:</translation>
             <translation>„%1“ mit allen Vorschauen und deinen Angaben aus dem Katalog entfernen?</translation>
         </message>
         <message>
+            <source>The others are as they were.</source>
+            <translation>Die übrigen sind unverändert.</translation>
+        </message>
+        <message>
+            <source>Not all files are marked to be read again with larger previews.</source>
+            <translation>Nicht alle Dateien sind vorgemerkt, um mit größeren Vorschauen neu gelesen zu werden.</translation>
+        </message>
+        <message>
             <source>The whole catalog</source>
             <translation>Der ganze Katalog</translation>
         </message>
@@ -2036,6 +2064,10 @@ Name des Ordners auf dem Medium:</translation>
         <message>
             <source>Encrypt catalog</source>
             <translation>Katalog verschlüsseln</translation>
+        </message>
+        <message>
+            <source>Change password</source>
+            <translation>Passwort ändern</translation>
         </message>
         <message>
             <source>The encrypted catalog is complete and open now.</source>
@@ -3070,6 +3102,14 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
             <translation> Pixel</translation>
         </message>
         <message>
+            <source>Make all pictures in the catalog smaller that are larger or of better quality than these settings say?</source>
+            <translation>Alle Bilder im Katalog verkleinern, die größer oder von besserer Qualität sind als hier eingestellt?</translation>
+        </message>
+        <message>
+            <source>Films keep only as many pictures as set, except for those where you chose the pictures yourself. The medium is not needed. This cannot be undone: larger or more pictures have to be read from the medium again.</source>
+            <translation>Filme behalten nur so viele Bilder wie eingestellt, außer denen, deren Bilder du selbst ausgesucht hast. Das Medium wird nicht gebraucht. Das lässt sich nicht rückgängig machen: Größere oder mehr Bilder müssen wieder vom Medium gelesen werden.</translation>
+        </message>
+        <message>
             <source>Smaller or fewer pictures are made right away from those in the catalog, without the medium. This cannot be undone: larger ones have to be read from the medium again.</source>
             <translation>Kleinere oder weniger Bilder macht Thumbarium sofort aus denen im Katalog, ohne das Medium. Das lässt sich nicht rückgängig machen: Größere müssen wieder vom Medium gelesen werden.</translation>
         </message>
@@ -3110,14 +3150,6 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
             <translation>JPEG-Qualität:</translation>
         </message>
         <message>
-            <source>Make all pictures in the catalog smaller that are larger than these settings say?</source>
-            <translation>Alle Bilder im Katalog verkleinern, die größer sind als hier eingestellt?</translation>
-        </message>
-        <message>
-            <source>The medium is not needed. This cannot be undone: larger ones have to be read from the medium again.</source>
-            <translation>Das Medium wird nicht gebraucht. Das lässt sich nicht rückgängig machen: Größere müssen wieder vom Medium gelesen werden.</translation>
-        </message>
-        <message>
             <source>The settings could not be saved.</source>
             <translation>Die Einstellungen konnten nicht gespeichert werden.</translation>
         </message>
@@ -3130,7 +3162,7 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
         </message>
         <message>
             <source>The catalog cannot be written.</source>
-            <translation>Der Katalog kann nicht geschrieben werden.</translation>
+            <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
     </context>
     <context>
@@ -3409,6 +3441,13 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
                 <numerusform>%n unlesbare Datei</numerusform>
                 <numerusform>%n unlesbare Dateien</numerusform>
             </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n folder(s) without access</source>
+            <translation>
+            <numerusform>%n Ordner ohne Zugriff</numerusform>
+            <numerusform>%n Ordner ohne Zugriff</numerusform>
+        </translation>
         </message>
     </context>
 </TS>

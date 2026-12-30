@@ -1051,7 +1051,7 @@ void TestCatalog::smallerPictures()
 	{
 		ShrinkJob job(file, std::nullopt, after);
 		QCOMPARE(run(job), Job::Succeeded);
-		QCOMPARE(job.files(), 2);
+		QCOMPARE(job.files(), 3);		// both films, and the small photo for its quality
 	}
 	QCOMPARE(number("SELECT count(*) FROM Preview WHERE kind = 2 AND entry = 4"), 10);		// somebody chose them
 	QCOMPARE(number("SELECT count(*) FROM Preview WHERE kind = 2 AND entry = 3"), 4);
@@ -1074,6 +1074,16 @@ void TestCatalog::smallerPictures()
 	QCOMPARE(seen, 5 + 3 + 14);
 	query.finish();
 
+	// quality included: nobody knows with which one they were made, so it goes by what it brings
+	CatalogSettings best = after;
+	photos.quality		 = films.quality = 95;
+	best.setValues(CatalogSettings::key(FileType::GT_IMAGE), photos);
+	best.setValues(CatalogSettings::key(FileType::GT_VIDEO), films);
+	ShrinkJob nothing(file, std::nullopt, best);
+	QCOMPARE(run(nothing), Job::Succeeded);
+	QCOMPARE(nothing.files(), 0);
+	photos.quality = 50;
+
 	ShrinkJob again(file, std::nullopt, after);
 	QCOMPARE(run(again), Job::Succeeded);
 	QCOMPARE(again.files(), 0);
@@ -1087,6 +1097,25 @@ void TestCatalog::smallerPictures()
 	QCOMPARE(run(less), Job::Succeeded);
 	QVERIFY(number("SELECT sum(length(image)) FROM Preview WHERE entry = 1") < bytes);
 	QCOMPARE(number("SELECT width FROM Preview WHERE kind = 1 AND entry = 1"), 300);
+	photos.quality = 5;
+	worse.setValues(CatalogSettings::key(FileType::GT_IMAGE), photos);
+	const int lessBytes = number("SELECT sum(length(image)) FROM Preview WHERE entry = 1");
+	ShrinkJob later(file, std::nullopt, worse);		// with the button, after a no
+	QCOMPARE(run(later), Job::Succeeded);
+	QVERIFY(number("SELECT sum(length(image)) FROM Preview WHERE entry = 1") < lessBytes);
+
+	// a damaged picture among those that would remain: nothing of the film is given up
+	QVERIFY(query.exec("UPDATE Preview SET image = x'' WHERE kind = 2 AND entry = 3"));
+	films.framesPerVideo = 2;
+	films.quality		 = std::nullopt;
+	worse.setValues(CatalogSettings::key(FileType::GT_VIDEO), films);
+	ShrinkJob damaged(file, std::nullopt, worse);
+	QCOMPARE(run(damaged), Job::Succeeded);
+	QCOMPARE(number("SELECT count(*) FROM Preview WHERE kind = 2 AND entry = 3"), 4);
+
+	// a film where only the number changes, but somebody chose its pictures
+	QCOMPARE(worse.changes(after, "a.avi", FileType::GT_VIDEO), int(CatalogSettings::Smaller));
+	QCOMPARE(worse.changes(after, "a.avi", FileType::GT_VIDEO, true), 0);
 }
 
 void TestCatalog::ownDetails()

@@ -11,10 +11,12 @@
 #include <QDebug>
 
 #include <QScopeGuard>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QMap>
 #include <QSemaphore>
 #include <QSqlDriver>
+#include <QThread>
 #include <QUrl>
 #include <QUuid>
 #include <QFile>
@@ -169,18 +171,24 @@ bool DataBase::prepareConnection(QSqlQuery &query)
 
 // The first bytes of a wholly encrypted catalog: the salt, then what SQLite writes about
 // its pages. That part is always readable. 32 bytes of each page belong to the cipher.
-static QByteArray saltOf(const QString &fileName)
-{
-	QFile file(fileName);
-	if(!file.open(QIODevice::ReadOnly)) return QByteArray();
+static const int HeadSize = 24;
 
-	const QByteArray head = file.read(24);
-	if((head.size() != 24) || head.startsWith("SQLite format 3")) return QByteArray();
+static QByteArray saltFrom(const QByteArray &head)
+{
+	if((head.size() != HeadSize) || head.startsWith("SQLite format 3")) return QByteArray();
 	const QByteArray pages = head.mid(16);
 	const char		 usual[] = {1, 1, 32, 64, 32, 32};
 	const int		 size	 = (static_cast<uchar>(pages.at(0)) << 8) | static_cast<uchar>(pages.at(1));		// 1: 65536
 	const bool		 fits	 = (size == 1) || ((size >= 512) && ((size & (size - 1)) == 0));
 	return (fits && (pages.mid(2) == QByteArray(usual, sizeof(usual)))) ? head.first(Cipher::SaltSize) : QByteArray();
+}
+
+// Only for files that nobody in this program has open, see headOfSqlite()
+static QByteArray saltOf(const QString &fileName)
+{
+	QFile file(fileName);
+
+	return file.open(QIODevice::ReadOnly) ? saltFrom(file.read(HeadSize)) : QByteArray();
 }
 
 bool DataBase::isWhollyEncrypted(const QString &fileName)
@@ -240,7 +248,7 @@ bool DataBase::open(const QString &password)
 		return false;
 	}
 
-	mSalt = saltOf(mFileName);
+	mSalt = saltFrom(headOfSqlite(mHandle.driver(), HeadSize));
 	QByteArray key;
 	const auto wiped = qScopeGuard([&key] { Cipher::wipe(key); });
 	if(!mSalt.isEmpty()) {
@@ -263,8 +271,9 @@ bool DataBase::open(const QString &password)
 	if((application < 0) && !mError.isEmpty()) {
 		mBusy = true;		// nobody knows what it is
 	} else if((application < 0) && !mSalt.isEmpty()) {
-		mNeedsPassword = true;
-		mError		   = tr("The password is wrong.");
+		QSqlQuery look(mHandle);
+		mNeedsPassword = !look.exec("PRAGMA application_id") && ((look.lastError().nativeErrorCode().toInt() & 0xff) == 26);		// SQLITE_NOTADB
+		mError		   = mNeedsPassword ? tr("The password is wrong.") : tr("The catalog cannot be read.") + ' ' + look.lastError().text();
 	} else if(application != ApplicationId) {
 		mError = tr("This is not a Thumbarium catalog.");
 	} else if(pragma("user_version") > SchemaVersion) {
@@ -378,6 +387,46 @@ bool DataBase::replaceBy(const QString &fileName)
 	return true;
 }
 
+bool DataBase::exchange(const QString &written, const QString &target, bool replace, const std::function<bool()> &wanted, QString &error)
+{
+	const QFileInfo before(target);
+	const bool		existed = before.exists();
+	const qint64	size	= before.size();
+	const QDateTime time	= before.lastModified();
+
+#ifndef Q_OS_WIN
+	if(existed) QFile::setPermissions(written, before.permissions());
+#endif
+	// Somebody may still have it open for a moment, above all on Windows
+	for(int i = 0; i < 100; i++) {
+		if(i > 0) QThread::msleep(200);
+		if(!wanted()) {
+			error.clear();
+			return false;
+		}
+		const QFileInfo now(target);
+		if(now.exists() && !replace) {
+			error = tr("There is another file of this name by now.");
+			return false;
+		}
+		if((now.exists() != existed) || (existed && ((now.size() != size) || (now.lastModified() != time)))) {
+			error = tr("Another program has changed the catalog meanwhile. It was left as it is.");
+			return false;
+		}
+		// in one step: there is never a moment without a catalog. A journal means that somebody is writing.
+		if(!(existed && !now.isWritable()) && !QFile::exists(target + "-journal") && renameFile(written, target)) return true;
+	}
+	error = tr("The existing file cannot be replaced. Is it open somewhere else?");
+	return false;
+}
+
+void DataBase::forgetPassword(const QString &fileName)
+{
+	const QByteArray salt = saltOf(fileName);
+
+	if(!salt.isEmpty()) Cipher::forgetFile(salt);
+}
+
 // All that was written is on the disk, not only on its way
 static bool syncFile(const QString &fileName)
 {
@@ -466,6 +515,7 @@ bool DataBase::writeEncrypted(const QString &fileName, const QString &password, 
 			return false;
 		}
 		const bool copied = runWatched(query, mHandle.driver(), sql, [&] { return ask(0.7 * qMin(1.0, static_cast<double>(QFileInfo(fileName).size()) / size)); });
+		query.clear();		// or it would share the text
 		sql.fill('0');
 		if(!copied || !wanted) {
 			mError = written;

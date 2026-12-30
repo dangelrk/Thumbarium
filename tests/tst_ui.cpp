@@ -39,6 +39,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QInputDialog>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QAbstractButton>
 #include <QLabel>
@@ -2780,6 +2781,18 @@ void TestUi::unreadableList()
 // Nobody was there when it was done: it is shown the next time, until somebody closes it
 void TestUi::unseenProblems()
 {
+	// as it was stored at first, and what belongs to an encrypted catalog
+	const QString early = "early-token", key = "reports/" + early + "/folders";
+	for(const QStringList &folders : {QStringList{"C:/one"}, QStringList{"C:/one", "D:/two, three"}}) {
+		AppSettings().setValue(key, folders);
+		QCOMPARE(ScanReport::folders(early), folders);
+		QVERIFY(ScanReport::isReadable(early));
+	}
+	AppSettings().setValue(key, "sealed:AAAA");
+	QVERIFY(ScanReport::folders(early).isEmpty() && !ScanReport::isReadable(early));
+	ScanReport::forget(early);
+	QVERIFY(ScanReport::isReadable(early));
+
 	QDir source(mDir.filePath("unseen"));
 	QVERIFY(source.mkpath("."));
 	QVERIFY(TestFiles::write(source.filePath("good.pdf"), TestFiles::pdf(2, 300, 400)));
@@ -2865,8 +2878,13 @@ void TestUi::encryptCatalog()
 	QString		next = "geheim 123", present;
 	int			told = 0;
 	QTimer		clicker;
+	bool		alone = false;		// nothing can be changed while it is copied
 	connect(&clicker, &QTimer::timeout, &win, [&] {
 		QWidget *modal = QApplication::activeModalWidget();
+		if(qobject_cast<QProgressDialog *>(modal) && !win.isEnabled()) {
+			win.close();
+			alone = win.isVisible();
+		}
 		if(PasswordWin *password = qobject_cast<PasswordWin *>(modal)) {
 			if(QLineEdit *old = password->findChild<QLineEdit *>("old")) old->setText(present);
 			password->findChild<QLineEdit *>("first")->setText(next);
@@ -2884,6 +2902,7 @@ void TestUi::encryptCatalog()
 	encrypt->trigger();
 	QTRY_VERIFY_WITH_TIMEOUT(DataBase::isWhollyEncrypted(after) && change->isEnabled() && (told == 1), 60000);
 	QVERIFY(!encrypt->isEnabled());
+	QVERIFY(alone && win.isEnabled());
 	QVERIFY(win.windowTitle().contains("after"));
 	QVERIFY(QFile::exists(before));				// only the user deletes that
 	QVERIFY(content(before).contains("Brief.pdf"));

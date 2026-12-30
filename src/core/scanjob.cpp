@@ -181,6 +181,7 @@ Job::Result ScanJob::work()
 		if(res == Succeeded) res = updateCatalog(db);
 		if(res != Succeeded) return res;
 		mCompared = true;
+		emit compared(mSummary.unreadable);
 	}
 
 	mListed = true;
@@ -1288,7 +1289,8 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 
 	query.prepare("UPDATE Entry SET status = ?, error = ?, fingerprint = ?, generictype = ? WHERE id = ? AND folder = ? AND filename = ?");
 	// A disk that delivers only a part may do better next time: without fingerprint it
-	// is read again then. A CD with scratches does not. In any case the user has to know,
+	// is read again then. A CD with scratches hardly does, that is tried only when the medium
+	// is refreshed. In any case the user has to know,
 	// even if there is a picture.
 	const bool partly = result.ok && result.unread && !mOptical;
 	query.addBindValue(result.hasProblem() ? EntryRecord::ES_FAILED : EntryRecord::ES_OK);
@@ -1315,8 +1317,18 @@ bool ScanJob::store(DataBase &db, const Task &task, const MediaResult &result)
 		query.finish();
 	}
 
+	// It could not all be read, and last time there was more
+	const bool same = !task.fingerprint.isEmpty() && (task.fingerprint == db.cipher().hash(result.fingerprint));
+	if(result.ok && same && (result.unread || result.tooSlow)) {
+		query.prepare("SELECT count(*) FROM Preview WHERE entry = ?");
+		query.addBindValue(task.id);
+		if(!query.exec() || !query.next()) return false;
+		if(query.value(0).toLongLong() > result.previews.size()) return true;
+		query.finish();
+	}
+
 	// The same file as before, only with other settings: what was there is better than nothing
-	if(!result.ok && !task.fingerprint.isEmpty() && (task.fingerprint == db.cipher().hash(result.fingerprint))) return true;
+	if(!result.ok && same) return true;
 
 	// chosen by hand, and nobody could choose again now
 	if(!result.ok && (task.curated > 0)) return true;
@@ -1740,7 +1752,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			// only some of its pictures
 			if(isCancelled()) return;
 			if(timedOut && !result.ok) result.error = tr("Reading took too long");
-			result.tooSlow = timedOut;
+			result.tooSlow = result.tooSlow || timedOut;
 
 			QMutexLocker lock(&mutex);
 			if(result.hasProblem()) errors++;

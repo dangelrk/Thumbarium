@@ -299,8 +299,7 @@ class MainWin : public QMainWindow
 		void		 updateInfo();
 		bool		 checkCatalog();
 		bool		 openCatalogFile(DataBase *db, const QString &title, const QString &password, QString &error);
-		void		 startEncrypting(const QString &target, const QString &password, const QString &newPassword);
-		void		 useEncrypted(const QString &written, const QString &target, const QString &password);
+		void		 startEncrypting(QString target, QString password, QString newPassword);
 		void		 createWidgets();
 		void		 updateIcons();
 		void		 updateActions();

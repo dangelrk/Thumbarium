@@ -30,7 +30,7 @@ int CatalogSettings::uses(FileType::Generic group)
 	}
 }
 
-int CatalogSettings::changes(const CatalogSettings &before, const QString &filename, FileType::Generic type) const
+int CatalogSettings::changes(const CatalogSettings &before, const QString &filename, FileType::Generic type, bool chosen) const
 {
 	const int			use	   = uses(type);
 	const MediaSettings now	   = media(filename, type), then = before.media(filename, type);
@@ -40,7 +40,7 @@ int CatalogSettings::changes(const CatalogSettings &before, const QString &filen
 	look(Thumb, now.thumbSize, then.thumbSize);
 	look(Preview, now.previewSize, then.previewSize);
 	look(Frames, now.frameSize, then.frameSize);
-	look(Frames, now.framesPerVideo, then.framesPerVideo);
+	if(!chosen) look(Frames, now.framesPerVideo, then.framesPerVideo);
 	look(Quality, now.quality, then.quality);
 	return result;
 }

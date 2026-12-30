@@ -785,6 +785,7 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	setWindowTitle((mDB->isWhollyEncrypted() ? tr("%1 (encrypted)").arg(name) : mDB->isProtected() ? tr("%1 (partly encrypted)").arg(name) : name) + " - Thumbarium");
 	AppSettings().setValue("lastCatalog", QFileInfo(fileName).absoluteFilePath());
 	SealedText::use(mDB);
+	if(create) DuplicateChoice::forget(fileName);		// of another one that was replaced
 	mQueue->open(fileName, create);
 	findEntered();
 	loadFolders(true);
@@ -2482,6 +2483,11 @@ void MainWin::startOrder(const ScanOrder &order)
 		changed.fraction = -1.0;
 	});
 	const bool isNew = (order.medium == 0);
+	// reading may take days after this, and nobody would know of them if it does not get to its end
+	connect(job, &ScanJob::compared, this, [job](const QStringList &unreadable) {
+		ScanReport::setFolders(job->token(), unreadable);
+		if(!unreadable.isEmpty()) ScanReport::setUnseen(job->token(), true);
+	});
 	Active	   active;
 	active.job		= job;
 	active.order	= number;
@@ -2541,7 +2547,7 @@ bool MainWin::orderFinished(const Active &active)
 	// Remembered until somebody has seen it. What was found before a pause or before the
 	// program ended is only in the catalog: after the first time it is looked for there.
 	if(job->isCompared()) ScanReport::setFolders(job->token(), job->summary().unreadable);
-	if((job->result() == Job::Succeeded) && (isNew || order->contentOnly || (order->failed + job->failedFiles() > 0) || !ScanReport::folders(job->token()).isEmpty())) ScanReport::setUnseen(job->token(), true);
+	if((job->result() != Job::Cancelled) && (isNew || order->contentOnly || (order->failed + job->failedFiles() > 0) || !ScanReport::folders(job->token()).isEmpty())) ScanReport::setUnseen(job->token(), true);
 	mQueue->change(number, [&](ScanOrder &changed) {
 		changed.disks.clear();
 		changed.failed = qMax(0, changed.failed - job->retriedFiles()) + job->failedFiles();		// nobody is counted twice
@@ -2625,6 +2631,10 @@ void MainWin::closeEvent(QCloseEvent *event)
 {
 	const Hold hold(this);
 
+	if(!isEnabled()) {		// the catalog is being encrypted
+		event->ignore();
+		return;
+	}
 	if(!mActive.isEmpty() && !mCloseAfterJob
 	   && (QMessageBox::question(this, mActive.constFirst().job->title(), tr("This is still running. Cancel it and quit?")) != QMessageBox::Yes)) {
 		event->ignore();
@@ -2822,8 +2832,9 @@ void MainWin::showUnreadable(DataBase::Id medium, const QString &name, const QSt
 		if(!UnreadableWin::load(reading.db, medium, files)) return false;
 		reading.deliver([this, medium, name, token, asked, files] {
 			const QStringList folders = ScanReport::folders(token);
-			if(files.files.isEmpty() && folders.isEmpty()) ScanReport::setUnseen(token, false);		// all may have been read after all
-			else if(!asked) openUnreadable(medium, name, token, false);
+			if(files.files.isEmpty() && folders.isEmpty()) {		// all may have been read after all
+				if(ScanReport::isReadable(token)) ScanReport::setUnseen(token, false);
+			} else if(!asked) openUnreadable(medium, name, token, false);
 			if(mUnreadableWin != nullptr) mUnreadableWin->setFiles(medium, files, folders);
 		});
 		return true;
@@ -3118,13 +3129,16 @@ void MainWin::editSettings()
 
 	// the quick one first
 	const CatalogSettings before = dialog.before(), after = *mDB->getSettings();
-	const auto			  shrink = [this, before, after, what = dialog.shrink()] {
+	const auto			  what	 = dialog.shrink();
+	const QString		  later	 = tr("The settings of the catalog have a button to make the larger ones smaller.");
+	const auto			  shrink = [this, before, after, what, later] {
 		if((what == SettingsWin::Nothing) || (mDB == nullptr)) return;
 		ShrinkJob *job = new ShrinkJob(mDB->file(), (what == SettingsWin::All) ? std::optional<CatalogSettings>() : before, after);
-		startJob(job, [this, job] {
+		startJob(job, [this, job, later] {
 			const QString text = tr("%n file(s) with smaller previews", nullptr, static_cast<int>(job->files()));
+			entryChanged();		// some of what is shown may be gone
 			if(job->result() == Job::Succeeded) statusBar()->showMessage(text, 10000);
-			else QMessageBox::information(this, job->title(), text + "\n\n" + tr("The others are as they were. The settings of the catalog have a button to go on with them."));
+			else QMessageBox::information(this, job->title(), text + "\n\n" + tr("The others are as they were.") + ' ' + later);
 		});
 	};
 	if(!dialog.isOutdated()) {
@@ -3132,7 +3146,10 @@ void MainWin::editSettings()
 		return;
 	}
 	OutdateJob *job = new OutdateJob(mDB->file(), before, after);
-	startJob(job, [job, shrink] { if(job->result() == Job::Succeeded) shrink(); });
+	startJob(job, [this, job, shrink, what, later] {
+		if(job->result() == Job::Succeeded) shrink();
+		else QMessageBox::information(this, job->title(), tr("Not all files are marked to be read again with larger previews.") + ((what == SettingsWin::Nothing) ? QString() : ' ' + later));
+	});
 }
 
 void MainWin::exportPages()
@@ -3213,22 +3230,35 @@ void MainWin::encryptCatalog()
 	startEncrypting(target, dialog.oldPassword(), dialog.password());
 }
 
-void MainWin::startEncrypting(const QString &target, const QString &password, const QString &newPassword)
-{
-	if(!finishWrites()) return;
-	EncryptJob *job = new EncryptJob(mDB->file(), target, password, newPassword);
-	startJob(job, [this, job, target, newPassword] { if(job->result() == Job::Succeeded) useEncrypted(job->written(), target, newPassword); });
-}
-
 // The new file takes the place of the catalog, or is another one next to it. What the
-// program knows about the catalog goes with it.
-void MainWin::useEncrypted(const QString &written, const QString &target, const QString &password)
+// program knows about the catalog goes with it. Meanwhile the catalog is closed and the
+// window does nothing: whatever was changed now would be missing in the new file. By value:
+// the name of the open catalog goes with it.
+void MainWin::startEncrypting(QString target, QString password, QString newPassword)
 {
-	const QString		   source = mDB->file();
-	const bool			   same	  = (target == source);
-	const QList<ScanOrder> orders = mQueue->orders();
-	const FolderTreePointer tree  = mFolders->tree();		// all numbers stay the same
-	const DuplicateChoice  choice = DuplicateChoice::load(source, *tree);
+	const QString source = mDB->file();
+	const bool	  same	 = (target == source);
+	const QString title	 = same ? tr("Change password") : tr("Encrypt catalog");
+
+	if(!mActive.isEmpty() || !finishWrites()) return;
+	if(mDB->isProtected()) {
+		const auto right = std::make_shared<bool>(false);
+		const auto error = std::make_shared<QString>();
+		if(!Background::run(this, tr("Opening the catalog ..."), [right, error, source, password] {
+			DataBase probe;
+			probe.setFile(source);
+			*right = !password.isEmpty() && probe.init() && probe.open(password);
+			*error = probe.needsPassword() ? QString() : probe.errorText();
+		})) return;
+		if(!*right) {
+			QMessageBox::warning(this, title, error->isEmpty() ? tr("The old password is wrong.") : *error);
+			return;
+		}
+	}
+
+	const QList<ScanOrder>		orders = mQueue->orders();
+	const FolderTreePointer		tree   = mFolders->tree();		// all numbers stay the same
+	const DuplicateChoice		choice = DuplicateChoice::load(source, *tree);
 	QHash<QString, QStringList> reports;
 	for(int node : tree->nodes().constFirst().children) {
 		const QString	  token	  = tree->token(tree->nodes().at(node).id);
@@ -3236,24 +3266,30 @@ void MainWin::useEncrypted(const QString &written, const QString &target, const 
 		if(!folders.isEmpty()) reports.insert(token, folders);
 	}
 
-	const auto discard = [&](const QString &error) {
-		QFile::remove(written);
-		QMessageBox::critical(this, tr("Encrypt catalog"), error);
-	};
-	if(!finishWrites()) {
-		discard(tr("The catalog cannot be written."));
-		return;
-	}
-	replaceCatalog(nullptr);		// or its file could not be replaced
+	EncryptJob job(source, target, password, newPassword);
+	replaceCatalog(nullptr);
 	updateActions();
-	DataBase place;
-	place.setFile(target);
-	if(!place.replaceBy(written)) {
-		discard(place.errorText());
-		useCatalog(source, false);
-		return;
+	{
+		QProgressDialog wait(job.title(), QProgressDialog::tr("Cancel"), 0, 1000, this);
+		QEventLoop		loop;
+		const auto		enabled = qScopeGuard([this] { setEnabled(true); });
+		wait.setWindowTitle(title);
+		wait.setWindowModality(Qt::WindowModal);
+		wait.setMinimumDuration(0);
+		wait.setAutoReset(false);
+		wait.setAutoClose(false);
+		connect(&job, &Job::progress, &wait, [&wait](const JobProgress &state) { if(!wait.wasCanceled() && (state.fraction >= 0.0)) wait.setValue(static_cast<int>(1000 * state.fraction)); });
+		connect(&wait, &QProgressDialog::canceled, &job, &Job::cancel, Qt::DirectConnection);
+		connect(&job, &QThread::finished, &loop, &QEventLoop::quit);
+		setEnabled(false);		// also after "Cancel", until it has stopped
+		job.start();
+		wait.show();
+		loop.exec();
 	}
-	if(!useCatalog(target, false, password)) return;
+
+	const bool done = (job.result() == Job::Succeeded);
+	if(job.result() == Job::Failed) QMessageBox::critical(this, title, plain(job.errorText()));
+	if(!useCatalog(done ? target : source, false, done ? newPassword : password) || !done) return;
 
 	// from now on nobody can read it in the settings
 	for(ScanOrder order : orders) if(mQueue->ofMedium(order.medium) == nullptr) mQueue->add(order);

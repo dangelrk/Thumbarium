@@ -32,6 +32,10 @@ Parts of these libraries come from others:
 - LibRaw: DCB demosaicing and FBDD noise reduction, © Jacek Gozdz (BSD-3-Clause);
   X3F support, © Roland Karlsson (BSD-3-Clause); parts of the Adobe DNG SDK,
   © Adobe Systems (MIT). See `COPYRIGHT` in its source archive.
+- SQLite3 Multiple Ciphers: SHA-2, © Olivier Gay (BSD-3-Clause); AES from BearSSL,
+  © Thomas Pornin (MIT); AEGIS, © Frank Denis (MIT); miniz, © RAD Game Tools, Valve
+  Software, Rich Geldreich and Tenacious Software (MIT). Their texts are in
+  `install/licenses/SQLite3MultipleCiphers-other-notices.txt`.
 - MuPDF: FreeType (FreeType License), jbig2dec (AGPL-3.0), Little CMS (MIT),
   libjpeg of the Independent JPEG Group, OpenJPEG (BSD-2-Clause), Brotli (MIT),
   fonts by URW++ (SIL OFL 1.1) and Droid Sans Fallback (Apache-2.0); character

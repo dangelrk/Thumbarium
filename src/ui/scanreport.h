@@ -12,6 +12,7 @@ namespace ScanReport
 {
 	QStringList folders(const QString &token);		// without access, when it was compared last
 	void		setFolders(const QString &token, const QStringList &folders);
+	bool		isReadable(const QString &token);		// false: there are some, but they belong to an encrypted catalog
 
 	bool		isUnseen(const QString &token);
 	void		setUnseen(const QString &token, bool unseen);

@@ -177,6 +177,7 @@ void UnreadableWin::fill()
 		else if(medium.files.more)		text = tr("Only the first %1 unreadable files are shown.").arg(QLocale().toString(MostFiles));
 		else if(medium.files.files.isEmpty()) text = tr("No unreadable files");
 		else							text = tr("%n unreadable file(s)", nullptr, static_cast<int>(medium.files.files.size()));
+		if(!medium.folders.isEmpty()) text += ", " + tr("%n folder(s) without access", nullptr, static_cast<int>(medium.folders.size()));
 		lines << medium.name + ": " + text;
 	}
 	mText->setText(lines.join('\n'));

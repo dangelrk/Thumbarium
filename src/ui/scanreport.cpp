@@ -21,7 +21,10 @@ QStringList ScanReport::folders(const QString &token)
 	QStringList result;
 
 	if(token.isEmpty()) return result;
-	const QJsonArray list = QJsonDocument::fromJson(SealedText::open(AppSettings().value(keyOf(token, "folders")).toString()).toUtf8()).array();
+	const QVariant		stored = AppSettings().value(keyOf(token, "folders"));
+	const QJsonDocument read   = QJsonDocument::fromJson(SealedText::open(stored.toString()).toUtf8());
+	if(!read.isArray()) return isReadable(token) ? stored.toStringList() : result;		// as it was stored at first
+	const QJsonArray list = read.array();
 	for(const QJsonValue &folder : list) result << folder.toString();
 	return result;
 }
@@ -31,8 +34,17 @@ void ScanReport::setFolders(const QString &token, const QStringList &folders)
 	if(token.isEmpty()) return;
 
 	AppSettings settings;
+	QStringList first = folders.mid(0, MostFolders);
+	if(folders.size() > MostFolders) first << QString("... (+%1)").arg(folders.size() - MostFolders);
 	if(folders.isEmpty()) settings.remove(keyOf(token, "folders"));
-	else				  settings.setValue(keyOf(token, "folders"), SealedText::seal(QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(folders.mid(0, MostFolders))).toJson(QJsonDocument::Compact))));
+	else				  settings.setValue(keyOf(token, "folders"), SealedText::seal(QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(first)).toJson(QJsonDocument::Compact))));
+}
+
+bool ScanReport::isReadable(const QString &token)
+{
+	const QString stored = AppSettings().value(keyOf(token, "folders")).toString();
+
+	return stored.isEmpty() || !SealedText::open(stored).isEmpty();
 }
 
 bool ScanReport::isUnseen(const QString &token)

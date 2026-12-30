@@ -152,6 +152,7 @@ QWidget *SettingsWin::createValues()
 	shrink->setAutoDefault(false);
 	QSqlQuery query = mDB->newQuery();
 	shrink->setEnabled(query.exec("SELECT 1 FROM Preview LIMIT 1") && query.next());
+	query.finish();
 	connect(shrink, &QPushButton::clicked, this, &SettingsWin::shrinkAll);
 	mForm->addRow(shrink);
 
@@ -248,8 +249,8 @@ void SettingsWin::markTypes()
 // For whoever said no before, or stopped it
 void SettingsWin::shrinkAll()
 {
-	QMessageBox box(QMessageBox::Question, windowTitle(), tr("Make all pictures in the catalog smaller that are larger than these settings say?"), QMessageBox::Yes | QMessageBox::Cancel, this);
-	box.setInformativeText(tr("The medium is not needed. This cannot be undone: larger ones have to be read from the medium again."));
+	QMessageBox box(QMessageBox::Question, windowTitle(), tr("Make all pictures in the catalog smaller that are larger or of better quality than these settings say?"), QMessageBox::Yes | QMessageBox::Cancel, this);
+	box.setInformativeText(tr("Films keep only as many pictures as set, except for those where you chose the pictures yourself. The medium is not needed. This cannot be undone: larger or more pictures have to be read from the medium again."));
 	box.setDefaultButton(QMessageBox::Cancel);
 	if(box.exec() != QMessageBox::Yes) return;
 	mShrink = All;
@@ -285,7 +286,9 @@ void SettingsWin::accept()
 	}
 	if(mShrink == All) changes &= ~CatalogSettings::Smaller;		// was asked for already
 	QSqlQuery query = mDB->newQuery();
-	if((changes != 0) && query.exec("SELECT 1 FROM Entry LIMIT 1") && query.next()) {
+	const bool filled = query.exec("SELECT 1 FROM Entry LIMIT 1") && query.next();
+	query.finish();		// others could not write while the question is open
+	if((changes != 0) && filled) {
 		QStringList text;
 		if(changes & CatalogSettings::Smaller) text << tr("Smaller or fewer pictures are made right away from those in the catalog, without the medium. This cannot be undone: larger ones have to be read from the medium again.");
 		if(changes & CatalogSettings::Larger) text << tr("For larger or more pictures the files are read again when their medium is refreshed, or with \"Continue\" in the status bar. They keep the pictures they have until then.");

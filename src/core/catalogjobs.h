@@ -71,8 +71,9 @@ class ShrinkJob final : public Job
 	Q_OBJECT
 
 	public:
-		// "before": only files whose settings ask for less than those did, otherwise
-		// everything that is larger than "after" says
+		// "before": only files whose settings ask for less than those did. Otherwise all:
+		// what is larger than "after" says, and what gets clearly smaller with its quality,
+		// as nobody knows with which one it was made
 		ShrinkJob(const QString &catalog, const std::optional<CatalogSettings> &before, const CatalogSettings &after, QObject *parent = nullptr) : Job(parent), mCatalog(catalog), mBefore(before), mAfter(after) {}
 		~ShrinkJob() override { stop(); }
 
@@ -90,12 +91,15 @@ class ShrinkJob final : public Job
 		CatalogSettings				   mAfter;
 		qint64						   mFiles = 0;
 
-		bool shrink(DataBase &db, DataBase::Id after, DataBase::Id last, qint64 &files);
+		bool take(DataBase &db, DataBase::Id entry, QList<Picture> &pictures, QList<DataBase::Id> &removed, qint64 &bytes) const;
+		bool shrink(DataBase &db, const QList<DataBase::Id> &entries, qsizetype &next);
 };
 
 // Copies the catalog into a new file that is wholly encrypted, for a catalog that is not
-// yet, or for another password. The new file has a name of its own until somebody puts it
-// in its place; the catalog stays as it is.
+// yet, or for another password. The new file has a name of its own until it is complete,
+// then it takes the place of "target", which may be the catalog itself. From the first
+// look until then nobody else can write to the catalog. This program must not have it
+// open: what is written into the old file would be lost.
 class EncryptJob final : public Job
 {
 	Q_OBJECT
@@ -106,13 +110,12 @@ class EncryptJob final : public Job
 		~EncryptJob() override { stop(); }
 
 		QString title() const override { return tr("Encrypting catalog"); }
-		const QString &written() const { return mWritten; }		// next to the target, valid after success
 
 	protected:
 		Result work() override;
 
 	private:
-		QString mCatalog, mWritten;
+		QString mCatalog, mTarget, mWritten;
 		QString mPassword, mNewPassword;
 };
 

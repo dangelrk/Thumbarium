@@ -97,6 +97,7 @@ cp deps/mupdf/licenses/*.txt "$L/"
 cp deps/libarchive/COPYING "$L/libarchive-COPYING.txt"
 cp thirdparty/monocypher/LICENCE.md "$L/Monocypher-LICENCE.txt"
 cp thirdparty/sqlite3mc/LICENSE "$L/SQLite3MultipleCiphers-LICENSE.txt"
+cp install/licenses/SQLite3MultipleCiphers-other-notices.txt "$L/"
 cp -R "$L" "$S/image/Lizenzen"
 
 # Für die Beglaubigung durch Apple braucht ein echtes Zertifikat beides

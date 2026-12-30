@@ -9,10 +9,13 @@
 
 #include <QtTest>
 
+#include <atomic>
+
 #include <QDirIterator>
 #include <QTemporaryDir>
 
 #include "catalogsettings.h"
+#include "catalogjobs.h"
 #include "database.h"
 #include "entrydetail.h"
 #include "folderrecord.h"
@@ -66,6 +69,8 @@ class TestExchange : public QObject
 		void converted_data() { newOnes_data(); }
 		void converted();
 		void convertingStopped();
+		void passwordInPlace();
+		void changedMeanwhile();
 		void samples_data();
 		void samples();
 
@@ -263,6 +268,66 @@ void TestExchange::newOnes()
 	const QString file = mDir.filePath("new-" + kind + ".thumbarium");
 	QVERIFY(make(file, kind));
 	check(file, {System});
+}
+
+// In the place of the old file, and nobody else can write while it is copied
+void TestExchange::passwordInPlace()
+{
+	const QString file = mDir.filePath("place-whole.thumbarium"), another = "another password";
+	QVERIFY(make(file, "whole"));
+	EncryptJob		job(file, file, Password, another);
+	std::atomic<bool> tried{false}, wrote{false};
+	connect(&job, &Job::progress, &job, [&](const JobProgress &progress) {
+		if(tried || (progress.fraction < 0.0)) return;		// before the copy
+		tried = true;
+		DataBase other;
+		other.setPatience(100);
+		other.setFile(file);
+		wrote = other.init() && other.open(Password) && other.beginTransaction();
+	}, Qt::DirectConnection);
+	job.start();
+	QVERIFY(job.wait(60000));
+	QVERIFY2(job.result() == Job::Succeeded, qPrintable(job.errorText()));
+	QVERIFY(!wrote);
+	DataBase::forgetPassword(file);
+	check(file, {System}, another);
+	QCOMPARE(QDir(mDir.path()).entryList({"*.new", "*.old", "place*-journal"}).size(), 0);
+
+	EncryptJob wrong(file, file, "not this one", Password);
+	wrong.start();
+	QVERIFY(wrong.wait(60000));
+	QCOMPARE(wrong.result(), Job::Failed);
+	DataBase::forgetPassword(file);
+	check(file, {System}, another);
+
+	EncryptJob stopped(file, file, another, Password);
+	stopped.cancel();
+	stopped.start();
+	QVERIFY(stopped.wait(60000));
+	QCOMPARE(stopped.result(), Job::Cancelled);
+	DataBase::forgetPassword(file);
+	check(file, {System}, another);
+	QCOMPARE(QDir(mDir.path()).entryList({"*.new"}).size(), 0);
+}
+
+// The last moment before the files are exchanged
+void TestExchange::changedMeanwhile()
+{
+	const QString old = mDir.filePath("old.bin"), fresh = mDir.filePath("fresh.bin");
+	QString		  error;
+	int			  asked = 0;
+	QVERIFY(TestFiles::write(old, "old") && TestFiles::write(fresh, "fresh") && TestFiles::write(old + "-journal", "somebody writes"));
+	QVERIFY(!DataBase::exchange(fresh, old, true, [&] {
+		if(++asked == 2) TestFiles::write(old, "changed by somebody");
+		return true;
+	}, error));
+	QVERIFY(!error.isEmpty());
+	QCOMPARE(contentOf(old), QByteArray("changed by somebody"));
+	QVERIFY(QFile::remove(old + "-journal"));
+	QVERIFY(!DataBase::exchange(fresh, old, false, [] { return true; }, error));		// is not to be replaced
+	QVERIFY(DataBase::exchange(fresh, old, true, [] { return true; }, error));
+	QCOMPARE(contentOf(old), QByteArray("fresh"));
+	QVERIFY(!QFile::exists(fresh));
 }
 
 // Into a wholly encrypted one, from each kind

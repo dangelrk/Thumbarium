@@ -46,7 +46,8 @@ class CatalogSettings
 			Smaller = 1,		// or fewer, or of less quality
 			Larger	= 2
 		};
-		int changes(const CatalogSettings &before, const QString &filename, FileType::Generic type) const;
+		// "chosen": somebody picked the pictures of this film, so their number stays
+		int changes(const CatalogSettings &before, const QString &filename, FileType::Generic type, bool chosen = false) const;
 		// Files read with the other settings look the same
 		bool looksSame(const CatalogSettings &other, const QString &filename, FileType::Generic type) const;
 

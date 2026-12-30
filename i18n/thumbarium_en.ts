@@ -141,11 +141,27 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The catalog cannot be read.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The existing file cannot be replaced.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>The catalog cannot be written.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is another file of this name by now.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Another program has changed the catalog meanwhile. It was left as it is.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The existing file cannot be replaced. Is it open somewhere else?</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -349,6 +365,10 @@
         <name>EncryptJob</name>
         <message>
             <source>Copying and encrypting</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The catalog is in use by another program.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1516,16 +1536,16 @@
             <source>Use as thumbnail</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>The settings of the catalog have a button to make the larger ones smaller.</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message numerus="yes">
             <source>%n file(s) with smaller previews</source>
             <translation>
-            <numerusform>%n file with smaller previews</numerusform>
-            <numerusform>%n files with smaller previews</numerusform>
-        </translation>
-        </message>
-        <message>
-            <source>The others are as they were. The settings of the catalog have a button to go on with them.</source>
-            <translation type="unfinished"></translation>
+                <numerusform>%n file with smaller previews</numerusform>
+                <numerusform>%n files with smaller previews</numerusform>
+            </translation>
         </message>
         <message>
             <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).&lt;/p&gt;</source>
@@ -1784,6 +1804,14 @@ Name of the folder on the medium:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The others are as they were.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Not all files are marked to be read again with larger previews.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The whole catalog</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2033,6 +2061,10 @@ Name of the folder on the medium:</source>
         </message>
         <message>
             <source>Encrypt catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Change password</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3066,6 +3098,14 @@ Please look whether everything is in the new one, then delete the old file yours
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Make all pictures in the catalog smaller that are larger or of better quality than these settings say?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Films keep only as many pictures as set, except for those where you chose the pictures yourself. The medium is not needed. This cannot be undone: larger or more pictures have to be read from the medium again.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Smaller or fewer pictures are made right away from those in the catalog, without the medium. This cannot be undone: larger ones have to be read from the medium again.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3103,14 +3143,6 @@ Please look whether everything is in the new one, then delete the old file yours
         </message>
         <message>
             <source>JPEG quality:</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Make all pictures in the catalog smaller that are larger than these settings say?</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>The medium is not needed. This cannot be undone: larger ones have to be read from the medium again.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3405,6 +3437,13 @@ Please look whether everything is in the new one, then delete the old file yours
                 <numerusform>%n unreadable file</numerusform>
                 <numerusform>%n unreadable files</numerusform>
             </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n folder(s) without access</source>
+            <translation>
+            <numerusform>%n folder without access</numerusform>
+            <numerusform>%n folders without access</numerusform>
+        </translation>
         </message>
     </context>
 </TS>

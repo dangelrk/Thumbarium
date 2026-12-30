@@ -145,6 +145,7 @@ class ScanJob final : public Job
 
 	signals:
 		void entered();		// more names are in the catalog now
+		void compared(const QStringList &unreadable);	// all folders were listed, except for these
 		void stored();		// more content is in the catalog now
 		// While it waits for the medium it needs no drive; the one where it is again
 		void mediumAway(bool away, const QStringList &disks);

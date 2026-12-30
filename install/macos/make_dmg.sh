@@ -33,9 +33,9 @@ strip -x "$C/MacOS/thumbarium"
 # ins Protokoll; ob alles da ist, wird unten geprüft
 macdeployqt "$APP" -no-codesign > "$S/macdeployqt.log" 2>&1 || fail "macdeployqt: siehe $S/macdeployqt.log"
 
-# Von den Datenbanktreibern nur SQLite. Die Bildschirmtastatur brächte QtQuick
+# SQLite steckt im Programm, die Datenbanktreiber von Qt braucht es nicht. Die Bildschirmtastatur brächte QtQuick
 # und QtNetwork mit.
-find "$C/PlugIns/sqldrivers" -type f ! -name libqsqlite.dylib -delete
+rm -rf "$C/PlugIns/sqldrivers"
 rm -rf "$C/PlugIns/platforminputcontexts"
 for f in "$C"/Frameworks/*; do
     case ${f##*/} in
@@ -55,7 +55,7 @@ find "$C/Frameworks" "$C/PlugIns" -type f | while read -r f; do
 done
 
 # Nichts vergessen, und nichts darf ins Netz können
-for f in platforms/libqcocoa.dylib styles/libqmacstyle.dylib sqldrivers/libqsqlite.dylib iconengines/libqsvgicon.dylib \
+for f in platforms/libqcocoa.dylib styles/libqmacstyle.dylib iconengines/libqsvgicon.dylib \
          imageformats/libqjpeg.dylib imageformats/libqgif.dylib imageformats/libqtiff.dylib imageformats/libqwebp.dylib; do
     [ -f "$C/PlugIns/$f" ] || fail "$f fehlt im Paket"
 done
@@ -96,6 +96,7 @@ cp deps/mupdf/licenses/*.txt "$L/"
 [ -f "$L/MuPDF-other-notices.txt" ] || { echo "Lizenztexte von MuPDF fehlen, bitte scripts/build-mupdf.sh noch einmal ausführen" >&2; exit 1; }
 cp deps/libarchive/COPYING "$L/libarchive-COPYING.txt"
 cp thirdparty/monocypher/LICENCE.md "$L/Monocypher-LICENCE.txt"
+cp thirdparty/sqlite3mc/LICENSE "$L/SQLite3MultipleCiphers-LICENSE.txt"
 cp -R "$L" "$S/image/Lizenzen"
 
 # Für die Beglaubigung durch Apple braucht ein echtes Zertifikat beides

@@ -23,18 +23,46 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Sql Svg LinguistTools)
+# SQLite is part of the source, with the driver of exactly this version of Qt, see
+# thirdparty/qt/sqlite/README.md
+set(QT_DRIVER_VERSION 6.12.1)
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Widgets Sql Svg LinguistTools CorePrivate SqlPrivate)
+if(NOT Qt6_VERSION VERSION_EQUAL QT_DRIVER_VERSION)
+    message(FATAL_ERROR "This is Qt ${Qt6_VERSION}, but the SQLite driver in thirdparty/qt/sqlite is that of Qt ${QT_DRIVER_VERSION}, see the README there")
+endif()
+
+# Only ChaCha20 is used; without AES 128 the file cannot be compiled. None of the functions
+# are enabled with which SQL can reach other files.
+add_library(sqlite_driver STATIC
+    thirdparty/sqlite3mc/sqlite3mc_amalgamation.c thirdparty/sqlite3mc/sqlite3.h
+    thirdparty/qt/sqlite/qsql_sqlite.cpp thirdparty/qt/sqlite/qsql_sqlite_p.h
+    thirdparty/qt/sqlite/qsql_sqlite_vfs.cpp thirdparty/qt/sqlite/qsql_sqlite_vfs_p.h
+    src/core/sqlitedriver.cpp src/core/sqlitedriver.h)
+target_include_directories(sqlite_driver PRIVATE thirdparty/sqlite3mc thirdparty/qt/sqlite src/core)
+target_compile_definitions(sqlite_driver PRIVATE QT_PLUGIN QT_USE_QSTRINGBUILDER
+    CODEC_TYPE=CODEC_TYPE_CHACHA20 HAVE_CIPHER_CHACHA20=1
+    HAVE_CIPHER_AES_128_CBC=1 HAVE_CIPHER_AES_256_CBC=0 HAVE_CIPHER_SQLCIPHER=0 HAVE_CIPHER_RC4=0
+    HAVE_CIPHER_ASCON128=0 HAVE_CIPHER_AEGIS=0 HAVE_CIPHER_AES256GCM=0 SQLITE3MC_OMIT_AES_HARDWARE_SUPPORT=1
+    SQLITE_TEMP_STORE=1 SQLITE_ENABLE_COLUMN_METADATA SQLITE_ENABLE_MATH_FUNCTIONS
+    $<$<BOOL:${UNIX}>:HAVE_USLEEP=1> $<$<NOT:$<CONFIG:Debug>>:NDEBUG>)
+target_compile_options(sqlite_driver PRIVATE -w)
+set_target_properties(sqlite_driver PROPERTIES C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
+    QT_EXCLUDE_FROM_TRANSLATION ON)
+target_link_libraries(sqlite_driver PRIVATE Qt6::Core Qt6::Sql Qt6::CorePrivate Qt6::SqlPrivate)
 
 # Everything except main(), so that the tests can link it
 file(GLOB THUMBARIUM_SRCS CONFIGURE_DEPENDS
     src/core/*.cpp src/core/*.h
     src/media/*.cpp src/media/*.h
     src/ui/*.cpp src/ui/*.h src/ui/*.ui)
-list(REMOVE_ITEM THUMBARIUM_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/main.cpp)
+list(REMOVE_ITEM THUMBARIUM_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/main.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/sqlitedriver.cpp)   # belongs to sqlite_driver
 add_library(thumbarium_lib STATIC ${THUMBARIUM_SRCS} thirdparty/monocypher/monocypher.c)
 target_include_directories(thumbarium_lib PUBLIC src/core src/media src/ui
     ${CMAKE_CURRENT_BINARY_DIR}/thumbarium_lib_autogen/include)   # ui_*.h
 target_link_libraries(thumbarium_lib PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Sql Qt6::Svg)
+target_link_libraries(thumbarium_lib PRIVATE sqlite_driver)
 
 # FFmpeg: static LGPL build made by scripts/build-ffmpeg.sh
 set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/deps/ffmpeg CACHE PATH "FFmpeg made by scripts/build-ffmpeg.sh")

@@ -25,17 +25,16 @@ S=build/setup
 rm -rf "$S"
 mkdir -p "$S/app/translations" "$S/licenses" build/release
 strip -o "$S/app/thumbarium.exe" build/thumbarium.exe
-# Von den Datenbanktreibern nur SQLite; Widgets zeichnen ohne OpenGL
+# SQLite steckt im Programm, die Datenbanktreiber von Qt braucht es nicht; Widgets zeichnen ohne OpenGL
 windeployqt --release --no-translations --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler \
-    --skip-plugin-types generic,networkinformation,tls \
-    --exclude-plugins qsqlibase,qsqlmimer,qsqloci,qsqlodbc,qsqlpsql \
+    --skip-plugin-types generic,networkinformation,sqldrivers,tls \
     "$S/app/thumbarium.exe" >/dev/null
 # Texte der Standardknöpfe und Dateidialoge
 cp "$QT/translations/qtbase_de.qm" "$S/app/translations/"
 
 # Nichts vergessen, und nichts darf ins Netz können
 for f in Qt6Core.dll Qt6Sql.dll Qt6Svg.dll libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll \
-         platforms/qwindows.dll sqldrivers/qsqlite.dll \
+         platforms/qwindows.dll \
          imageformats/qjpeg.dll imageformats/qgif.dll imageformats/qtiff.dll imageformats/qwebp.dll; do
     [ -f "$S/app/$f" ] || { echo "$f fehlt im Paket" >&2; exit 1; }
 done
@@ -56,6 +55,7 @@ cp deps/mupdf/licenses/*.txt "$L/"
 [ -f "$L/MuPDF-other-notices.txt" ] || { echo "Lizenztexte von MuPDF fehlen, bitte scripts/build-mupdf.sh noch einmal ausführen" >&2; exit 1; }
 cp deps/libarchive/COPYING "$L/libarchive-COPYING.txt"
 cp thirdparty/monocypher/LICENCE.md "$L/Monocypher-LICENCE.txt"
+cp thirdparty/sqlite3mc/LICENSE "$L/SQLite3MultipleCiphers-LICENSE.txt"
 cp "$MINGW/licenses/zlib/copying.txt" "$L/zlib-copying.txt"
 cp "$MINGW/licenses/gcc/COPYING3" "$L/GCC-COPYING3.txt"
 cp "$MINGW/licenses/gcc/COPYING.RUNTIME" "$L/GCC-COPYING.RUNTIME.txt"

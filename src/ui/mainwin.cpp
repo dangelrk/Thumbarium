@@ -138,7 +138,7 @@ MainWin::~MainWin()
 	for(const Active &one : active) delete one.job;		// waits
 	mEntries->setReaders(nullptr, nullptr, nullptr);
 	mReaders.reset();
-	if(mDB != nullptr) Cipher::forget(mDB->cipher().catalog());
+	if(mDB != nullptr) mDB->forgetPassword();
 	delete mDB;
 }
 
@@ -792,8 +792,7 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 // Its ids mean something else in another catalog
 void MainWin::replaceCatalog(DataBase *db)
 {
-	DataBase		*old	= mDB;
-	const QByteArray before = (old != nullptr) ? old->cipher().catalog() : QByteArray();
+	DataBase *old = mDB;
 
 	mEntries->setReaders(nullptr, nullptr, nullptr);
 	mDetail->clear();
@@ -804,8 +803,8 @@ void MainWin::replaceCatalog(DataBase *db)
 	mRenaming.reset();
 	mRenamed.reset();
 	mDB		 = db;
+	if((old != nullptr) && ((db == nullptr) || !old->sharesPassword(*db))) old->forgetPassword();
 	delete old;
-	if((old != nullptr) && ((db == nullptr) || (before != db->cipher().catalog()))) Cipher::forget(before);
 
 	mExpanded = {FolderRecord::TopLevel};
 	mUnfinished.clear();

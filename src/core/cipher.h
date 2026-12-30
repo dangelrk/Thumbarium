@@ -43,6 +43,16 @@ class Cipher
 
 		static void forget(const QByteArray &catalog);
 
+		// The other way: SQLite encrypts the whole file, names and all, and this class passes
+		// everything through. The key is made from the password and the salt, which are the
+		// first bytes of the file. Without a password: the one that is remembered.
+		static const int SaltSize = 16;
+		static QByteArray newSalt();
+		static Result	  fileKey(const QByteArray &salt, const QString &password, QByteArray &key);
+		static void		  rememberFile(const QByteArray &salt, const QByteArray &key);
+		static void		  forgetFile(const QByteArray &salt);
+		static void		  wipe(QByteArray &data);
+
 		// "context" says what the data belongs to: moved to another place in the
 		// catalog it can no longer be opened
 		QByteArray				  seal(const QByteArray &plain, const QByteArray &context) const;

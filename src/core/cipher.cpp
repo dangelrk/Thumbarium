@@ -34,7 +34,7 @@ static uint8_t *bytes(QByteArray &data)
 	return reinterpret_cast<uint8_t *>(data.data());
 }
 
-static void wipe(QByteArray &data)
+void Cipher::wipe(QByteArray &data)
 {
 	if(!data.isEmpty()) crypto_wipe(data.data(), static_cast<size_t>(data.size()));
 	data.clear();
@@ -94,7 +94,7 @@ static QByteArray keyFrom(const QString &password, const QByteArray &salt, int m
 
 	QByteArray key(KeySize, Qt::Uninitialized);
 	crypto_argon2(bytes(key), KeySize, work.get(), config, inputs, crypto_argon2_no_extras);
-	wipe(text);
+	Cipher::wipe(text);
 
 	return key;
 }
@@ -105,6 +105,12 @@ namespace
 		QMutex						  mutex;
 		QHash<QByteArray, QByteArray> keys;		// by catalog
 	};
+}
+
+// "salt" of a file: never the random name of a catalog of the other kind
+static QByteArray fileName(const QByteArray &salt)
+{
+	return "file/" + salt;
 }
 
 static Known &known()
@@ -133,8 +139,36 @@ void Cipher::forget(const QByteArray &catalog)
 	const auto	 it = known().keys.find(catalog);
 
 	if(it == known().keys.end()) return;
-	wipe(*it);
+	Cipher::wipe(*it);
 	known().keys.erase(it);
+}
+
+QByteArray Cipher::newSalt()
+{
+	return randomBytes(SaltSize);
+}
+
+// Memory and Passes are nowhere in the file: another value would be another format
+Cipher::Result Cipher::fileKey(const QByteArray &salt, const QString &password, QByteArray &key)
+{
+	if(salt.size() != SaltSize) return Broken;
+	if(password.isEmpty()) {
+		QMutexLocker lock(&known().mutex);
+		key = copyOf(known().keys.value(fileName(salt)));
+		return key.isEmpty() ? PasswordNeeded : Ready;
+	}
+	key = keyFrom(password, salt, Memory, Passes);
+	return key.isEmpty() ? NoMemory : Ready;
+}
+
+void Cipher::rememberFile(const QByteArray &salt, const QByteArray &key)
+{
+	remember(fileName(salt), key);
+}
+
+void Cipher::forgetFile(const QByteArray &salt)
+{
+	forget(fileName(salt));
 }
 
 Cipher::~Cipher()
@@ -144,7 +178,7 @@ Cipher::~Cipher()
 
 void Cipher::clear()
 {
-	wipe(mKey);
+	Cipher::wipe(mKey);
 	mCatalog.clear();
 }
 
@@ -160,7 +194,7 @@ static Cipher::Result saveKey(DataBase *db, const QByteArray &catalog, const QBy
 	if(wrapper.isEmpty()) return Cipher::NoMemory;
 
 	const QByteArray sealed = sealWith(wrapper, key, "key/" + catalog);
-	wipe(wrapper);
+	Cipher::wipe(wrapper);
 
 	QSqlQuery query = db->newQuery();
 	query.prepare("INSERT OR REPLACE INTO Protection (id, catalog, salt, memory, passes, sealedkey) VALUES (1, ?, ?, ?, ?, ?)");
@@ -215,7 +249,7 @@ static Cipher::Result readKey(DataBase *db, const QString &password, QByteArray 
 	QByteArray wrapper = keyFrom(password, salt, memory, passes);
 	if(wrapper.isEmpty()) return Cipher::NoMemory;
 	const std::optional<QByteArray> opened = openWith(wrapper, sealed, "key/" + catalog);
-	wipe(wrapper);
+	Cipher::wipe(wrapper);
 	if(!opened) return Cipher::PasswordWrong;
 	key = *opened;
 
@@ -244,7 +278,7 @@ Cipher::Result Cipher::changePassword(DataBase *db, const QString &from, const Q
 		// the old one must not stay in unused parts of the file
 		QSqlQuery query = db->newQuery();
 		const Result saved = ((key == mKey) && query.exec("PRAGMA secure_delete = ON")) ? saveKey(db, catalog, key, to) : Broken;
-		wipe(key);
+		Cipher::wipe(key);
 		return saved;
 	}
 	return result;

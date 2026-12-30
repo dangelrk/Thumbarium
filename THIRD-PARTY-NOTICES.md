@@ -9,6 +9,8 @@ or later (see `LICENSE`). This file lists what comes from someone else.
 |---|---|---|
 | Lucide icons 1.96.0, © Lucide Icons and Contributors, partly derived from Feather, © Cole Bemis | `icons/lucide/` | ISC, Feather parts MIT; see `icons/lucide/LICENSE` |
 | Monocypher 4.0.3, © Loup Vaillant, Michael Savage, Fabio Scotoni, unmodified | `thirdparty/monocypher/` | BSD-2-Clause or CC0-1.0; see `thirdparty/monocypher/LICENCE.md` |
+| SQLite3 Multiple Ciphers 2.8.0, © Ulrich Telle, with SQLite 3.54.1 (public domain), unmodified | `thirdparty/sqlite3mc/` | MIT; see `thirdparty/sqlite3mc/LICENSE` |
+| SQLite driver of Qt 6.12.1, © The Qt Company Ltd., unmodified | `thirdparty/qt/sqlite/` | LGPL-3.0 / GPL, as Qt |
 
 ## Libraries
 

@@ -17,7 +17,7 @@ Werkzeuge sollten auch gehen.
 
 | Werkzeug | Version | Woher |
 |---|---|---|
-| Qt mit MinGW | 6.12.1, MinGW 15.1.0 (mindestens Qt 6.4) | [Qt Online Installer](https://www.qt.io/download-qt-installer-oss), ein kostenloses Qt-Konto ist nötig |
+| Qt mit MinGW | genau 6.12.1, MinGW 15.1.0 | [Qt Online Installer](https://www.qt.io/download-qt-installer-oss), ein kostenloses Qt-Konto ist nötig |
 | CMake und Ninja | 3.30.5 und 1.12.1 (mindestens CMake 3.21) | im Qt-Installer unter „Build Tools“ |
 | Python | 3.13 (mindestens 3.10) | [python.org](https://www.python.org/downloads/) |
 | Git mit Git-Bash | 2.54 | [git-scm.com](https://git-scm.com/downloads/win) |
@@ -44,6 +44,25 @@ Zum Bauen holt `build-ffmpeg.sh` außerdem [Meson](https://mesonbuild.com) 1.13.
 und unter Windows [NASM](https://www.nasm.us) 2.16.03. Die direkten Adressen der
 Quellarchive, auch für Qt, stehen in
 [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
+
+SQLite und der dazugehörige Treiber von Qt liegen im Quelltext (`thirdparty/sqlite3mc`,
+`thirdparty/qt/sqlite`) und werden mitgebaut. So liest und schreibt jedes System dieselben
+Kataloge. Der Treiber gehört zu genau einer Version von Qt, bei einer anderen bricht CMake
+mit einem Hinweis ab.
+
+## Kataloge zwischen den Systemen prüfen
+
+`tst_exchange` läuft mit allen anderen Tests und öffnet jeden Katalog in
+`tests/data/exchange`. Die Namen sagen, welche Systeme ihn der Reihe nach beschrieben haben.
+Auf einem System, von dem dort noch keine sind, legt dieser Aufruf sie an, und schreibt auch
+in Kopien der fremden:
+
+```sh
+THUMBARIUM_SAMPLES=make build/tests/tst_exchange
+```
+
+Danach die neuen Dateien committen und auf dem anderen System die Tests laufen lassen.
+Vorhandene Musterkataloge werden nie ersetzt: Auch spätere Versionen müssen sie lesen können.
 
 ## Quelltext holen
 

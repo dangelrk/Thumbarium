@@ -10,6 +10,7 @@
 #include <QWaitCondition>
 #include <QDebug>
 
+#include <QScopeGuard>
 #include <QUuid>
 #include <QFile>
 #include <QFileInfo>
@@ -25,6 +26,7 @@
 #include "filmrecord.h"
 #include "mediumrecord.h"
 #include "folderrecord.h"
+#include "sqlitedriver.h"
 #include "thumbnailrecord.h"
 
 #include <filesystem>
@@ -130,7 +132,7 @@ bool DataBase::init()
 	QUuid uuid = QUuid::createUuid();
 
 	mConnName = uuid.toString();
-	mHandle = QSqlDatabase::addDatabase("QSQLITE", mConnName);
+	mHandle = QSqlDatabase::addDatabase(newSqliteDriver(), mConnName);
 
 	return isValid();
 }
@@ -152,6 +154,45 @@ bool DataBase::prepareConnection(QSqlQuery &query)
 		   && query.exec("PRAGMA cache_spill = OFF");
 }
 
+// The first bytes of a wholly encrypted catalog: the salt, then what SQLite writes about
+// its pages. That part is always readable. 32 bytes of each page belong to the cipher.
+static QByteArray saltOf(const QString &fileName)
+{
+	QFile file(fileName);
+	if(!file.open(QIODevice::ReadOnly)) return QByteArray();
+
+	const QByteArray head = file.read(24);
+	if((head.size() != 24) || head.startsWith("SQLite format 3")) return QByteArray();
+	const QByteArray pages = head.mid(16);
+	const char		 usual[] = {static_cast<char>(DataBase::PageSize >> 8), static_cast<char>(DataBase::PageSize & 0xff), 1, 1, 32, 64, 32, 32};
+	return (pages == QByteArray(usual, sizeof(usual))) ? head.first(Cipher::SaltSize) : QByteArray();
+}
+
+bool DataBase::isWhollyEncrypted(const QString &fileName)
+{
+	return !saltOf(fileName).isEmpty();
+}
+
+// Before anything else is asked. All of it is said, even if it is the default: that may
+// change with a later version, and every system has to do the same.
+bool DataBase::unlock(const QByteArray &key)
+{
+	QSqlQuery  query(mHandle);
+	QByteArray command = "PRAGMA key = 'raw:hex:" + key.toHex() + mSalt.toHex() + "'";
+	const bool ok	   = query.exec("PRAGMA cipher = 'chacha20'") && query.exec("PRAGMA legacy = 0") && query.exec("PRAGMA plaintext_header_size = 0")
+						 && query.exec(QString::fromLatin1(command))
+						 && query.exec("PRAGMA temp_store = MEMORY");		// or names would be in a file for a while
+
+	Cipher::wipe(command);
+	return ok;
+}
+
+void DataBase::forgetPassword()
+{
+	if(!mSalt.isEmpty()) Cipher::forgetFile(mSalt);
+	Cipher::forget(mCipher.catalog());
+}
+
 bool DataBase::open(const QString &password)
 {
 	mError.clear();
@@ -169,6 +210,21 @@ bool DataBase::open(const QString &password)
 		return false;
 	}
 
+	mSalt = saltOf(mFileName);
+	QByteArray key;
+	const auto wiped = qScopeGuard([&key] { Cipher::wipe(key); });
+	if(!mSalt.isEmpty()) {
+		const Cipher::Result result = Cipher::fileKey(mSalt, password, key);
+		mNeedsPassword = (result == Cipher::PasswordNeeded);
+		if(mNeedsPassword)						 mError = tr("The catalog is protected with a password.");
+		else if(result == Cipher::NoMemory)		 mError = tr("There is not enough memory.");
+		else if((result != Cipher::Ready) || !unlock(key)) mError = tr("The catalog is damaged.");
+		if(!mError.isEmpty()) {
+			close();
+			return false;
+		}
+	}
+
 	// All in one go: with the first look nobody can lock it any more until the end. In
 	// between, a busy catalog would seem to be a damaged one.
 	QSqlQuery(mHandle).exec("BEGIN");
@@ -176,6 +232,9 @@ bool DataBase::open(const QString &password)
 	mBusy = false;
 	if((application < 0) && !mError.isEmpty()) {
 		mBusy = true;		// nobody knows what it is
+	} else if((application < 0) && !mSalt.isEmpty()) {
+		mNeedsPassword = true;
+		mError		   = tr("The password is wrong.");
 	} else if(application != ApplicationId) {
 		mError = tr("This is not a Thumbarium catalog.");
 	} else if(pragma("user_version") > SchemaVersion) {
@@ -188,7 +247,10 @@ bool DataBase::open(const QString &password)
 		if((result == Cipher::Ready) && mSettings->load(this)) {
 			QSqlQuery  query(mHandle);
 			const bool films = FilmRecord::hasTables(this);
-			if(query.exec("COMMIT") && prepareConnection(query) && (films || FilmRecord::addTables(this))) return true;
+			if(query.exec("COMMIT") && prepareConnection(query) && (films || FilmRecord::addTables(this))) {
+				if(!mSalt.isEmpty()) Cipher::rememberFile(mSalt, key);
+				return true;
+			}
 			mError = query.lastError().text();
 			mBusy  = isBusyCode(query.lastError().nativeErrorCode());
 			query.clear();
@@ -217,7 +279,7 @@ bool DataBase::revive()
 	return open();
 }
 
-bool DataBase::create(const QString &password)
+bool DataBase::create(const QString &password, Protection protection)
 {
 	mError.clear();
 	mNeedsPassword = false;
@@ -227,14 +289,14 @@ bool DataBase::create(const QString &password)
 	// An existing catalog is only replaced once the new one is complete
 	const QString target = mFileName;
 	mFileName = QFileInfo(target).absoluteDir().filePath(QUuid::createUuid().toString(QUuid::Id128).left(8) + ".new");		// short, the path may be long
-	const bool	  made = createTables(password);
+	const bool	  made = createTables(password, protection);
 	const QString temporary = mFileName;
 	close();
 	mFileName = target;
 
 	if(made && replaceBy(temporary) && open()) return true;		// the key is known by now
 
-	if(mCipher.isActive()) Cipher::forget(mCipher.catalog());
+	forgetPassword();
 	QFile::remove(temporary);
 	return false;
 }
@@ -286,13 +348,30 @@ bool DataBase::replaceBy(const QString &fileName)
 	return true;
 }
 
-bool DataBase::createTables(const QString &password)
+bool DataBase::createTables(const QString &password, Protection protection)
 {
+	const bool whole = (protection == WholeFile) && !password.isEmpty();
+
 	mHandle.setDatabaseName(mFileName);
 	mHandle.setConnectOptions(QString("QSQLITE_BUSY_TIMEOUT=%1").arg(mPatience));
 	if(!mHandle.open()) {
 		mError = mHandle.lastError().text();
 		return false;
+	}
+
+	mSalt.clear();
+	if(whole) {
+		QByteArray key;
+		mSalt = Cipher::newSalt();
+		const Cipher::Result made = Cipher::fileKey(mSalt, password, key);
+		const bool			 ok	  = (made == Cipher::Ready) && unlock(key);
+		if(ok) Cipher::rememberFile(mSalt, key);
+		Cipher::wipe(key);
+		if(!ok) {
+			mError = (made == Cipher::NoMemory) ? tr("There is not enough memory.") : tr("The catalog cannot be written.");
+			close();
+			return false;
+		}
 	}
 
 	QStringList statements = {
@@ -327,7 +406,7 @@ bool DataBase::createTables(const QString &password)
 
 	resetSettings();
 	mSettings->fillIn();
-	const Cipher::Result result = mCipher.create(this, password);
+	const Cipher::Result result = mCipher.create(this, whole ? QString() : password);
 	if((result == Cipher::Ready) && mSettings->save(this) && commit()) return true;
 	mError = (result == Cipher::NoMemory) ? tr("There is not enough memory.") : tr("The catalog cannot be written.");
 	close();

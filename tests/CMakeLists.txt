@@ -12,6 +12,8 @@ thumbarium_test(tst_catalog)
 thumbarium_test(tst_media)
 thumbarium_test(tst_duplicates)
 thumbarium_test(tst_ui)
+thumbarium_test(tst_exchange)
+target_compile_definitions(tst_exchange PRIVATE SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/data/exchange")
 target_sources(tst_ui PRIVATE ${CMAKE_SOURCE_DIR}/icons/icons.qrc)
 # it looks at the menus in all languages
 target_compile_definitions(tst_ui PRIVATE TRANSLATIONS="${CMAKE_BINARY_DIR}")

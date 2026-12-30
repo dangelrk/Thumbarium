@@ -45,13 +45,21 @@ class DataBase
 		// An encrypted catalog needs its password once, then the program knows it.
 		// If open() fails, needsPassword() tells whether another try makes sense.
 		bool open(const QString &password = QString());
-		bool create(const QString &password = QString());		// empty: not encrypted
+		// What a password protects: pictures and personal details, or all of the file
+		enum Protection {
+			Content,
+			WholeFile
+		};
+		bool create(const QString &password = QString(), Protection protection = Content);		// empty: not encrypted
+		static bool isWhollyEncrypted(const QString &fileName);
 		bool needsPassword() const { return mNeedsPassword; }
 
 		const Cipher  &cipher() const { return mCipher; }
 		Cipher::Result changePassword(const QString &from, const QString &to);
 
 		void close();
+		bool sharesPassword(const DataBase &other) const { return (mSalt == other.mSalt) && (mCipher.catalog() == other.mCipher.catalog()); }
+		void forgetPassword();		// nobody can open it any more without
 		// opens it again if the connection was lost, e.g. to a network drive
 		bool revive();
 
@@ -90,8 +98,11 @@ class DataBase
 		bool	mNeedsPassword = false;
 		QString	mError;
 
+		QByteArray	mSalt;		// of a wholly encrypted file
+
+		bool	unlock(const QByteArray &key);
 		void	resetSettings();
-		bool	createTables(const QString &password);
+		bool	createTables(const QString &password, Protection protection);
 		bool	replaceBy(const QString &fileName);
 		bool	prepareConnection(QSqlQuery &query);
 		int		pragma(const QString &name);

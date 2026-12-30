@@ -106,10 +106,15 @@ Zweig auf `main`.
 
 ## Ergebnis
 
-- Datum, macOS, Compiler, Qt:
-- Gebaut, neue Warnungen:
-- `tst_exchange` (bestanden / gescheitert):
-- Alle Tests (bestanden / gescheitert / übersprungen, warum):
-- Sechs neue Kataloge vorhanden, alte unverändert:
-- Paket:
-- Änderungen am Quelltext:
+- Datum, macOS, Compiler, Qt: 30.12.2026, macOS 26.7.5 (Apple Silicon), Apple clang 21.0.0, Qt 6.12.1
+- Gebaut, neue Warnungen: ja, mit `cmake --fresh`, weil der Bauordner noch Qt 6.12.0 kannte. Keine Warnungen.
+- `tst_exchange` (bestanden / gescheitert): bestanden, 18 von 18, auch alle Kataloge von Windows
+- Alle Tests (bestanden / gescheitert / übersprungen, warum): alle fünf Programme bestanden, nichts gescheitert.
+  Übersprungen in `tst_catalog`: `networkDrive` und `otherDiskAtShare` (keine Freigabe angegeben),
+  `partlyRead` und `substDrive` (nur unter Windows), `twins` (das Dateisystem lässt nicht beide Namen zu).
+  In `tst_media`: `installedFonts` (kein Ordner mit Schriften angegeben).
+  In `tst_ui`: `appearance` (braucht echte Fenster).
+- Sechs neue Kataloge vorhanden, alte unverändert: ja, die alten per SHA-256 verglichen
+- Paket: gebaut, darin nur `SQLite3MultipleCiphers-LICENSE.txt`, kein `libqsqlite.dylib`. Nicht
+  veröffentlicht, das vorhandene Paket 0.6 liegt unverändert an seinem Platz.
+- Änderungen am Quelltext: keine

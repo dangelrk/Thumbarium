@@ -4,6 +4,7 @@
 #include "duplicatechoice.h"
 
 #include "appsettings.h"
+#include "sealedtext.h"
 #include "duplicates.h"
 
 #include <QCryptographicHash>
@@ -41,7 +42,7 @@ static QString nameOf(const FolderTree &tree, DataBase::Id medium)
 
 static QJsonObject read(const QString &catalog)
 {
-	return QJsonDocument::fromJson(AppSettings().value(keyOf(catalog)).toString().toUtf8()).object();
+	return QJsonDocument::fromJson(SealedText::open(AppSettings().value(keyOf(catalog)).toString()).toUtf8()).object();
 }
 
 DuplicateChoice::DuplicateChoice() : exceptions(Duplicates::usualExceptions())
@@ -107,7 +108,12 @@ void DuplicateChoice::save(const QString &catalog, const FolderTree &tree) const
 		if(!path.isEmpty()) path.removeFirst();		// the medium itself
 		list << QJsonObject{{"medium", (node == 0) ? QString() : nameOf(tree, nodes.at(medium).id)}, {"path", QJsonArray::fromStringList(path)}, {"ticked", it.value()}};
 	}
-	AppSettings().setValue(keyOf(catalog), QString::fromUtf8(QJsonDocument(QJsonObject{{"folders", list}, {"exceptions", QJsonArray::fromStringList(exceptions)}, {"similar", similar}, {"apart", apart}}).toJson(QJsonDocument::Compact)));
+	AppSettings().setValue(keyOf(catalog), SealedText::seal(QString::fromUtf8(QJsonDocument(QJsonObject{{"folders", list}, {"exceptions", QJsonArray::fromStringList(exceptions)}, {"similar", similar}, {"apart", apart}}).toJson(QJsonDocument::Compact))));
+}
+
+void DuplicateChoice::forget(const QString &catalog)
+{
+	AppSettings().remove(keyOf(catalog));
 }
 
 // What is nearest to the folder decides

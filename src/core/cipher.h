@@ -53,6 +53,11 @@ class Cipher
 		static void		  forgetFile(const QByteArray &salt);
 		static void		  wipe(QByteArray &data);
 
+		// with a key of one's own, see seal() and open()
+		static QByteArray				 sealWith(const QByteArray &key, const QByteArray &plain, const QByteArray &context);
+		static std::optional<QByteArray> openWith(const QByteArray &key, const QByteArray &sealed, const QByteArray &context);
+		static QByteArray				 derive(const QByteArray &key, const QByteArray &purpose);		// another key
+
 		// "context" says what the data belongs to: moved to another place in the
 		// catalog it can no longer be opened
 		QByteArray				  seal(const QByteArray &plain, const QByteArray &context) const;

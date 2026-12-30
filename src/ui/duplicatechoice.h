@@ -26,6 +26,7 @@ struct DuplicateChoice {
 	static DuplicateChoice load(const QString &catalog, const FolderTree &tree);
 	// Folders that are not in the tree stay remembered if their medium is not either
 	void		save(const QString &catalog, const FolderTree &tree) const;
+	static void forget(const QString &catalog);
 
 	// The outermost folders with one of the names in "exceptions": what is directly in them is a series
 	QList<int> series(const FolderTree &tree) const;		// nodes

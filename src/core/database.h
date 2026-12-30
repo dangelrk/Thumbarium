@@ -9,6 +9,7 @@
 
 #include "cipher.h"
 
+#include <functional>
 #include <memory>
 
 class CatalogSettings;
@@ -52,6 +53,16 @@ class DataBase
 		};
 		bool create(const QString &password = QString(), Protection protection = Content);		// empty: not encrypted
 		static bool isWhollyEncrypted(const QString &fileName);
+		bool isWhollyEncrypted() const { return !mSalt.isEmpty(); }
+		bool isProtected() const { return isWhollyEncrypted() || mCipher.isActive(); }		// at least a part of it
+		QByteArray settingsKey() const;		// empty if it is not wholly encrypted
+
+		// Writes all of it into a new file that is wholly encrypted, and compares both.
+		// "password": of this catalog, "progress": 0..1, returns false to stop. If it fails
+		// or was stopped, nothing is left of the new file.
+		bool writeEncrypted(const QString &fileName, const QString &password, const QString &newPassword, const std::function<bool(double)> &progress);
+		// Puts a finished file in the place of this one. Nobody may have either open.
+		bool replaceBy(const QString &fileName);
 		bool needsPassword() const { return mNeedsPassword; }
 
 		const Cipher  &cipher() const { return mCipher; }
@@ -103,7 +114,6 @@ class DataBase
 		bool	unlock(const QByteArray &key);
 		void	resetSettings();
 		bool	createTables(const QString &password, Protection protection);
-		bool	replaceBy(const QString &fileName);
 		bool	prepareConnection(QSqlQuery &query);
 		int		pragma(const QString &name);
 		bool	execute(const char *sql);

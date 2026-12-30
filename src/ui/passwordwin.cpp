@@ -24,30 +24,23 @@ static QLineEdit *passwordEdit(const char *name)
 
 PasswordWin::PasswordWin(Mode mode, QWidget *parent) : QDialog(parent), mMode(mode)
 {
-	setWindowTitle((mode == NewCatalog) ? tr("New catalog") : tr("Change password"));
+	setWindowTitle((mode == NewCatalog) ? tr("New catalog") : (mode == Change) ? tr("Change password") : tr("Encrypt catalog"));
 	setMinimumWidth(460);
 
 	QFormLayout *layout = new QFormLayout(this);
 	layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	if(mode == NewCatalog) {
-		mEncrypt = new QCheckBox(tr("Encrypt pictures and details with a password"));
+		mEncrypt = new QCheckBox(tr("Encrypt the whole catalog with a password"));
 		layout->addRow(mEncrypt);
-		QLabel *open = new QLabel(tr("NOT encrypted: names of media, folders and files, paths and IDs of the drives, sizes, dates (also when a photo was taken) and technical details such as length, resolution, codec and languages. Whoever has the catalog file can read them without the password."));
-		open->setObjectName("notEncrypted");
-		open->setTextFormat(Qt::PlainText);
-		open->setWordWrap(true);
-		open->setMargin(6);
-		open->setStyleSheet("background: #b3261e; color: white; font-weight: bold;");		// as the hint of the edit mode
-		layout->addRow(open);
 		connect(mEncrypt, &QCheckBox::toggled, this, &PasswordWin::check);
-	} else {
+	} else if(mode != Encrypt) {
 		mOld = passwordEdit("old");
-		layout->addRow(tr("Old password:"), mOld);
+		layout->addRow((mode == Change) ? tr("Old password:") : tr("Present password:"), mOld);
 		connect(mOld, &QLineEdit::textChanged, this, &PasswordWin::check);
 	}
 	mFirst	= passwordEdit("first");
 	mSecond = passwordEdit("second");
-	layout->addRow((mode == NewCatalog) ? tr("Password:") : tr("New password:"), mFirst);
+	layout->addRow((mOld == nullptr) ? tr("Password:") : tr("New password:"), mFirst);
 	layout->addRow(tr("Once more:"), mSecond);
 	connect(mFirst, &QLineEdit::textChanged, this, &PasswordWin::check);
 	connect(mSecond, &QLineEdit::textChanged, this, &PasswordWin::check);
@@ -55,10 +48,13 @@ PasswordWin::PasswordWin(Mode mode, QWidget *parent) : QDialog(parent), mMode(mo
 	mProblem = new QLabel;
 	layout->addRow(mProblem);
 
-	QString text = tr("Without the password the encrypted part is lost, nobody can recover it.");
-	if(mode == NewCatalog) text = tr("Encrypted: all pictures, camera, lens, position of photos, title, author, album, short summaries and all details you enter yourself. This can only be decided now, not later.") + "\n\n" + text;
-	else				   text = tr("Older copies of the catalog can still be opened with the old password.") + "\n\n" + text;
-	QLabel *note = new QLabel(text);
+	QStringList text;
+	if(mode != Change) text << tr("Everything is encrypted: pictures, names of files, folders and media, and all details. Only the name and the size of the catalog file can be seen.");
+	if(mode == Encrypt || mode == EncryptAll) text << tr("Thumbarium writes a new file and opens it then. The catalog you have now stays as it is until you delete it yourself.");
+	if(mode == Change) text << tr("The catalog is written once more, a large one takes a while. Older copies of it can still be opened with the old password.");
+	text << tr("Without the password everything is lost, nobody can recover it.");
+	if(mode != Change) text << tr("Thumbarium 0.6 and older versions cannot open such a catalog.");
+	QLabel *note = new QLabel(text.join("\n\n"));
 	note->setWordWrap(true);
 	layout->addRow(note);
 

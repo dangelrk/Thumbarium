@@ -149,6 +149,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The new file cannot be written.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The new file is not the same as the catalog. Has another program changed it?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The catalog is in use by another program.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -334,6 +342,21 @@
         </message>
         <message>
             <source>&amp;Never search folders with these names, one in each line. For series, where the files have the same names everywhere. &quot;Find duplicate series&quot; compares the folders in them:</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>EncryptJob</name>
+        <message>
+            <source>Copying and encrypting</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is not enough room for a second file of this size.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Encrypting catalog</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1148,6 +1171,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Encr&amp;ypt catalog ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>&amp;Quit</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1416,6 +1443,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>%1 (partly encrypted)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The catalog that is to be opened at the start is not there: %1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1483,6 +1514,10 @@
         </message>
         <message>
             <source>Use as thumbnail</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1974,11 +2009,33 @@ Name of the folder on the medium:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>About Thumbarium</source>
+            <source>Where to put the encrypted catalog</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <source>%1 encrypted</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 exists already. Please choose another name.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Encrypt catalog</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The encrypted catalog is complete and open now.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The one from before is still there, and everybody can read what is not encrypted in it: %1
+
+Please look whether everything is in the new one, then delete the old file yourself.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>About Thumbarium</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2561,15 +2618,19 @@ Name of the folder on the medium:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Encrypt pictures and details with a password</source>
+            <source>Encrypt catalog</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>NOT encrypted: names of media, folders and files, paths and IDs of the drives, sizes, dates (also when a photo was taken) and technical details such as length, resolution, codec and languages. Whoever has the catalog file can read them without the password.</source>
+            <source>Encrypt the whole catalog with a password</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>Old password:</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Present password:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2585,15 +2646,23 @@ Name of the folder on the medium:</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Without the password the encrypted part is lost, nobody can recover it.</source>
+            <source>Everything is encrypted: pictures, names of files, folders and media, and all details. Only the name and the size of the catalog file can be seen.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Encrypted: all pictures, camera, lens, position of photos, title, author, album, short summaries and all details you enter yourself. This can only be decided now, not later.</source>
+            <source>Thumbarium writes a new file and opens it then. The catalog you have now stays as it is until you delete it yourself.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Older copies of the catalog can still be opened with the old password.</source>
+            <source>The catalog is written once more, a large one takes a while. Older copies of it can still be opened with the old password.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Without the password everything is lost, nobody can recover it.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Thumbarium 0.6 and older versions cannot open such a catalog.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

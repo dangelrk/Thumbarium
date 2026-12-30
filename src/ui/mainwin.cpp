@@ -28,6 +28,7 @@
 #include "scanqueue.h"
 #include "scanreport.h"
 #include "scanwin.h"
+#include "sealedtext.h"
 #include "settingswin.h"
 #include "statisticswin.h"
 #include "tagcolorswin.h"
@@ -174,6 +175,9 @@ void MainWin::createActions()
 	mSettings = action(tr("&Settings of this catalog ..."), QKeySequence(), &MainWin::editSettings);
 	mPassword = action(tr("Change pass&word ..."), QKeySequence(), &MainWin::changePassword);
 	mPassword->setMenuRole(QAction::NoRole);
+	mEncrypt  = action(tr("Encr&ypt catalog ..."), QKeySequence(), &MainWin::encryptCatalog);
+	mEncrypt->setObjectName("encryptCatalog");
+	mPassword->setObjectName("changePassword");
 	mQuit	  = action(tr("&Quit"), QKeySequence::Quit, &MainWin::close);
 	mAbout	  = action(tr("&About Thumbarium"), QKeySequence(), &MainWin::about);
 	mQuit->setMenuRole(QAction::QuitRole);
@@ -256,7 +260,7 @@ void MainWin::createActions()
 	mStart = start;
 	updateStart();
 	catalog->addSeparator();
-	catalog->addActions({mStatistics, mExport, mImport, mCompact, mSettings, mPassword});
+	catalog->addActions({mStatistics, mExport, mImport, mCompact, mSettings, mPassword, mEncrypt});
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
 	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
@@ -596,6 +600,7 @@ void MainWin::updateIcons()
 	mCompact->setIcon(Icons::get("shrink"));
 	mSettings->setIcon(Icons::get("settings"));
 	mPassword->setIcon(Icons::get("lock"));
+	mEncrypt->setIcon(Icons::get("lock"));
 	mQuit->setIcon(Icons::get("log-out"));
 	mAbout->setIcon(Icons::get("info"));
 	// half visible while it is off; the colour of a selection is too dark on some systems
@@ -659,7 +664,8 @@ void MainWin::updateActions()
 	mImport->setEnabled(open && idle);
 	mCompact->setEnabled(open && idle);
 	mSettings->setEnabled(open && idle);
-	mPassword->setEnabled(open && idle && mDB->cipher().isActive());
+	mPassword->setEnabled(open && idle && mDB->isProtected());
+	mEncrypt->setEnabled(open && idle && !mDB->isWhollyEncrypted());
 	mStatistics->setEnabled(open);
 	mExport->setEnabled(open && idle);
 	mPreview->setEnabled(entry);
@@ -694,7 +700,7 @@ void MainWin::updateActions()
 // Asks for the password if there is one. False without a message: cancelled.
 // The first time in the background: the server may be gone, or a catalog of an older
 // version has to be converted.
-bool MainWin::openCatalogFile(DataBase *db, const QString &title, QString &error)
+bool MainWin::openCatalogFile(DataBase *db, const QString &title, const QString &password, QString &error)
 {
 	struct Result {
 		bool	ok = false;
@@ -720,7 +726,7 @@ bool MainWin::openCatalogFile(DataBase *db, const QString &title, QString &error
 		return true;
 	};
 
-	if(!open(QString())) return false;
+	if(!open(password)) return false;
 	for(QString problem; !result.ok && result.needsPassword; problem = result.error) {
 		QString		  text	  = tr("Password for \"%1\":").arg(plain(QFileInfo(db->file()).completeBaseName()));
 		bool		  entered = false;
@@ -754,10 +760,10 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	db->setFile(fileName);
 	bool ok = db->init();
 	if(ok && create) {
-		ok	  = db->create(password);
+		ok	  = db->create(password, DataBase::WholeFile);
 		error = db->errorText();
 	} else if(ok) {
-		ok = openCatalogFile(db, title, error);
+		ok = openCatalogFile(db, title, password, error);
 	}
 	if(!ok) {
 		// without an error the user gave up
@@ -775,8 +781,9 @@ bool MainWin::useCatalog(const QString &fileName, bool create, const QString &pa
 	mEntries->setReaders(&mReaders->list, &mReaders->thumbs, &mReaders->hits);
 
 	const QString name = QFileInfo(fileName).completeBaseName();
-	setWindowTitle((mDB->cipher().isActive() ? tr("%1 (encrypted)").arg(name) : name) + " - Thumbarium");
+	setWindowTitle((mDB->isWhollyEncrypted() ? tr("%1 (encrypted)").arg(name) : mDB->isProtected() ? tr("%1 (partly encrypted)").arg(name) : name) + " - Thumbarium");
 	AppSettings().setValue("lastCatalog", QFileInfo(fileName).absoluteFilePath());
+	SealedText::use(mDB);
 	mQueue->open(fileName, create);
 	findEntered();
 	loadFolders(true);
@@ -809,6 +816,7 @@ void MainWin::replaceCatalog(DataBase *db)
 	mExpanded = {FolderRecord::TopLevel};
 	mUnfinished.clear();
 	mQueue->open(QString(), false);
+	SealedText::use(nullptr);
 	mAgain->stop();
 	mJobBar->finish();
 	mJobBar->offer(QString(), QString());
@@ -3130,7 +3138,7 @@ void MainWin::exportPages()
 	if(mEntries->isSearch() && !shown.isEmpty()) scopes << ExportWin::Scope{tr("The %n file(s) that are listed now", nullptr, static_cast<int>(shown.size())), catalog, FolderRecord::TopLevel, shown};
 	if(selected.size() > 1) scopes << ExportWin::Scope{tr("The %n selected file(s)", nullptr, static_cast<int>(selected.size())), catalog, FolderRecord::TopLevel, selected};
 
-	ExportWin dialog(scopes, mDB->cipher().isActive(), this);
+	ExportWin dialog(scopes, mDB->isProtected(), this);
 	if(!dialog.exec()) return;
 	HtmlExport *job = new HtmlExport(mDB->file(), dialog.options());
 	startJob(job, [this, job] {
@@ -3151,12 +3159,102 @@ void MainWin::changePassword()
 	PasswordWin dialog(PasswordWin::Change, this);
 	if(!checkCatalog() || !dialog.exec()) return;
 
+	if(mDB->isWhollyEncrypted()) {
+		startEncrypting(mDB->file(), dialog.oldPassword(), dialog.password());
+		return;
+	}
+
 	QApplication::setOverrideCursor(Qt::WaitCursor);
 	const Cipher::Result result = mDB->changePassword(dialog.oldPassword(), dialog.password());
 	QApplication::restoreOverrideCursor();
 	if(result == Cipher::Ready)				 statusBar()->showMessage(tr("The password has been changed."), 10000);
 	else if(result == Cipher::PasswordWrong) QMessageBox::warning(this, dialog.windowTitle(), tr("The old password is wrong."));
 	else									 QMessageBox::critical(this, dialog.windowTitle(), tr("The catalog cannot be written."));
+}
+
+void MainWin::encryptCatalog()
+{
+	const Hold hold(this);
+
+	if(!checkCatalog()) return;
+	PasswordWin dialog(mDB->isProtected() ? PasswordWin::EncryptAll : PasswordWin::Encrypt, this);
+	if(!dialog.exec()) return;
+
+	const QFileInfo now(mDB->file());
+	QFileDialog		place(this, tr("Where to put the encrypted catalog"), now.absolutePath(), tr("Thumbarium catalog (*.thumbarium)"));
+	place.setAcceptMode(QFileDialog::AcceptSave);
+	place.setDefaultSuffix("thumbarium");
+	place.setOption(QFileDialog::DontConfirmOverwrite);
+	place.selectFile(tr("%1 encrypted").arg(now.completeBaseName()) + ".thumbarium");
+	if(!place.exec() || place.selectedFiles().isEmpty()) return;
+	const QString target = place.selectedFiles().constFirst();
+	if(QFileInfo::exists(target)) {		// the one from before must not go before the new one was seen
+		QMessageBox::warning(this, dialog.windowTitle(), tr("%1 exists already. Please choose another name.").arg(plain(QDir::toNativeSeparators(target))));
+		return;
+	}
+	startEncrypting(target, dialog.oldPassword(), dialog.password());
+}
+
+void MainWin::startEncrypting(const QString &target, const QString &password, const QString &newPassword)
+{
+	if(!finishWrites()) return;
+	EncryptJob *job = new EncryptJob(mDB->file(), target, password, newPassword);
+	startJob(job, [this, job, target, newPassword] { if(job->result() == Job::Succeeded) useEncrypted(job->written(), target, newPassword); });
+}
+
+// The new file takes the place of the catalog, or is another one next to it. What the
+// program knows about the catalog goes with it.
+void MainWin::useEncrypted(const QString &written, const QString &target, const QString &password)
+{
+	const QString		   source = mDB->file();
+	const bool			   same	  = (target == source);
+	const QList<ScanOrder> orders = mQueue->orders();
+	const FolderTreePointer tree  = mFolders->tree();		// all numbers stay the same
+	const DuplicateChoice  choice = DuplicateChoice::load(source, *tree);
+	QHash<QString, QStringList> reports;
+	for(int node : tree->nodes().constFirst().children) {
+		const QString	  token	  = tree->token(tree->nodes().at(node).id);
+		const QStringList folders = ScanReport::folders(token);
+		if(!folders.isEmpty()) reports.insert(token, folders);
+	}
+
+	const auto discard = [&](const QString &error) {
+		QFile::remove(written);
+		QMessageBox::critical(this, tr("Encrypt catalog"), error);
+	};
+	if(!finishWrites()) {
+		discard(tr("The catalog cannot be written."));
+		return;
+	}
+	replaceCatalog(nullptr);		// or its file could not be replaced
+	updateActions();
+	DataBase place;
+	place.setFile(target);
+	if(!place.replaceBy(written)) {
+		discard(place.errorText());
+		useCatalog(source, false);
+		return;
+	}
+	if(!useCatalog(target, false, password)) return;
+
+	// from now on nobody can read it in the settings
+	for(ScanOrder order : orders) if(mQueue->ofMedium(order.medium) == nullptr) mQueue->add(order);
+	choice.save(target, *tree);
+	for(auto it = reports.cbegin(); it != reports.cend(); ++it) ScanReport::setFolders(it.key(), it.value());
+	updateOffer();
+	if(same) {
+		statusBar()->showMessage(tr("The password has been changed."), 10000);
+		return;
+	}
+	ScanQueue::forget(source);
+	DuplicateChoice::forget(source);
+	AppSettings settings;
+	if(QFileInfo(settings.value("startCatalog").toString()) == QFileInfo(source)) settings.setValue("startCatalog", QFileInfo(target).absoluteFilePath());
+	updateStart();
+
+	QMessageBox box(QMessageBox::Information, tr("Encrypt catalog"), tr("The encrypted catalog is complete and open now."), QMessageBox::Ok, this);
+	box.setInformativeText(tr("The one from before is still there, and everybody can read what is not encrypted in it: %1\n\nPlease look whether everything is in the new one, then delete the old file yourself.").arg(plain(QDir::toNativeSeparators(source))));
+	box.exec();
 }
 
 void MainWin::about()
@@ -3172,7 +3270,7 @@ void MainWin::about()
 				+ tr("<p>Offline media catalogue.</p>"
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
 					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
-					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD) and icons by Lucide (ISC).</p>").arg(qVersion()));
+					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).</p>").arg(qVersion()));
 	box.setDefaultButton(box.addButton(QMessageBox::Close));
 	QPushButton *qt = box.addButton(tr("About Qt"), QMessageBox::HelpRole);
 	box.exec();

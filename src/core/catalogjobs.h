@@ -62,6 +62,29 @@ class OutdateJob final : public Job
 		qint64			mFiles = 0;
 };
 
+// Copies the catalog into a new file that is wholly encrypted, for a catalog that is not
+// yet, or for another password. The new file has a name of its own until somebody puts it
+// in its place; the catalog stays as it is.
+class EncryptJob final : public Job
+{
+	Q_OBJECT
+
+	public:
+		// "password": the present one, if there is any
+		EncryptJob(const QString &catalog, const QString &target, const QString &password, const QString &newPassword, QObject *parent = nullptr);
+		~EncryptJob() override { stop(); }
+
+		QString title() const override { return tr("Encrypting catalog"); }
+		const QString &written() const { return mWritten; }		// next to the target, valid after success
+
+	protected:
+		Result work() override;
+
+	private:
+		QString mCatalog, mWritten;
+		QString mPassword, mNewPassword;
+};
+
 // Shrinks the catalog file. May be cancelled at any time.
 class CompactJob final : public Job
 {

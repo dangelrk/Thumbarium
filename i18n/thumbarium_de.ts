@@ -149,6 +149,14 @@
             <translation>In den Katalog kann nicht geschrieben werden.</translation>
         </message>
         <message>
+            <source>The new file cannot be written.</source>
+            <translation>Die neue Datei kann nicht geschrieben werden.</translation>
+        </message>
+        <message>
+            <source>The new file is not the same as the catalog. Has another program changed it?</source>
+            <translation>Die neue Datei stimmt nicht mit dem Katalog überein. Hat ein anderes Programm ihn geändert?</translation>
+        </message>
+        <message>
             <source>The catalog is in use by another program.</source>
             <translation>Der Katalog wird gerade von einem anderen Programm benutzt.</translation>
         </message>
@@ -335,6 +343,21 @@
         <message>
             <source>&amp;Never search folders with these names, one in each line. For series, where the files have the same names everywhere. &quot;Find duplicate series&quot; compares the folders in them:</source>
             <translation>Ordner mit diesen Namen &amp;nie durchsuchen, einer je Zeile. Für Serien, bei denen die Dateien überall gleich heißen. „Doppelte Serien suchen“ vergleicht die Ordner darin:</translation>
+        </message>
+    </context>
+    <context>
+        <name>EncryptJob</name>
+        <message>
+            <source>Copying and encrypting</source>
+            <translation>Wird kopiert und verschlüsselt</translation>
+        </message>
+        <message>
+            <source>There is not enough room for a second file of this size.</source>
+            <translation>Für eine zweite Datei dieser Größe ist nicht genug Platz.</translation>
+        </message>
+        <message>
+            <source>Encrypting catalog</source>
+            <translation>Katalog verschlüsseln</translation>
         </message>
     </context>
     <context>
@@ -1148,6 +1171,10 @@
             <translation>Pass&amp;wort ändern ...</translation>
         </message>
         <message>
+            <source>Encr&amp;ypt catalog ...</source>
+            <translation>Katalog &amp;verschlüsseln ...</translation>
+        </message>
+        <message>
             <source>&amp;Quit</source>
             <translation>&amp;Beenden</translation>
         </message>
@@ -1416,6 +1443,10 @@
             <translation>%1 (verschlüsselt)</translation>
         </message>
         <message>
+            <source>%1 (partly encrypted)</source>
+            <translation>%1 (teilweise verschlüsselt)</translation>
+        </message>
+        <message>
             <source>The catalog that is to be opened at the start is not there: %1</source>
             <translation>Der Katalog, der beim Start geöffnet werden soll, ist nicht da: %1</translation>
         </message>
@@ -1484,6 +1515,10 @@
         <message>
             <source>Use as thumbnail</source>
             <translation>Als Vorschaubild festlegen</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <translation>&lt;p&gt;Offline-Medienkatalog.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite mit SQLite3 Multiple Ciphers (MIT) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
         </message>
         <message>
             <source>The catalog cannot be written.</source>
@@ -1976,12 +2011,36 @@ Name des Ordners auf dem Medium:</translation>
             <translation>Das alte Passwort ist falsch.</translation>
         </message>
         <message>
-            <source>About Thumbarium</source>
-            <translation>Über Thumbarium</translation>
+            <source>Where to put the encrypted catalog</source>
+            <translation>Wohin mit dem verschlüsselten Katalog</translation>
         </message>
         <message>
-            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD) and icons by Lucide (ISC).&lt;/p&gt;</source>
-            <translation>&lt;p&gt;Offline-Medienkatalog.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
+            <source>%1 encrypted</source>
+            <translation>%1 verschlüsselt</translation>
+        </message>
+        <message>
+            <source>%1 exists already. Please choose another name.</source>
+            <translation>%1 gibt es schon. Bitte wähle einen anderen Namen.</translation>
+        </message>
+        <message>
+            <source>Encrypt catalog</source>
+            <translation>Katalog verschlüsseln</translation>
+        </message>
+        <message>
+            <source>The encrypted catalog is complete and open now.</source>
+            <translation>Der verschlüsselte Katalog ist fertig und jetzt geöffnet.</translation>
+        </message>
+        <message>
+            <source>The one from before is still there, and everybody can read what is not encrypted in it: %1
+
+Please look whether everything is in the new one, then delete the old file yourself.</source>
+            <translation>Der bisherige ist noch da, und was darin nicht verschlüsselt ist, kann jeder lesen: %1
+
+Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbst.</translation>
+        </message>
+        <message>
+            <source>About Thumbarium</source>
+            <translation>Über Thumbarium</translation>
         </message>
         <message>
             <source>About Qt</source>
@@ -2563,16 +2622,20 @@ Name des Ordners auf dem Medium:</translation>
             <translation>Passwort ändern</translation>
         </message>
         <message>
-            <source>Encrypt pictures and details with a password</source>
-            <translation>Bilder und Angaben mit einem Passwort verschlüsseln</translation>
+            <source>Encrypt catalog</source>
+            <translation>Katalog verschlüsseln</translation>
         </message>
         <message>
-            <source>NOT encrypted: names of media, folders and files, paths and IDs of the drives, sizes, dates (also when a photo was taken) and technical details such as length, resolution, codec and languages. Whoever has the catalog file can read them without the password.</source>
-            <translation>NICHT verschlüsselt: Namen von Medien, Ordnern und Dateien, Pfade und Kennungen der Laufwerke, Größen, Datum (auch Aufnahmedatum) und technische Angaben wie Länge, Auflösung, Codec und Sprachen. Wer die Katalogdatei hat, kann das ohne Passwort lesen.</translation>
+            <source>Encrypt the whole catalog with a password</source>
+            <translation>Den ganzen Katalog mit einem Passwort verschlüsseln</translation>
         </message>
         <message>
             <source>Old password:</source>
             <translation>Altes Passwort:</translation>
+        </message>
+        <message>
+            <source>Present password:</source>
+            <translation>Jetziges Passwort:</translation>
         </message>
         <message>
             <source>Password:</source>
@@ -2587,16 +2650,24 @@ Name des Ordners auf dem Medium:</translation>
             <translation>Noch einmal:</translation>
         </message>
         <message>
-            <source>Without the password the encrypted part is lost, nobody can recover it.</source>
-            <translation>Ohne das Passwort ist der verschlüsselte Teil verloren, niemand kann ihn wiederherstellen.</translation>
+            <source>Everything is encrypted: pictures, names of files, folders and media, and all details. Only the name and the size of the catalog file can be seen.</source>
+            <translation>Alles wird verschlüsselt: Bilder, Namen von Dateien, Ordnern und Medien und alle Angaben. Zu sehen sind nur Name und Größe der Katalogdatei.</translation>
         </message>
         <message>
-            <source>Encrypted: all pictures, camera, lens, position of photos, title, author, album, short summaries and all details you enter yourself. This can only be decided now, not later.</source>
-            <translation>Verschlüsselt: alle Bilder, Kamera, Objektiv, Aufnahmeort, Titel, Autor, Album, Inhaltsangaben und alle eigenen Angaben. Das lässt sich nur jetzt festlegen, nicht später.</translation>
+            <source>Thumbarium writes a new file and opens it then. The catalog you have now stays as it is until you delete it yourself.</source>
+            <translation>Thumbarium schreibt eine neue Datei und öffnet sie dann. Dein jetziger Katalog bleibt, wie er ist, bis du ihn selbst löschst.</translation>
         </message>
         <message>
-            <source>Older copies of the catalog can still be opened with the old password.</source>
-            <translation>Ältere Kopien des Katalogs lassen sich weiterhin mit dem alten Passwort öffnen.</translation>
+            <source>The catalog is written once more, a large one takes a while. Older copies of it can still be opened with the old password.</source>
+            <translation>Der Katalog wird noch einmal geschrieben, bei einem großen dauert das eine Weile. Ältere Kopien lassen sich weiter mit dem alten Passwort öffnen.</translation>
+        </message>
+        <message>
+            <source>Without the password everything is lost, nobody can recover it.</source>
+            <translation>Ohne das Passwort ist alles verloren, niemand kann es wiederherstellen.</translation>
+        </message>
+        <message>
+            <source>Thumbarium 0.6 and older versions cannot open such a catalog.</source>
+            <translation>Thumbarium 0.6 und ältere Versionen können so einen Katalog nicht öffnen.</translation>
         </message>
         <message>
             <source>At least %1 characters</source>

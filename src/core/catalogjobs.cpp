@@ -6,7 +6,11 @@
 #include "entryrecord.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QSqlError>
+#include <QStorageInfo>
+#include <QUuid>
 #include <QVariant>
 
 #include <algorithm>
@@ -208,4 +212,32 @@ Job::Result CompactJob::work()
 	if(!releasePages(db, *this, [this](const JobProgress &progress) { report(progress); })) return fail(tr("The catalog cannot be written."));
 
 	return isCancelled() ? Cancelled : Succeeded;
+}
+
+EncryptJob::EncryptJob(const QString &catalog, const QString &target, const QString &password, const QString &newPassword, QObject *parent) : Job(parent), mCatalog(catalog), mPassword(password), mNewPassword(newPassword)
+{
+	mWritten = QFileInfo(target).absoluteDir().filePath(QUuid::createUuid().toString(QUuid::Id128).left(8) + ".new");		// as DataBase::create()
+}
+
+Job::Result EncryptJob::work()
+{
+	DataBase	db;
+	JobProgress state;
+
+	state.step = tr("Copying and encrypting");
+	report(state, true);
+	db.setFile(mCatalog);
+	if(!db.init() || !db.open(mPassword)) return fail(db.errorText());
+
+	const qint64 size = QFileInfo(mCatalog).size(), room = QStorageInfo(QFileInfo(mWritten).path()).bytesAvailable();
+	if((room >= 0) && (room < size + size / 20)) return fail(tr("There is not enough room for a second file of this size."));
+
+	const bool ok = db.writeEncrypted(mWritten, mPassword, mNewPassword, [this, &state](double fraction) {
+		state.fraction = fraction;
+		report(state);
+		return !isCancelled();
+	});
+	if(ok && isCancelled()) QFile::remove(mWritten);
+	if(isCancelled()) return Cancelled;
+	return ok ? Succeeded : fail(db.errorText());
 }

@@ -60,6 +60,7 @@ class ScanQueue : public QObject
 		using QObject::QObject;
 
 		void open(const QString &catalog, bool isNew);		// empty: none
+		static void forget(const QString &catalog);		// what the settings know of it
 		const QList<ScanOrder> &orders() const { return mOrders; }
 		const ScanOrder *find(quint64 number) const;
 		const ScanOrder *ofMedium(DataBase::Id medium) const;	// open ones only

@@ -4,6 +4,7 @@
 #include "scanqueue.h"
 
 #include "appsettings.h"
+#include "sealedtext.h"
 
 #include <QCryptographicHash>
 #include <QFileInfo>
@@ -59,18 +60,29 @@ static ScanOrder fromJson(const QJsonObject &object)
 	return order;
 }
 
+static QString keyOf(const QString &catalog)
+{
+	const QFileInfo file(catalog);
+	const QString	path = file.canonicalFilePath().isEmpty() ? file.absoluteFilePath() : file.canonicalFilePath();
+
+	return "orders/" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+}
+
+void ScanQueue::forget(const QString &catalog)
+{
+	AppSettings().remove(keyOf(catalog));
+}
+
 void ScanQueue::open(const QString &catalog, bool isNew)
 {
 	mOrders.clear();
 	mKey.clear();
 	if(!catalog.isEmpty()) {
-		const QFileInfo file(catalog);
-		const QString	path = file.canonicalFilePath().isEmpty() ? file.absoluteFilePath() : file.canonicalFilePath();
-		mKey = "orders/" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+		mKey = keyOf(catalog);
 		if(isNew) {
 			save();		// what is remembered was for the one before
 		} else {
-			const QJsonArray list = QJsonDocument::fromJson(AppSettings().value(mKey).toString().toUtf8()).array();
+			const QJsonArray list = QJsonDocument::fromJson(SealedText::open(AppSettings().value(mKey).toString()).toUtf8()).array();
 			for(const QJsonValue &value : list) {
 				ScanOrder order = fromJson(value.toObject());
 				if(order.name.isEmpty() || order.path.isEmpty() || ((order.medium != 0) && order.token.isEmpty())) continue;
@@ -91,7 +103,7 @@ void ScanQueue::save()
 	for(const ScanOrder &order : std::as_const(mOrders)) if(order.isOpen() || ((order.state == ScanOrder::Failed) && (order.medium == 0))) list << toJson(order);
 	AppSettings settings;
 	if(list.isEmpty()) settings.remove(mKey);
-	else			   settings.setValue(mKey, QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)));
+	else			   settings.setValue(mKey, SealedText::seal(QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact))));
 }
 
 int ScanQueue::indexOf(quint64 number) const

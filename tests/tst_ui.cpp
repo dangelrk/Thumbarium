@@ -133,6 +133,7 @@ class TestUi : public QObject
 		void missingMedium();
 		void unreadableList();
 		void unseenProblems();
+		void encryptCatalog();
 		void menuKeys();
 		void waitsForDialogs();
 		void otherDiscSameDrive();
@@ -1021,10 +1022,15 @@ void TestUi::password()
 	QVERIFY(ok != nullptr);
 	QVERIFY(ok->isEnabled());					// not encrypted is fine as well
 	QVERIFY(window.password().isEmpty());
-	const QLabel *hint = window.findChild<QLabel *>("notEncrypted");
-	QVERIFY((hint != nullptr) && hint->isVisible());
-	QVERIFY2(hint->height() >= hint->heightForWidth(hint->width()), qPrintable(QString("%1 < %2, width %3, window %4 x %5, wanted %6").arg(hint->height()).arg(hint->heightForWidth(hint->width())).arg(hint->width()).arg(window.width()).arg(window.height()).arg(window.layout()->totalHeightForWidth(window.width()))));		// all of it can be read
-	QVERIFY(PasswordWin(PasswordWin::Change).findChild<QLabel *>("notEncrypted") == nullptr);
+	for(const PasswordWin::Mode mode : {PasswordWin::NewCatalog, PasswordWin::Change, PasswordWin::Encrypt, PasswordWin::EncryptAll}) {
+		PasswordWin any(mode);
+		any.setAttribute(Qt::WA_DontShowOnScreen);
+		any.show();
+		const QList<QLabel *> labels = any.findChildren<QLabel *>();
+		for(const QLabel *label : labels) if(label->wordWrap()) QVERIFY(label->height() >= label->heightForWidth(label->width()));		// all of it can be read
+		QCOMPARE(any.findChild<QLineEdit *>("old") != nullptr, (mode == PasswordWin::Change) || (mode == PasswordWin::EncryptAll));
+		shot(&any, QString("20-password-%1").arg(mode));
+	}
 	window.findChild<QCheckBox *>()->setChecked(true);
 	shot(&window, "20-password");
 	QVERIFY(!ok->isEnabled());
@@ -2816,6 +2822,109 @@ void TestUi::unseenProblems()
 	}
 	ScanReport::forget(token);
 	QVERIFY(ScanReport::folders(token).isEmpty());
+}
+
+// From a catalog that everybody can read to one that nobody can, then another password.
+// What the settings knew goes with it, and cannot be read there any more.
+void TestUi::encryptCatalog()
+{
+	QDir source(mDir.filePath("Geheimordner"));
+	QVERIFY(source.mkpath("Unterordner"));
+	QVERIFY(TestFiles::write(source.filePath("Unterordner/Brief.pdf"), TestFiles::pdf(2, 300, 400)));
+	const QString before = mDir.filePath("before.thumbarium"), after = mDir.filePath("after.thumbarium");
+	const auto	  settings = [] {
+		AppSettings().sync();
+		QFile file(AppSettings::fileName());
+		return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+	};
+	const auto content = [](const QString &name) {
+		QFile file(name);
+		return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+	};
+
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, before));
+	QAction *encrypt = win.findChild<QAction *>("encryptCatalog"), *change = win.findChild<QAction *>("changePassword");
+	QVERIFY(encrypt->isEnabled() && !change->isEnabled());
+	win.enqueue(orderFor(source.path(), "Privatplatte"));
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
+	const QString token = win.queue()->orders().at(0).token;
+	ScanReport::setFolders(token, {"Sperrordner"});
+	ScanQueue *queue = const_cast<ScanQueue *>(win.queue());
+	queue->removeFinished();
+	ScanOrder waiting = orderFor(source.path(), "Zweitplatte");
+	waiting.state	  = ScanOrder::Paused;
+	queue->add(waiting);
+	QVERIFY(ready(win));
+	QTRY_VERIFY(encrypt->isEnabled());
+	QVERIFY(settings().contains("Zweitplatte") && settings().contains("Sperrordner"));
+
+	QString		next = "geheim 123", present;
+	int			told = 0;
+	QTimer		clicker;
+	connect(&clicker, &QTimer::timeout, &win, [&] {
+		QWidget *modal = QApplication::activeModalWidget();
+		if(PasswordWin *password = qobject_cast<PasswordWin *>(modal)) {
+			if(QLineEdit *old = password->findChild<QLineEdit *>("old")) old->setText(present);
+			password->findChild<QLineEdit *>("first")->setText(next);
+			password->findChild<QLineEdit *>("second")->setText(next);
+			password->accept();
+		} else if(QFileDialog *place = qobject_cast<QFileDialog *>(modal)) {
+			place->findChild<QLineEdit *>("fileNameEdit")->setText(after);
+			QMetaObject::invokeMethod(place, "accept");
+		} else if(QMessageBox *box = qobject_cast<QMessageBox *>(modal)) {
+			told++;
+			box->accept();
+		}
+	});
+	clicker.start(50);
+	encrypt->trigger();
+	QTRY_VERIFY_WITH_TIMEOUT(DataBase::isWhollyEncrypted(after) && change->isEnabled() && (told == 1), 60000);
+	QVERIFY(!encrypt->isEnabled());
+	QVERIFY(win.windowTitle().contains("after"));
+	QVERIFY(QFile::exists(before));				// only the user deletes that
+	QVERIFY(content(before).contains("Brief.pdf"));
+	QVERIFY(!content(after).contains("Brief.pdf"));
+	QCOMPARE(QDir(mDir.path()).entryList({"*.new", "*.old"}).size(), 0);
+
+	QCOMPARE(win.queue()->orders().size(), 1);
+	QCOMPARE(win.queue()->orders().at(0).name, QString("Zweitplatte"));
+	QCOMPARE(ScanReport::folders(token), QStringList("Sperrordner"));
+	const auto hidden = [&] {
+		const QByteArray all = settings();
+		for(const char *word : {"Zweitplatte", "Sperrordner", "Privatplatte", "Geheimordner", "Unterordner"}) if(all.contains(word)) return false;
+		return true;
+	};
+	QVERIFY(hidden());
+
+	// a wrong one changes nothing
+	present = "falsch 123";
+	next	= "anders 456";
+	change->trigger();
+	QTRY_COMPARE_WITH_TIMEOUT(told, 2, 60000);
+	QTRY_VERIFY(change->isEnabled());
+	present = "geheim 123";
+	change->trigger();
+	const auto opens = [&after](const QString &password) {
+		DataBase db;		// not known to the program, unlike the one that is open
+		db.setFile(after);
+		return db.init() && db.open(password);
+	};
+	QTRY_VERIFY_WITH_TIMEOUT(change->isEnabled() && opens("anders 456"), 60000);
+	QVERIFY(!opens("geheim 123"));
+	QCOMPARE(told, 2);
+	QCOMPARE(win.queue()->orders().size(), 1);
+	QCOMPARE(ScanReport::folders(token), QStringList("Sperrordner"));
+	QVERIFY(hidden());
+	clicker.stop();
+
+	win.findChild<QAction *>("closeCatalog")->trigger();
+	QVERIFY(ScanReport::folders(token).isEmpty());		// not without the password
+	QVERIFY(win.useCatalog(after, false, "anders 456"));
+	QCOMPARE(win.queue()->orders().size(), 1);
+	QCOMPARE(ScanReport::folders(token), QStringList("Sperrordner"));
+	ScanReport::forget(token);
 }
 
 // Each letter once in a menu, also with the entries that are not always there

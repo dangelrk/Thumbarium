@@ -19,7 +19,9 @@ class PasswordWin : public QDialog
 	public:
 		enum Mode {
 			NewCatalog,
-			Change
+			Change,
+			Encrypt,		// a catalog that has no password yet
+			EncryptAll		// one of which only a part is encrypted, it may get another password
 		};
 
 		explicit PasswordWin(Mode mode, QWidget *parent = nullptr);

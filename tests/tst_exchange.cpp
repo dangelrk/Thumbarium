@@ -63,6 +63,9 @@ class TestExchange : public QObject
 		void damaged();
 		void newOnes_data();
 		void newOnes();
+		void converted_data() { newOnes_data(); }
+		void converted();
+		void convertingStopped();
 		void samples_data();
 		void samples();
 
@@ -260,6 +263,58 @@ void TestExchange::newOnes()
 	const QString file = mDir.filePath("new-" + kind + ".thumbarium");
 	QVERIFY(make(file, kind));
 	check(file, {System});
+}
+
+// Into a wholly encrypted one, from each kind
+void TestExchange::converted()
+{
+	QFETCH(QString, kind);
+	const QString file = mDir.filePath("before-" + kind + ".thumbarium");
+	// characters that mean something in a URI
+	const QString target = mDir.filePath(QString::fromUtf8("nachher 100% #1 & 'ja' \u00fc-whole.thumbarium"));
+	const QString another = "another password";
+	QFile::remove(target);
+	QVERIFY(make(file, kind));
+	DataBase db;
+	db.setFile(file);
+	QVERIFY(db.init() && db.open((kind == "open") ? QString() : Password));
+	double last = 0.0;
+	QVERIFY2(db.writeEncrypted(target, Password, another, [&last](double fraction) { last = fraction; return true; }), qPrintable(db.errorText()));
+	QVERIFY(last <= 1.0);
+	db.forgetPassword();
+	db.close();
+	{
+		DataBase known;
+		known.setFile(target);
+		QVERIFY(known.init() && known.open(another));
+		known.forgetPassword();
+	}
+	QVERIFY(DataBase::isWhollyEncrypted(target));
+	check(target, {System}, another);
+	check(file, {System});			// is still what it was
+	DataBase old;
+	old.setFile(target);
+	QVERIFY(old.init() && !old.open(Password));
+}
+
+void TestExchange::convertingStopped()
+{
+	const QString file = mDir.filePath("stopped-open.thumbarium"), target = mDir.filePath("stopped-whole.thumbarium");
+	QVERIFY(make(file, "open"));
+	DataBase db;
+	db.setFile(file);
+	QVERIFY(db.init() && db.open());
+	QVERIFY(db.beginTransaction());
+	QSqlQuery query = db.newQuery();		// enough that somebody can stop it
+	QVERIFY(query.exec("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 6000) INSERT INTO Preview (entry, kind, position, image) SELECT 1, 5, i, randomblob(60000) FROM n"));
+	QVERIFY(db.commit());
+	QVERIFY(!db.writeEncrypted(target, QString(), Password, [](double) { return false; }));
+	QVERIFY(!QFile::exists(target) && !QFile::exists(target + "-journal"));
+	QVERIFY(QFile::exists(file) && db.newQuery().exec("SELECT count(*) FROM Entry"));
+
+	QVERIFY(TestFiles::write(target, "somebody else's"));
+	QVERIFY(!db.writeEncrypted(target, QString(), Password, [](double) { return true; }));
+	QCOMPARE(contentOf(target), QByteArray("somebody else's"));
 }
 
 // windows-whole.thumbarium, windows-macos-whole.thumbarium: who has written to it, in this order

@@ -92,6 +92,7 @@ class MainWin : public QMainWindow
 		void exportPages();
 		void editSettings();
 		void changePassword();
+		void encryptCatalog();
 		void about();
 
 		void folderChanged();
@@ -237,7 +238,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QMenu	*mStart;
-		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mShowFailed, *mRetry, *mEdit, *mRenameFolder, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mQuit, *mAbout;
+		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mShowFailed, *mRetry, *mEdit, *mRenameFolder, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mEncrypt, *mQuit, *mAbout;
 		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mChooseFolders, *mSelectSurplus, *mApart, *mTogetherAgain, *mNaming, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
@@ -297,7 +298,9 @@ class MainWin : public QMainWindow
 		void		 unreachable();
 		void		 updateInfo();
 		bool		 checkCatalog();
-		bool		 openCatalogFile(DataBase *db, const QString &title, QString &error);
+		bool		 openCatalogFile(DataBase *db, const QString &title, const QString &password, QString &error);
+		void		 startEncrypting(const QString &target, const QString &password, const QString &newPassword);
+		void		 useEncrypted(const QString &written, const QString &target, const QString &password);
 		void		 createWidgets();
 		void		 updateIcons();
 		void		 updateActions();

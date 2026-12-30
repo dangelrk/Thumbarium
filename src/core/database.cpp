@@ -11,6 +11,11 @@
 #include <QDebug>
 
 #include <QScopeGuard>
+#include <QElapsedTimer>
+#include <QMap>
+#include <QSemaphore>
+#include <QSqlDriver>
+#include <QUrl>
 #include <QUuid>
 #include <QFile>
 #include <QFileInfo>
@@ -31,6 +36,14 @@
 
 #include <filesystem>
 #include <system_error>
+#include <thread>
+
+#ifdef Q_OS_WIN
+#include <io.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 // "Thmb" in the header of the SQLite file, tells catalogs from other databases
 static const int ApplicationId = 0x54686d62;
@@ -164,8 +177,10 @@ static QByteArray saltOf(const QString &fileName)
 	const QByteArray head = file.read(24);
 	if((head.size() != 24) || head.startsWith("SQLite format 3")) return QByteArray();
 	const QByteArray pages = head.mid(16);
-	const char		 usual[] = {static_cast<char>(DataBase::PageSize >> 8), static_cast<char>(DataBase::PageSize & 0xff), 1, 1, 32, 64, 32, 32};
-	return (pages == QByteArray(usual, sizeof(usual))) ? head.first(Cipher::SaltSize) : QByteArray();
+	const char		 usual[] = {1, 1, 32, 64, 32, 32};
+	const int		 size	 = (static_cast<uchar>(pages.at(0)) << 8) | static_cast<uchar>(pages.at(1));		// 1: 65536
+	const bool		 fits	 = (size == 1) || ((size >= 512) && ((size & (size - 1)) == 0));
+	return (fits && (pages.mid(2) == QByteArray(usual, sizeof(usual)))) ? head.first(Cipher::SaltSize) : QByteArray();
 }
 
 bool DataBase::isWhollyEncrypted(const QString &fileName)
@@ -173,18 +188,33 @@ bool DataBase::isWhollyEncrypted(const QString &fileName)
 	return !saltOf(fileName).isEmpty();
 }
 
+static QByteArray rawKey(const QByteArray &key, const QByteArray &salt)
+{
+	return "raw:hex:" + key.toHex() + salt.toHex();
+}
+
 // Before anything else is asked. All of it is said, even if it is the default: that may
 // change with a later version, and every system has to do the same.
 bool DataBase::unlock(const QByteArray &key)
 {
 	QSqlQuery  query(mHandle);
-	QByteArray command = "PRAGMA key = 'raw:hex:" + key.toHex() + mSalt.toHex() + "'";
+	QByteArray command = "PRAGMA key = '" + rawKey(key, mSalt) + "'";
 	const bool ok	   = query.exec("PRAGMA cipher = 'chacha20'") && query.exec("PRAGMA legacy = 0") && query.exec("PRAGMA plaintext_header_size = 0")
 						 && query.exec(QString::fromLatin1(command))
 						 && query.exec("PRAGMA temp_store = MEMORY");		// or names would be in a file for a while
 
 	Cipher::wipe(command);
 	return ok;
+}
+
+QByteArray DataBase::settingsKey() const
+{
+	QByteArray key;
+
+	if(mSalt.isEmpty() || (Cipher::fileKey(mSalt, QString(), key) != Cipher::Ready)) return QByteArray();
+	const QByteArray result = Cipher::derive(key, "program settings");
+	Cipher::wipe(key);
+	return result;
 }
 
 void DataBase::forgetPassword()
@@ -346,6 +376,132 @@ bool DataBase::replaceBy(const QString &fileName)
 	if(hasJournal) QFile::remove(oldJournal);
 
 	return true;
+}
+
+// All that was written is on the disk, not only on its way
+static bool syncFile(const QString &fileName)
+{
+	QFile file(fileName);
+
+	if(!file.open(QIODevice::ReadWrite)) return false;
+#if defined(Q_OS_WIN)
+	return _commit(file.handle()) == 0;
+#elif defined(Q_OS_MACOS)
+	return (fcntl(file.handle(), F_FULLFSYNC) == 0) || (fsync(file.handle()) == 0);		// not every file system can do the first
+#else
+	return fsync(file.handle()) == 0;
+#endif
+}
+
+// How many rows each table has
+static bool countRows(QSqlQuery query, QMap<QString, qint64> &rows)
+{
+	QStringList tables;
+
+	if(!query.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")) return false;
+	while(query.next()) tables << query.value(0).toString();
+	for(const QString &table : std::as_const(tables)) {
+		if(!query.exec("SELECT count(*) FROM \"" + table + "\"") || !query.next()) return false;
+		rows.insert(table, query.value(0).toLongLong());
+	}
+	return !tables.isEmpty();
+}
+
+// Runs a statement that takes long. Meanwhile "look" is asked now and then, in another
+// thread; false stops the statement.
+static bool runWatched(QSqlQuery &query, const QSqlDriver *driver, const QString &sql, const std::function<bool()> &look)
+{
+	QSemaphore	done;
+	std::thread watcher([&] {
+		bool wanted = true;
+		while(!done.tryAcquire(1, 200)) {
+			wanted = wanted && look();
+			if(!wanted) interruptSqlite(driver);
+		}
+	});
+	const bool ok = query.exec(sql);
+
+	done.release();
+	watcher.join();
+	return ok;
+}
+
+bool DataBase::writeEncrypted(const QString &fileName, const QString &password, const QString &newPassword, const std::function<bool(double)> &progress)
+{
+	const QByteArray salt = Cipher::newSalt();
+	QByteArray		 key;
+
+	mError.clear();
+	if(!isOpen() || newPassword.isEmpty() || QFile::exists(fileName)) return false;
+	if(Cipher::fileKey(salt, newPassword, key) != Cipher::Ready) {
+		mError = tr("There is not enough memory.");
+		return false;
+	}
+
+	bool	   ok	 = false;
+	const auto clean = qScopeGuard([&] {
+		Cipher::wipe(key);
+		if(ok) return;
+		Cipher::forgetFile(salt);
+		QFile::remove(fileName);
+		QFile::remove(fileName + "-journal");
+	});
+
+	QMap<QString, qint64> before, after;
+	const qint64		  size = qMax<qint64>(1, static_cast<qint64>(pragma("page_count")) * pragma("page_size"));
+	const QString		  written = tr("The new file cannot be written.");
+	bool				  wanted  = true;
+	const auto			  ask	  = [&](double fraction) {
+		wanted = wanted && progress(fraction);
+		return wanted;
+	};
+	{
+		// Copying is most of the work, comparing the rest
+		const QByteArray path = QUrl::toPercentEncoding(QDir::fromNativeSeparators(fileName), "/:");
+		QString			 sql  = "VACUUM INTO 'file:" + QString::fromLatin1(path.startsWith('/') ? (path.startsWith("//") ? "//" + path : path) : "///" + path).replace('\'', "%27")
+						+ "?cipher=chacha20&legacy=0&plaintext_header_size=0&key=" + QString::fromLatin1(rawKey(key, salt)) + "'";
+		QSqlQuery query(mHandle);
+		if(!countRows(QSqlQuery(mHandle), before)) {
+			mError = tr("The catalog is damaged.");
+			return false;
+		}
+		const bool copied = runWatched(query, mHandle.driver(), sql, [&] { return ask(0.7 * qMin(1.0, static_cast<double>(QFileInfo(fileName).size()) / size)); });
+		sql.fill('0');
+		if(!copied || !wanted) {
+			mError = written;
+			return false;
+		}
+	}
+
+	// the new one as anybody would open it
+	Cipher::rememberFile(salt, key);
+	DataBase copy;
+	copy.setFile(fileName);
+	if((saltOf(fileName) != salt) || !copy.init() || !copy.open()) {
+		mError = written;
+		return false;
+	}
+	// this part has a password of its own, it has to be the same
+	if(copy.mCipher.isActive() && (copy.changePassword(password, newPassword) != Cipher::Ready)) {
+		mError = written;
+		return false;
+	}
+	QElapsedTimer timer;
+	timer.start();
+	QSqlQuery  query(copy.mHandle);
+	const bool checked = countRows(QSqlQuery(copy.mHandle), after) && runWatched(query, copy.mHandle.driver(), "PRAGMA quick_check(1)", [&] {
+		return ask(1.0 - 0.3 / (1.0 + timer.elapsed() / 10000.0));		// nobody knows how long it takes
+	});
+	if(!wanted || !checked || !query.next() || (query.value(0).toString() != "ok") || (before != after)) {
+		mError = tr("The new file is not the same as the catalog. Has another program changed it?");
+		query.clear();
+		return false;
+	}
+	query.clear();
+	copy.close();
+	ok = syncFile(fileName);
+	if(!ok) mError = written;
+	return ok;
 }
 
 bool DataBase::createTables(const QString &password, Protection protection)

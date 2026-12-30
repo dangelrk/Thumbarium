@@ -4,6 +4,10 @@
 #include "scanreport.h"
 
 #include "appsettings.h"
+#include "sealedtext.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
 
 static const int MostFolders = 1000;
 
@@ -14,7 +18,12 @@ static QString keyOf(const QString &token, const char *name)
 
 QStringList ScanReport::folders(const QString &token)
 {
-	return token.isEmpty() ? QStringList() : AppSettings().value(keyOf(token, "folders")).toStringList();
+	QStringList result;
+
+	if(token.isEmpty()) return result;
+	const QJsonArray list = QJsonDocument::fromJson(SealedText::open(AppSettings().value(keyOf(token, "folders")).toString()).toUtf8()).array();
+	for(const QJsonValue &folder : list) result << folder.toString();
+	return result;
 }
 
 void ScanReport::setFolders(const QString &token, const QStringList &folders)
@@ -23,7 +32,7 @@ void ScanReport::setFolders(const QString &token, const QStringList &folders)
 
 	AppSettings settings;
 	if(folders.isEmpty()) settings.remove(keyOf(token, "folders"));
-	else				  settings.setValue(keyOf(token, "folders"), folders.mid(0, MostFolders));
+	else				  settings.setValue(keyOf(token, "folders"), SealedText::seal(QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(folders.mid(0, MostFolders))).toJson(QJsonDocument::Compact))));
 }
 
 bool ScanReport::isUnseen(const QString &token)

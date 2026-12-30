@@ -49,7 +49,7 @@ static QByteArray randomBytes(int size)
 	return data;
 }
 
-static QByteArray sealWith(const QByteArray &key, const QByteArray &plain, const QByteArray &context)
+QByteArray Cipher::sealWith(const QByteArray &key, const QByteArray &plain, const QByteArray &context)
 {
 	const QByteArray nonce = randomBytes(NonceSize);
 	QByteArray		 result(NonceSize + MacSize + plain.size(), Qt::Uninitialized);
@@ -61,7 +61,7 @@ static QByteArray sealWith(const QByteArray &key, const QByteArray &plain, const
 	return result;
 }
 
-static std::optional<QByteArray> openWith(const QByteArray &key, const QByteArray &sealed, const QByteArray &context)
+std::optional<QByteArray> Cipher::openWith(const QByteArray &key, const QByteArray &sealed, const QByteArray &context)
 {
 	const qsizetype size = sealed.size() - NonceSize - MacSize;
 	if(size < 0) return std::nullopt;
@@ -143,6 +143,14 @@ void Cipher::forget(const QByteArray &catalog)
 	known().keys.erase(it);
 }
 
+QByteArray Cipher::derive(const QByteArray &key, const QByteArray &purpose)
+{
+	QByteArray result(KeySize, Qt::Uninitialized);
+
+	crypto_blake2b_keyed(bytes(result), KeySize, bytes(key), static_cast<size_t>(key.size()), bytes(purpose), static_cast<size_t>(purpose.size()));
+	return result;
+}
+
 QByteArray Cipher::newSalt()
 {
 	return randomBytes(SaltSize);
@@ -193,7 +201,7 @@ static Cipher::Result saveKey(DataBase *db, const QByteArray &catalog, const QBy
 	QByteArray		 wrapper = keyFrom(password, salt, Memory, Passes);
 	if(wrapper.isEmpty()) return Cipher::NoMemory;
 
-	const QByteArray sealed = sealWith(wrapper, key, "key/" + catalog);
+	const QByteArray sealed = Cipher::sealWith(wrapper, key, "key/" + catalog);
 	Cipher::wipe(wrapper);
 
 	QSqlQuery query = db->newQuery();
@@ -248,7 +256,7 @@ static Cipher::Result readKey(DataBase *db, const QString &password, QByteArray 
 
 	QByteArray wrapper = keyFrom(password, salt, memory, passes);
 	if(wrapper.isEmpty()) return Cipher::NoMemory;
-	const std::optional<QByteArray> opened = openWith(wrapper, sealed, "key/" + catalog);
+	const std::optional<QByteArray> opened = Cipher::openWith(wrapper, sealed, "key/" + catalog);
 	Cipher::wipe(wrapper);
 	if(!opened) return Cipher::PasswordWrong;
 	key = *opened;

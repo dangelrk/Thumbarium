@@ -612,6 +612,21 @@ void TestUi::chosenThumb()
 	QTRY_VERIFY(!preview.findChild<PictureLabel *>()->picture().isNull());
 	shot(&preview, "11-zoom");
 
+
+	// a small picture has its real size, unless it shall fill the window
+	{
+		PictureLabel *picture = preview.findChild<PictureLabel *>();
+		QCheckBox	 *fill	  = preview.findChild<QCheckBox *>("fill");
+		preview.resize(1400, 1100);
+		QVERIFY(picture->picture().width() < picture->width());
+		QVERIFY(!fill->isChecked());
+		QCOMPARE(picture->zoom(), 1.0);
+		fill->setChecked(true);
+		QVERIFY(picture->zoom() > 1.0);
+		QVERIFY(AppSettings().value("enlargeInWindow").toBool());
+		fill->setChecked(false);
+		QCOMPARE(picture->zoom(), 1.0);
+	}
 	preview.close();
 
 	// The keys do the same as the buttons, although the strip of the film has the focus.

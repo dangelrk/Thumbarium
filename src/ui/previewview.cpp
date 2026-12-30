@@ -3,12 +3,14 @@
 
 #include "previewview.h"
 
+#include "appsettings.h"
 #include "entrydelegate.h"
 #include "icons.h"
 #include "resample.h"
 #include "thumbnailrecord.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -270,6 +272,12 @@ PreviewView::PreviewView(QWidget *parent) : QWidget(parent)
 	zoom->addSpacing(8);
 	zoom->addWidget(button("100 %", tr("Real size of the stored preview"), QKeySequence("Ctrl+1"), [this] { mPicture->setZoom(1.0); }));
 	zoom->addWidget(button(tr("Fit"), tr("Fit into the window"), QKeySequence("Ctrl+0"), [this] { mPicture->fit(); }));
+	mFill = new QCheckBox(tr("Enlarge small pictures"));
+	mFill->setObjectName("fill");
+	mFill->setToolTip(tr("Pictures smaller than the window fill it, scaled in high quality. Otherwise they are shown in their real size."));
+	mFill->setFocusPolicy(Qt::NoFocus);
+	zoom->insertWidget(0, mFill);
+	zoom->insertSpacing(1, 8);
 	mZoomBar->hide();
 
 	mBar = new QWidget;
@@ -298,6 +306,13 @@ PreviewView::PreviewView(QWidget *parent) : QWidget(parent)
 void PreviewView::showZoomBar()
 {
 	mPicture->setZoomable(true);
+	mFill->setChecked(AppSettings().value("enlargeInWindow", false).toBool());
+	setEnlarge(mFill->isChecked());
+	connect(mFill, &QCheckBox::toggled, this, [this](bool enlarge) {
+		AppSettings().setValue("enlargeInWindow", enlarge);
+		setEnlarge(enlarge);
+		mPicture->fit();
+	});
 	mZoomBar->show();
 	mBar->show();
 }

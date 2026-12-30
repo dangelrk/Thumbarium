@@ -2855,6 +2855,14 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
             <translation>In das Fenster einpassen</translation>
         </message>
         <message>
+            <source>Enlarge small pictures</source>
+            <translation>Kleine Bilder vergrößern</translation>
+        </message>
+        <message>
+            <source>Pictures smaller than the window fill it, scaled in high quality. Otherwise they are shown in their real size.</source>
+            <translation>Bilder, die kleiner als das Fenster sind, füllen es aus, in hoher Qualität skaliert. Sonst werden sie in echter Größe gezeigt.</translation>
+        </message>
+        <message>
             <source>No preview</source>
             <translation>Keine Vorschau</translation>
         </message>

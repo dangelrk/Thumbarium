@@ -13,6 +13,7 @@
 #include "mediareader.h"
 
 class QAction;
+class QCheckBox;
 class QLabel;
 class QListWidget;
 class QTimer;
@@ -107,7 +108,7 @@ class PreviewView : public QWidget
 		void addStripAction(QAction *action);
 		void setEnlarge(bool enlarge);
 		void setCompact(bool compact) { mCompact = compact; }	// the strip directly below the picture
-		void showZoomBar();
+		void showZoomBar();			// with the choice whether small pictures are enlarged, it is remembered
 		void stepFrame(int step);		// to another picture of a film
 
 		PictureLabel *picture() const { return mPicture; }
@@ -132,6 +133,7 @@ class PreviewView : public QWidget
 		QWidget		   *mUseButton;
 		QWidget		   *mZoomBar;
 		QLabel		   *mPercent;
+		QCheckBox	   *mFill;
 		QAction		   *mUse;
 		QAction		   *mRemove;
 		QList<QPixmap>	mFrames;

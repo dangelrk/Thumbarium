@@ -464,6 +464,34 @@
             <translation>Blitz</translation>
         </message>
         <message>
+            <source>Gain</source>
+            <translation>Gain</translation>
+        </message>
+        <message>
+            <source>Stacked frames</source>
+            <translation>Gestapelte Bilder</translation>
+        </message>
+        <message>
+            <source>Temperature of the sensor</source>
+            <translation>Temperatur des Sensors</translation>
+        </message>
+        <message>
+            <source>Filter</source>
+            <translation>Filter</translation>
+        </message>
+        <message>
+            <source>Telescope</source>
+            <translation>Teleskop</translation>
+        </message>
+        <message>
+            <source>Kind of picture</source>
+            <translation>Art der Aufnahme</translation>
+        </message>
+        <message>
+            <source>Position in the sky</source>
+            <translation>Stelle am Himmel</translation>
+        </message>
+        <message>
             <source>Photographer</source>
             <translation>Fotograf</translation>
         </message>
@@ -1555,9 +1583,9 @@
         <message numerus="yes">
             <source>%n unchanged read again</source>
             <translation>
-            <numerusform>%n unverändert neu gelesen</numerusform>
-            <numerusform>%n unverändert neu gelesen</numerusform>
-        </translation>
+                <numerusform>%n unverändert neu gelesen</numerusform>
+                <numerusform>%n unverändert neu gelesen</numerusform>
+            </translation>
         </message>
         <message>
             <source>Of the %1 files to be refreshed, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.</source>
@@ -2390,6 +2418,18 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
         <message>
             <source>This is not a picture that can be shown</source>
             <translation>Das ist kein Bild, das angezeigt werden kann</translation>
+        </message>
+        <message>
+            <source>The end of the file is missing</source>
+            <translation>Das Ende der Datei fehlt</translation>
+        </message>
+        <message>
+            <source>Compressed FITS files cannot be shown yet</source>
+            <translation>Komprimierte FITS-Dateien lassen sich noch nicht anzeigen</translation>
+        </message>
+        <message>
+            <source>There is no picture in this file that can be shown</source>
+            <translation>In dieser Datei ist kein Bild, das sich anzeigen lässt</translation>
         </message>
     </context>
     <context>

@@ -8,6 +8,7 @@
 #include "comicreader.h"
 #include "contenttype.h"
 #include "documentreader.h"
+#include "fitsreader.h"
 #include "officereader.h"
 #include "photometadata.h"
 #include "rawreader.h"
@@ -335,6 +336,18 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 		return result;
 	}
 
+	// .fit is also what sports watches record
+	const bool fits = (type == FileType::GT_RAWIMAGE) && ((ending == "fit") || (ending == "fits") || (ending == "fts"));
+	if(fits) {
+		const QByteArray head = file.peek(80);
+		if(!head.isEmpty() && !FitsReader::isFits(head)) {
+			result.notMedia	   = true;
+			result.fingerprint = fingerprint(&file, false);
+			result.ok		   = true;
+			return result;
+		}
+	}
+
 	bool module = false;
 	if(ContentType::isDoubtful(ending)) {
 		const QByteArray head = file.peek(ContentType::HeadSize);
@@ -349,7 +362,7 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 	}
 
 	const MediaSettings settings = settingsFor(type);
-	if(type == FileType::GT_RAWIMAGE) {
+	if((type == FileType::GT_RAWIMAGE) && !fits) {
 		// nearly all have a good picture inside, a small part of the file
 		QImage image = RawReader::readEmbedded(&file, result, settings, stop);
 		if(file.hasFailed()) image = QImage();		// LibRaw does not mind if half of it is missing
@@ -416,6 +429,8 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 		case FileType::GT_RAWIMAGE:
 			if(data.isEmpty()) {
 				result.error = QCoreApplication::translate("MediaReader", "The file is too large");
+			} else if(fits) {
+				addPreviews(FitsReader::read(data, result, settings, stop), result, settings);
 			} else {
 				addPreviews(RawReader::read(data, result, settings, stop), result, settings);
 				PhotoMetadata::read(data, result);

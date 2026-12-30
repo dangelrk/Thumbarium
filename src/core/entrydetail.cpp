@@ -27,7 +27,7 @@ const char *EntryDetail::tableDefinition()
 
 const QStringList &EntryDetail::fields()
 {
-	static const QStringList names = {"title", "author", "artist", "album", "camera", "lens", "aperture", "exposure", "iso", "focal", "focal35", "bias", "flash", "photographer", "description", "comment", "copyright", "software", "family", "style", "version", "designer", "manufacturer", "license", "glyphs", "fonts"};
+	static const QStringList names = {"title", "author", "artist", "album", "camera", "lens", "aperture", "exposure", "iso", "focal", "focal35", "bias", "flash", "gain", "frames", "temperature", "filter", "telescope", "frametype", "sky", "photographer", "description", "comment", "copyright", "software", "family", "style", "version", "designer", "manufacturer", "license", "glyphs", "fonts"};
 	return names;
 }
 
@@ -37,6 +37,7 @@ QString EntryDetail::fieldTitle(const QString &field)
 		{"title", QT_TR_NOOP("Title")}, {"author", QT_TR_NOOP("Author")}, {"artist", QT_TR_NOOP("Artist")}, {"album", QT_TR_NOOP("Album")}, {"camera", QT_TR_NOOP("Camera")},
 		{"lens", QT_TR_NOOP("Lens")}, {"aperture", QT_TR_NOOP("Aperture")}, {"exposure", QT_TR_NOOP("Exposure time")}, {"iso", QT_TR_NOOP("ISO")},
 		{"focal", QT_TR_NOOP("Focal length")}, {"focal35", QT_TR_NOOP("Focal length (35 mm film)")}, {"bias", QT_TR_NOOP("Exposure correction")}, {"flash", QT_TR_NOOP("Flash")},
+		{"gain", QT_TR_NOOP("Gain")}, {"frames", QT_TR_NOOP("Stacked frames")}, {"temperature", QT_TR_NOOP("Temperature of the sensor")}, {"filter", QT_TR_NOOP("Filter")}, {"telescope", QT_TR_NOOP("Telescope")}, {"frametype", QT_TR_NOOP("Kind of picture")}, {"sky", QT_TR_NOOP("Position in the sky")},
 		{"photographer", QT_TR_NOOP("Photographer")}, {"description", QT_TR_NOOP("Description")}, {"comment", QT_TR_NOOP("Comment")}, {"copyright", QT_TR_NOOP("Copyright")}, {"software", QT_TR_NOOP("Software")},
 		{"family", QT_TR_NOOP("Font family")}, {"style", QT_TR_NOOP("Style")}, {"version", QT_TR_NOOP("Version")}, {"designer", QT_TR_NOOP("Designer")}, {"manufacturer", QT_TR_NOOP("Manufacturer")},
 		{"license", QT_TR_NOOP("License")}, {"glyphs", QT_TR_NOOP("Characters")}, {"fonts", QT_TR_NOOP("Fonts in it")},
@@ -55,6 +56,7 @@ QString EntryDetail::text(const QString &field, const QString &value)
 	if(field == "aperture") return "f/" + shown;
 	if(field == "exposure") return shown + " s";
 	if((field == "focal") || (field == "focal35")) return shown + " mm";
+	if(field == "temperature") return shown + QString::fromUtf8(" \xc2\xb0""C");
 	if(field == "bias") return ((number > 0.0) ? "+" : "") + shown + " EV";
 	if(field == "flash") return (value == "1") ? tr("fired") : tr("did not fire");
 	return value;
@@ -62,7 +64,7 @@ QString EntryDetail::text(const QString &field, const QString &value)
 
 bool EntryDetail::isSearched(const QString &field)
 {
-	static const QSet<QString> numbers = {"aperture", "exposure", "iso", "focal", "focal35", "bias", "flash", "glyphs", "fonts"};
+	static const QSet<QString> numbers = {"aperture", "exposure", "iso", "focal", "focal35", "bias", "flash", "gain", "frames", "temperature", "glyphs", "fonts"};
 	return !numbers.contains(field);
 }
 

@@ -4,16 +4,22 @@
 #include "catalogsettings.h"
 #include "comicreader.h"
 #include "mediareader.h"
+#include "fitsreader.h"
 #include "rawreader.h"
 #include "photometadata.h"
 #include "testfiles.h"
 #include "videoreader.h"
 
+#include <QDateTime>
+#include <QTimeZone>
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QBuffer>
 #include <QImageWriter>
 #include <QtTest>
+
+#include <cstring>
+#include <limits>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -65,6 +71,8 @@ class TestMedia : public QObject
 		void hugeRawHeader();
 		void stopped();
 		void drawings();
+		void fits();
+		void damagedFits();
 		void manyScans();
 		void targa();
 		void musicWithCover();
@@ -1358,6 +1366,134 @@ void TestMedia::unusual()
 	QVERIFY(result.ok);
 	QCOMPARE(result.title, "x");
 	QVERIFY(result.previews.isEmpty());
+}
+
+// A header as telescopes write it, filled up to the size it must have
+static QByteArray fitsHeader(const QByteArrayList &cards)
+{
+	QByteArray result;
+	for(const QByteArray &card : cards) result += card.leftJustified(80, ' ', true);
+	result += QByteArray("END").leftJustified(80, ' ');
+	return result.leftJustified((result.size() + 2879) / 2880 * 2880, ' ');
+}
+
+static QByteArray fitsData(const QByteArray &data) { return data.leftJustified((data.size() + 2879) / 2880 * 2880, '\0'); }
+
+// Dark sky with some noise and a few stars, behind a filter for each colour
+static QByteArray fitsSky(int width, int height, const QByteArray &pattern, int planes = 1)
+{
+	QByteArray values;
+	quint32	   random = 1;
+	for(int plane = 0; plane < planes; plane++) {
+		for(int y = 0; y < height; y++) {
+			for(int x = 0; x < width; x++) {
+				random = random * 1103515245 + 12345;
+				const char colour = pattern.isEmpty() ? "RGB"[plane] : pattern.at((y % 2) * 2 + x % 2);
+				int value = ((colour == 'G') ? 700 : (colour == 'R') ? 400 : 300) + static_cast<int>((random >> 16) % 40);
+				if((y >= 16) && (y < 32) && (x >= 36) && (x < 52)) value += (colour == 'R') ? 20000 : 20;		// a red star
+				values += TestFiles::bigEndian(static_cast<quint32>(value - 32768) & 0xffff, 2);
+			}
+		}
+	}
+	return fitsData(values);
+}
+
+void TestMedia::fits()
+{
+	QCOMPARE(FileType::fromFileName("Light_M 81.fit"), FileType::GT_RAWIMAGE);
+	const QByteArrayList common = {"BZERO   =                32768 / offset", "BSCALE  =                    1", "OBJECT  = 'Barnard''s star' / name", "INSTRUME= 'Seestar S50'", "TELESCOP= 'Seestar S50'", "FILTER  = 'LP      '",
+								   "EXPTIME =                  10. / seconds", "GAIN    =                   80", "CCD-TEMP=              22.4375", "FOCALLEN=                  250", "STACKCNT=                   16", "IMAGETYP= 'Light   '",
+								   "RA      =             314.6926", "DEC     =             -44.3343", "SITELAT = '52 30 00'", "SITELONG=                 13.5", "DATE-OBS= '2024-05-18T20:27:35.542392'"};
+	const auto header = [&common](const QByteArrayList &size, const QByteArrayList &more = {}) { return fitsHeader(QByteArrayList{"SIMPLE  =                    T", "BITPIX  =                   16"} + size + common + more); };
+	const QByteArrayList flat = {"NAXIS   =                    2", "NAXIS1  =                  120", "NAXIS2  =                   80"};
+	const auto large = [](const MediaResult &result) { return result.previews.isEmpty() ? QImage() : QImage::fromData(result.previews.constLast().jpeg); };
+	// the sky is grey and not black, the star is where it belongs and red
+	const auto check = [](const QImage &image, double scale) {
+		const QColor sky  = image.copy(QRectF(70 * scale, 40 * scale, 40 * scale, 30 * scale).toRect()).scaled(1, 1, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).pixelColor(0, 0), star = image.pixelColor(static_cast<int>(44 * scale), static_cast<int>(24 * scale));
+		return (sky.lightness() > 10) && (sky.lightness() < 90) && (qMax(sky.red(), qMax(sky.green(), sky.blue())) - qMin(sky.red(), qMin(sky.green(), sky.blue())) < 50) && (star.red() > 180) && (star.red() > star.blue() + 60) && (star.red() > star.green() + 60);
+	};
+
+	for(const char *pattern : {"RGGB", "GRBG", "BGGR", "GBRG"}) {
+		const MediaResult result = read("a.fit", header(flat, {QByteArray("BAYERPAT= '") + pattern + "    '"}) + fitsSky(120, 80, pattern));
+		QVERIFY2(result.ok, qPrintable(result.error));
+		QCOMPARE(QSize(result.width, result.height), QSize(120, 80));
+		QCOMPARE(large(result).size(), QSize(60, 40));
+		QVERIFY2(check(large(result), 0.5), pattern);
+	}
+	const MediaResult result = read("a.fits", header(flat, {"BAYERPAT= 'RGGB    '"}) + fitsSky(120, 80, "RGGB"));
+	QCOMPARE(result.type, FileType::GT_RAWIMAGE);
+	QCOMPARE(result.codec, QString("fits"));
+	QCOMPARE(result.title, QString("Barnard's star"));
+	QCOMPARE(result.camera, QString("Seestar S50"));
+	QCOMPARE(result.taken, QDateTime(QDate(2024, 5, 18), QTime(20, 27, 35), QTimeZone::UTC).toLocalTime().toString("yyyy-MM-ddTHH:mm:ss"));
+	QCOMPARE(result.latitude.value_or(0.0), 52.5);
+	QCOMPARE(result.longitude.value_or(0.0), 13.5);
+	QCOMPARE(result.extra, (QMap<QString, QString>{{"exposure", "10"}, {"filter", "LP"}, {"focal", "250"}, {"frames", "16"}, {"frametype", "Light"}, {"gain", "80"}, {"temperature", "22.4"}, {"sky", QString::fromUtf8("20h 58m 46s, -44\xc2\xb0 20' 03\"")}}));
+
+	// all colours are there, although it still names the pattern of the sensor
+	const MediaResult stacked = read("a.fits", header({"NAXIS   =                    3", "NAXIS1  =                  120", "NAXIS2  =                   80", "NAXIS3  =                    3"}, {"BAYERPAT= 'RGGB    '", "ORIGIN  = 'DWARFLAB'"}) + fitsSky(120, 80, QByteArray(), 3));
+	QVERIFY2(stacked.ok, qPrintable(stacked.error));
+	QCOMPARE(large(stacked).size(), QSize(120, 80));
+	QVERIFY(check(large(stacked), 1.0));
+	QCOMPARE(stacked.taken, QString("2024-05-18T20:27:35"));		// theirs is that of the place
+
+	// floating point with gaps, in the second part of the file
+	QByteArray values;
+	for(int i = 0; i < 100 * 50; i++) {
+		const float value = (i == 0) ? std::numeric_limits<float>::quiet_NaN() : static_cast<float>(i % 100) / 100.0F;
+		quint32		raw	  = 0;
+		memcpy(&raw, &value, sizeof(raw));
+		values += TestFiles::bigEndian(raw, 4);
+	}
+	const MediaResult real = read("a.fts", fitsHeader({"SIMPLE  =                    T", "BITPIX  =                    8", "NAXIS   =                    0", "OBJECT  = 'Test'"})
+												  + fitsHeader({"XTENSION= 'IMAGE   '", "BITPIX  =                  -32", "NAXIS   =                    2", "NAXIS1  =                  100", "NAXIS2  =                   50", "PCOUNT  =                    0", "GCOUNT  =                    1"}) + fitsData(values));
+	QVERIFY2(real.ok, qPrintable(real.error));
+	QCOMPARE(real.title, QString("Test"));
+	const QImage ramp = large(real);
+	QVERIFY((qGray(ramp.pixel(5, 25)) < 60) && (qGray(ramp.pixel(95, 25)) > 200) && (qGray(ramp.pixel(50, 25)) > qGray(ramp.pixel(20, 25))));
+
+	// a large bright disc is no star: its surface must not become all white
+	values.clear();
+	for(int y = 0; y < 100; y++) for(int x = 0; x < 100; x++) values += TestFiles::bigEndian(static_cast<quint32>((((x - 50) * (x - 50) + (y - 50) * (y - 50) < 900) ? 8000 + 200 * (x - 20) : 300) - 32768) & 0xffff, 2);
+	const QImage moon = large(read("a.fits", header({"NAXIS   =                    2", "NAXIS1  =                  100", "NAXIS2  =                  100"}) + fitsData(values)));
+	QVERIFY((qGray(moon.pixel(5, 5)) < 40) && (qGray(moon.pixel(75, 50)) > 220) && (qGray(moon.pixel(25, 50)) < qGray(moon.pixel(75, 50)) - 30));
+
+	// a sports watch
+	const MediaResult watch = read("run.fit", QByteArray("\x0e\x10\x43\x08\x78\x06\x00\x00.FIT", 12) + QByteArray(500, 'x'));
+	QVERIFY(watch.ok && watch.notMedia && watch.previews.isEmpty());
+}
+
+void TestMedia::damagedFits()
+{
+	const QByteArray head = fitsHeader({"SIMPLE  =                    T", "BITPIX  =                   16", "NAXIS   =                    2", "NAXIS1  =                  120", "NAXIS2  =                   80", "BAYERPAT= 'RGGB    '"});
+	const QByteArray good = head + fitsSky(120, 80, "RGGB");
+	QVERIFY(read("a.fits", good).ok);
+	for(const qsizetype size : {80, 500, 2880, 3000, 15000}) {
+		const MediaResult result = read("a.fits", good.left(size));
+		QVERIFY2(!result.ok && !result.error.isEmpty() && result.previews.isEmpty(), qPrintable(QString::number(size)));
+	}
+	const auto changed = [&good](const QByteArray &before, const QByteArray &after) {
+		QByteArray data = good;
+		return data.replace(data.indexOf(before), before.size(), after.rightJustified(before.size(), ' '));
+	};
+	for(const char *side : {"-5", "0", "999999999", "9223372036854775807", "x"}) QVERIFY2(!read("a.fits", changed("120", side).leftJustified(20000, '\0')).ok || (qstrlen(side) > 3), side);
+	QVERIFY(!read("a.fits", changed("  16", "17")).ok);
+	QVERIFY(!read("a.fits", fitsHeader({"SIMPLE  =                    T", "BITPIX  =                    8", "NAXIS   =                    0"})).ok);
+	const MediaResult packed = read("a.fits", fitsHeader({"SIMPLE  =                    T", "BITPIX  =                    8", "NAXIS   =                    0"})
+													+ fitsHeader({"XTENSION= 'BINTABLE'", "BITPIX  =                    8", "NAXIS   =                    2", "NAXIS1  =                    8", "NAXIS2  =                   10", "PCOUNT  =                  100", "GCOUNT  =                    1", "ZIMAGE  =                    T"}) + fitsData(QByteArray(180, 'x')));
+	QVERIFY(!packed.ok && packed.error.contains("ompr"));
+
+	// whatever is in it: no crash
+	quint32 random = 7;
+	for(int round = 0; round < 1500; round++) {
+		QByteArray data = good;
+		for(int i = 0; i < 6; i++) {
+			random = random * 1103515245 + 12345;
+			data[(random >> 8) % 480] = "0123456789-+.E' TX"[(random >> 4) % 18];
+		}
+		MediaResult result;
+		FitsReader::read(data, result, MediaSettings(), [] { return false; });
+	}
 }
 
 THUMBARIUM_TEST_MAIN(TestMedia)

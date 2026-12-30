@@ -33,6 +33,9 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - auffrischen lässt sich das ganze Medium, nur ein Ordner mit allem darunter oder nur eine Auswahl:
   Der Rest des Mediums wird dann nicht angesehen. Ausgewählte Dateien liest Thumbarium neu, auch
   wenn sie sich nicht geändert haben
+- Astrofotos (FITS) von Teleskopen wie Seestar und DWARF: Einzelbilder und gestapelte werden für die
+  Vorschau aufgehellt und in Farbe gezeigt, dazu Objekt, Belichtung, Gain, Filter, Temperatur des
+  Sensors und die Stelle am Himmel. Komprimierte FITS-Dateien zeigt Thumbarium noch nicht
 - alles in einer einzigen Katalogdatei (`*.thumbarium`, SQLite), die man
   kopieren und mitnehmen kann
 - auf Wunsch mit Passwort: Dann ist die ganze Katalogdatei verschlüsselt, auch alle Namen von

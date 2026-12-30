@@ -464,6 +464,34 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Gain</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Stacked frames</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Temperature of the sensor</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Filter</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Telescope</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Kind of picture</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Position in the sky</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Photographer</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1555,9 +1583,9 @@
         <message numerus="yes">
             <source>%n unchanged read again</source>
             <translation>
-            <numerusform>%n unchanged read again</numerusform>
-            <numerusform>%n unchanged read again</numerusform>
-        </translation>
+                <numerusform>%n unchanged read again</numerusform>
+                <numerusform>%n unchanged read again</numerusform>
+            </translation>
         </message>
         <message>
             <source>Of the %1 files to be refreshed, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.</source>
@@ -2385,6 +2413,18 @@ Please look whether everything is in the new one, then delete the old file yours
         </message>
         <message>
             <source>This is not a picture that can be shown</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The end of the file is missing</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Compressed FITS files cannot be shown yet</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is no picture in this file that can be shown</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

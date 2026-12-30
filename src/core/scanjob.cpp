@@ -1241,7 +1241,8 @@ bool ScanJob::loadBefore(DataBase &db, QList<Task> &tasks)
 {
 	return attempt(db, false, [&] {
 		QSqlQuery query = db.newQuery();
-		QSqlQuery frames = db.newQuery();
+		QSqlQuery frames = db.newQuery(), title = db.newQuery();
+		title.prepare("SELECT timems FROM Preview WHERE entry = ? AND kind = 0 AND timems > 0");
 		query.prepare("SELECT fingerprint, curated FROM Entry WHERE id = ? AND folder = ? AND filename = ?");
 		frames.prepare("SELECT timems FROM Preview WHERE entry = ? AND kind = 2 ORDER BY position");
 		for(Task &task : tasks) {
@@ -1255,6 +1256,10 @@ bool ScanJob::loadBefore(DataBase &db, QList<Task> &tasks)
 			}
 			query.finish();
 			task.times.clear();
+			title.bindValue(0, task.id);
+			if(!title.exec()) return false;
+			task.title = title.next() ? title.value(0).toLongLong() : 0;
+			title.finish();
 			if(task.curated == 0) continue;
 			frames.bindValue(0, task.id);
 			if(!frames.exec()) return false;
@@ -1696,6 +1701,7 @@ Job::Result ScanJob::readPortion(DataBase &db, QList<Task> tasks, int threads, b
 			// waiting for the others does not count
 			ReadOptions options;
 			options.times	  = tasks.at(i).times;
+			options.title	  = tasks.at(i).title;
 			options.progress  = [&] { timer.restart(); };
 			options.large	  = [&] {
 				if(!alone()) return false;

@@ -67,6 +67,8 @@ class TestCatalog : public QObject
 		void olderCatalog();
 		void settingsByType();
 		void otherSettings();
+		void smallerPictures_data();
+		void smallerPictures();
 		void nothingByDefault();
 		void fileNames();
 		void neverReplaces();
@@ -898,18 +900,55 @@ void TestCatalog::otherSettings()
 	QCOMPARE(frames("b.divx"), 10);
 
 	CatalogSettings::Values photos, divx;
-	divx.framesPerVideo = 4;
-	photos.previewSize	= 300;
+	divx.framesPerVideo = 12;
+	photos.previewSize	= 1400;
 	mDB->getSettings()->setValues("divx", divx);
 	QVERIFY(mDB->getSettings()->save(mDB));
 	OutdateJob films(mFile, before, *mDB->getSettings());
+	const auto number = [this](const QString &sql, const char *name) { return count(sql + QString(" AND entry = (SELECT id FROM Entry WHERE filename = '%1')").arg(name)); };
+	const DataBase::Id chosen = count("SELECT id FROM Entry WHERE filename = 'b.divx'");
+	const int		   title  = number("SELECT timems FROM Preview WHERE kind = 2 AND position = 3", "b.divx");
+	QVERIFY(ThumbnailRecord::chooseFrame(mDB, chosen, title));
 	QCOMPARE(run(films), Job::Succeeded);
 	QCOMPARE(films.files(), 1);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 5 AND filename = 'b.divx'"), 1);
 	QCOMPARE(frames("b.divx"), 10);
 	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
 	QCOMPARE(frames("a.avi"), 10);
-	QCOMPARE(frames("b.divx"), 4);
+	QCOMPARE(frames("b.divx"), 12);
+	// the picture somebody chose is still from the same moment, although all others are not
+	QCOMPARE(number("SELECT timems FROM Preview WHERE kind = 0", "b.divx"), title);
+	QCOMPARE(number(QString("SELECT count(*) FROM Preview WHERE kind = 2 AND timems = %1").arg(title), "b.divx"), 1);
+
+	// smaller at once, larger again from the medium: at the same moments if somebody chose them
+	{
+		QSqlQuery query = mDB->newQuery();
+		QVERIFY(query.exec("DELETE FROM Preview WHERE kind = 2 AND position NOT IN (1, 2, 6) AND entry = (SELECT id FROM Entry WHERE filename = 'a.avi')"));
+		QVERIFY(query.exec("UPDATE Entry SET curated = 1 WHERE filename = 'a.avi'"));
+	}
+	const QString		  moments = "SELECT sum(timems * timems) FROM Preview WHERE kind = 2";
+	const int			  same	  = number(moments, "a.avi");
+	const CatalogSettings large	  = *mDB->getSettings();
+	CatalogSettings::Values films160, films300;
+	films160.frameSize = 160;
+	films300.frameSize = 300;
+	mDB->getSettings()->setValues(CatalogSettings::key(FileType::GT_VIDEO), films160);
+	QVERIFY(mDB->getSettings()->save(mDB));
+	const CatalogSettings little = *mDB->getSettings();
+	ShrinkJob			  shrink(mFile, large, little);
+	QCOMPARE(run(shrink), Job::Succeeded);
+	QCOMPARE(shrink.files(), 2);
+	QCOMPARE(count("SELECT max(width) FROM Preview WHERE kind = 2"), 160);
+	mDB->getSettings()->setValues(CatalogSettings::key(FileType::GT_VIDEO), films300);
+	QVERIFY(mDB->getSettings()->save(mDB));
+	OutdateJob grow(mFile, little, *mDB->getSettings());
+	QCOMPARE(run(grow), Job::Succeeded);
+	QCOMPARE(count("SELECT max(width) FROM Preview WHERE kind = 2"), 160);		// until it is refreshed
+	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
+	QCOMPARE(count("SELECT min(width) FROM Preview WHERE kind = 2"), 300);
+	QCOMPARE(frames("a.avi"), 3);
+	QCOMPARE(number(moments, "a.avi"), same);
+	QCOMPARE(number("SELECT timems FROM Preview WHERE kind = 0", "b.divx"), title);
 
 	const CatalogSettings then = *mDB->getSettings();
 	mDB->getSettings()->setValues(CatalogSettings::key(FileType::GT_IMAGE), photos);
@@ -935,10 +974,119 @@ void TestCatalog::otherSettings()
 
 	QCOMPARE(refreshAll(medium, ScanJob::KeepMissing), Job::Succeeded);
 	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status IN (5, 6)"), 0);
-	QCOMPARE(count("SELECT max(width) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE filename IN ('a.jpg', 'big.jpg'))"), 300);
+	QCOMPARE(count("SELECT max(width) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE filename IN ('a.jpg', 'big.jpg'))"), 1400);
 	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 1 AND entry IN (SELECT id FROM Entry WHERE generictype = 1)"), 3);
 	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'damaged.jpg'"), 3);
 	QCOMPARE(count("SELECT count(*) FROM Detail d JOIN Entry e ON e.id = d.entry WHERE e.filename = 'damaged.jpg'"), 1);
+}
+
+// Smaller pictures come from those in the catalog, the medium is not needed
+void TestCatalog::smallerPictures_data()
+{
+	QTest::addColumn<bool>("encrypted");
+	QTest::newRow("open") << false;
+	QTest::newRow("content") << true;
+}
+
+void TestCatalog::smallerPictures()
+{
+	QFETCH(bool, encrypted);
+	DataBase	  own;
+	const QString file = mDir->filePath(encrypted ? "smaller-content.thumbarium" : "smaller-open.thumbarium");
+	own.setFile(file);
+	QVERIFY(own.init() && own.create(encrypted ? "password 1" : QString()));
+	QSqlQuery  query  = own.newQuery();
+	const auto number = [&own](const QString &sql) {
+		QSqlQuery one = own.newQuery();
+		return (one.exec(sql) && one.next()) ? one.value(0).toInt() : -1;
+	};
+	const auto add = [&](DataBase::Id id, const QString &name, FileType::Generic type, int curated) {
+		return query.exec(QString("INSERT INTO Entry (id, filename, folder, generictype, status, curated) VALUES (%1, '%2', 1, %3, 0, %4)").arg(id).arg(name).arg(static_cast<int>(type)).arg(curated));
+	};
+	const auto picture = [&](DataBase::Id entry, MediaPreview::Kind kind, int position, qint64 ms, const QSize &size) {
+		ThumbnailRecord record(&own);
+		MediaPreview	preview = MediaReader::makePreview(TestFiles::picture(size.width(), size.height()), kind, 5000, 90);
+		preview.position		= position;
+		preview.timeMs			= ms;
+		record.setEntry(entry);
+		record.setPreview(preview);
+		return record.save();
+	};
+	QVERIFY(query.exec("INSERT INTO Folder (id, name) VALUES (1, 'Disk')"));
+	QVERIFY(add(1, "a.jpg", FileType::GT_IMAGE, 0) && add(2, "small.jpg", FileType::GT_IMAGE, 0) && add(3, "a.avi", FileType::GT_VIDEO, 0) && add(4, "chosen.avi", FileType::GT_VIDEO, 1) && add(120, "far.jpg", FileType::GT_IMAGE, 0));
+	for(int id : {1, 120}) QVERIFY(picture(id, MediaPreview::Thumb, 0, 0, {256, 128}) && picture(id, MediaPreview::Large, 0, 0, {800, 400}));
+	QVERIFY(picture(2, MediaPreview::Thumb, 0, 0, {90, 60}) && picture(2, MediaPreview::Large, 0, 0, {90, 60}));
+	for(int id : {3, 4}) {
+		QVERIFY(picture(id, MediaPreview::Thumb, 0, 2000, {256, 128}));		// the user chose the second one
+		for(int i = 0; i < 10; i++) QVERIFY(picture(id, MediaPreview::Frame, i, (i + 1) * 1000, {480, 240}));
+	}
+	query.finish();
+	const CatalogSettings before = *own.getSettings();
+	const auto			  image  = [&own](int entry) {
+		QSqlQuery one = own.newQuery();
+		return (one.exec(QString("SELECT image FROM Preview WHERE kind = 1 AND entry = %1").arg(entry)) && one.next()) ? one.value(0).toByteArray() : QByteArray();
+	};
+	const QByteArray small = image(2);
+
+	CatalogSettings			after = before;
+	CatalogSettings::Values photos, films;
+	photos.previewSize	 = 300;
+	photos.thumbSize	 = 512;		// larger ones are not made of nothing
+	films.frameSize		 = 200;
+	films.framesPerVideo = 4;
+	after.setValues(CatalogSettings::key(FileType::GT_IMAGE), photos);
+	QCOMPARE(after.changes(before, "a.jpg", FileType::GT_IMAGE), CatalogSettings::Smaller | CatalogSettings::Larger);
+	QCOMPARE(after.changes(before, "a.avi", FileType::GT_VIDEO), 0);
+	{
+		ShrinkJob job(file, before, after);
+		QCOMPARE(run(job), Job::Succeeded);
+		QCOMPARE(job.files(), 2);
+	}
+	QCOMPARE(number("SELECT count(*) FROM Preview WHERE kind = 1 AND width = 300 AND height = 150"), 2);
+	QCOMPARE(number("SELECT max(width) FROM Preview WHERE kind = 0"), 256);
+	QCOMPARE(image(2), small);
+	QCOMPARE(number("SELECT count(*) FROM Preview WHERE kind = 2 AND width = 480"), 20);
+
+	after.setValues(CatalogSettings::key(FileType::GT_VIDEO), films);
+	{
+		ShrinkJob job(file, std::nullopt, after);
+		QCOMPARE(run(job), Job::Succeeded);
+		QCOMPARE(job.files(), 2);
+	}
+	QCOMPARE(number("SELECT count(*) FROM Preview WHERE kind = 2 AND entry = 4"), 10);		// somebody chose them
+	QCOMPARE(number("SELECT count(*) FROM Preview WHERE kind = 2 AND entry = 3"), 4);
+	QCOMPARE(number("SELECT max(width) FROM Preview WHERE kind = 2"), 200);
+	QCOMPARE(number("SELECT max(position) FROM Preview WHERE kind = 2 AND entry = 3"), 3);
+	QCOMPARE(number("SELECT count(*) FROM Preview WHERE kind = 2 AND entry = 3 AND timems = 2000"), 1);
+	QCOMPARE(number("SELECT count(*) FROM Entry WHERE status <> 0"), 0);
+	QCOMPARE(number("PRAGMA freelist_count"), 0);
+
+	// all of them can be read, and are as large as the catalog says
+	ThumbnailRecord::prepareFullSelectQuery(query);
+	QVERIFY(query.exec());
+	int seen = 0;
+	while(query.next()) {
+		ThumbnailRecord record(&own);
+		record.setFromQuery(query);
+		QCOMPARE(QImage::fromData(record.getImageData()).size(), record.getPreview().size);
+		seen++;
+	}
+	QCOMPARE(seen, 5 + 3 + 14);
+	query.finish();
+
+	ShrinkJob again(file, std::nullopt, after);
+	QCOMPARE(run(again), Job::Succeeded);
+	QCOMPARE(again.files(), 0);
+
+	// less quality: smaller, but the same size
+	const int bytes = number("SELECT sum(length(image)) FROM Preview WHERE entry = 1");
+	CatalogSettings worse = after;
+	photos.quality		  = 20;
+	worse.setValues(CatalogSettings::key(FileType::GT_IMAGE), photos);
+	ShrinkJob less(file, after, worse);
+	QCOMPARE(run(less), Job::Succeeded);
+	QVERIFY(number("SELECT sum(length(image)) FROM Preview WHERE entry = 1") < bytes);
+	QCOMPARE(number("SELECT width FROM Preview WHERE kind = 1 AND entry = 1"), 300);
 }
 
 void TestCatalog::ownDetails()

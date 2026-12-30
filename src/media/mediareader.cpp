@@ -411,7 +411,7 @@ static MediaResult readFile(Original &file, Turn &turn, FileType::Generic &type,
 			PhotoMetadata::read(data, result);
 			break;
 		case FileType::GT_VIDEO:
-			VideoReader::read(device, result, settings, stop, options.times, options.progress);
+			VideoReader::read(device, result, settings, stop, options.times, options.progress, options.title);
 			break;
 		case FileType::GT_RAWIMAGE:
 			if(data.isEmpty()) {

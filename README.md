@@ -49,7 +49,8 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - Vorschaubilder eines Films lassen sich einzeln entfernen; ist das Medium
   angeschlossen, holt Thumbarium neue, aus denen man sich die besten aussucht
 - Größe, Qualität und Zahl der Vorschaubilder lassen sich für jede Art von Datei
-  und sogar für einzelne Endungen einstellen
+  und sogar für einzelne Endungen einstellen, auch nachträglich: Kleinere rechnet Thumbarium
+  gleich im Katalog um, größere liest es beim Auffrischen vom Medium
 - eigene Angaben zu jeder Datei (Darsteller, Produktionsjahr, Ort, was immer gebraucht
   wird), auch für mehrere Dateien auf einmal; sie stehen nur im Katalog
 - Fotos mit Kamera, Objektiv, Blende, Belichtungszeit, ISO, Brennweite, Ort, Fotograf,

@@ -4,12 +4,15 @@
 #include "catalogjobs.h"
 
 #include "entryrecord.h"
+#include "thumbnailrecord.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QSqlError>
 #include <QStorageInfo>
+#include <QThreadPool>
+#include <QSet>
 #include <QUuid>
 #include <QVariant>
 
@@ -159,7 +162,7 @@ Job::Result OutdateJob::work()
 	QStringList types;
 
 	for(FileType::Generic group : FileType::groups()) if(CatalogSettings::uses(group) != 0) types << QString::number(static_cast<int>(group));
-	state.step = tr("Looking for files that would look different");
+	state.step = tr("Looking for files that get larger previews");
 	report(state, true);
 
 	db.setFile(mCatalog);
@@ -182,7 +185,7 @@ Job::Result OutdateJob::work()
 		query.bindValue(1, last + page);
 		bool ok = query.exec();
 		while(ok && query.next()) {
-			if(!mAfter.looksSame(mBefore, query.value(1).toString(), static_cast<FileType::Generic>(query.value(2).toInt()))) files << query.value(0).toLongLong();
+			if(mAfter.changes(mBefore, query.value(1).toString(), static_cast<FileType::Generic>(query.value(2).toInt())) & CatalogSettings::Larger) files << query.value(0).toLongLong();
 		}
 		ok = ok && !query.lastError().isValid();
 		query.finish();
@@ -200,6 +203,182 @@ Job::Result OutdateJob::work()
 		report(state);
 	}
 
+	return Succeeded;
+}
+
+struct ShrinkJob::Picture {
+	DataBase::Id id	   = 0;
+	DataBase::Id entry = 0;
+	MediaPreview preview;
+	int			 position = 0;			// from now on
+	int			 limit	  = 0;
+	int			 quality  = 0;
+	bool		 tooLarge = false;
+	bool		 again	  = false;		// has to be compressed again
+	bool		 changed  = false;
+};
+
+// The files with these numbers, in a transaction
+bool ShrinkJob::shrink(DataBase &db, DataBase::Id after, DataBase::Id last, qint64 &files)
+{
+	QList<Picture>		pictures;
+	QList<DataBase::Id> removed;
+	QSqlQuery			query = db.newQuery();
+	QStringList			types;
+
+	for(FileType::Generic group : FileType::groups()) if(CatalogSettings::uses(group) != 0) types << QString::number(static_cast<int>(group));
+	query.setForwardOnly(true);
+	query.prepare("SELECT p.id, p.entry, p.kind, p.position, p.timems, p.width, p.height, e.filename, e.generictype, e.curated FROM Entry e JOIN Preview p ON p.entry = e.id "
+				  "WHERE e.id > ? AND e.id <= ? AND e.generictype IN (" + types.join(", ") + ") ORDER BY e.id, p.kind, p.position");
+	query.addBindValue(after);
+	query.addBindValue(last);
+	if(!query.exec()) return false;
+
+	QList<Picture> file;
+	QString		   name;
+	int			   type	   = 0;
+	bool		   curated = false;
+	const auto	   take	   = [&] {
+		const FileType::Generic group = static_cast<FileType::Generic>(type);
+		if(file.isEmpty() || (mBefore && !(mAfter.changes(*mBefore, name, group) & CatalogSettings::Smaller))) return;
+		const MediaSettings now	 = mAfter.media(name, group);
+		const bool			less = mBefore && (now.quality < mBefore->media(name, group).quality);
+
+		// Fewer pictures of a film: spread over it as before. Those that somebody chose stay,
+		// and so does the one that is shown for the film.
+		QList<int> frames;
+		qint64	   title = 0;
+		for(int i = 0; i < file.size(); i++) {
+			if(file.at(i).preview.kind == MediaPreview::Frame) frames << i;
+			if(file.at(i).preview.kind == MediaPreview::Thumb) title = file.at(i).preview.timeMs;
+		}
+		QSet<int> gone;
+		if(!curated && (frames.size() > now.framesPerVideo)) {
+			QList<int> kept;
+			for(int i = 1; i <= now.framesPerVideo; i++) kept << qRound(static_cast<double>(i) * (frames.size() + 1) / (now.framesPerVideo + 1)) - 1;
+			if(title > 0) {
+				QList<qint64> all, times;
+				for(int frame : std::as_const(frames)) all << file.at(frame).preview.timeMs;
+				for(int frame : std::as_const(kept)) times << all.at(frame);
+				const int shown = ThumbnailRecord::nearest(all, title);
+				if(!kept.contains(shown)) kept[ThumbnailRecord::nearest(times, all.at(shown))] = shown;
+			}
+			for(int i = 0; i < frames.size(); i++) if(!kept.contains(i)) gone << frames.at(i);
+		}
+
+		int	 position = 0;
+		bool touched  = !gone.isEmpty();
+		for(int i = 0; i < file.size(); i++) {
+			Picture &picture = file[i];
+			if(gone.contains(i)) {
+				removed << picture.id;
+				continue;
+			}
+			picture.position = (gone.isEmpty() || (picture.preview.kind != MediaPreview::Frame)) ? picture.preview.position : position++;
+			picture.limit	 = (picture.preview.kind == MediaPreview::Thumb) ? now.thumbSize : (picture.preview.kind == MediaPreview::Frame) ? now.frameSize : now.previewSize;
+			picture.quality	 = now.quality;
+			picture.tooLarge = qMax(picture.preview.size.width(), picture.preview.size.height()) > picture.limit;
+			picture.again	 = picture.tooLarge || less;
+			touched			 = touched || picture.again;
+			if(picture.again || (picture.position != picture.preview.position)) pictures << picture;
+		}
+		if(touched) files++;
+	};
+	while(query.next()) {
+		Picture picture;
+		picture.id				 = query.value(0).toLongLong();
+		picture.entry			 = query.value(1).toLongLong();
+		picture.preview.kind	 = static_cast<MediaPreview::Kind>(query.value(2).toInt());
+		picture.preview.position = query.value(3).toInt();
+		picture.preview.timeMs	 = query.value(4).toLongLong();
+		picture.preview.size	 = QSize(query.value(5).toInt(), query.value(6).toInt());
+		if(!file.isEmpty() && (file.constFirst().entry != picture.entry)) {
+			take();
+			file.clear();
+		}
+		name	= query.value(7).toString();
+		type	= query.value(8).toInt();
+		curated = query.value(9).toInt() > 0;
+		file << picture;
+	}
+	if(query.lastError().isValid()) return false;
+	take();
+	query.finish();
+
+	query.prepare("SELECT image FROM Preview WHERE id = ?");
+	for(Picture &picture : pictures) {
+		query.bindValue(0, picture.id);
+		if(!query.exec() || !query.next()) return false;
+		picture.preview.jpeg = ThumbnailRecord::jpeg(&db, picture.entry, picture.preview.kind, picture.preview.position, query.value(0).toByteArray());
+		query.finish();
+	}
+
+	QThreadPool pool;
+	for(Picture &picture : pictures) {
+		picture.changed = (picture.position != picture.preview.position);
+		if(!picture.again) continue;
+		pool.start([&picture] {
+			const QImage image = QImage::fromData(picture.preview.jpeg);
+			if(image.isNull()) return;		// damaged: stays as it is
+			const MediaPreview smaller = MediaReader::makePreview(image, picture.preview.kind, picture.limit, picture.quality);
+			if(smaller.jpeg.isEmpty() || (!picture.tooLarge && (smaller.jpeg.size() >= picture.preview.jpeg.size()))) return;
+			picture.preview.jpeg = smaller.jpeg;
+			picture.preview.size = smaller.size;
+			picture.changed		 = true;
+		});
+	}
+	pool.waitForDone();
+
+	query.prepare("DELETE FROM Preview WHERE id = ?");
+	for(DataBase::Id id : std::as_const(removed)) {
+		query.bindValue(0, id);
+		if(!query.exec()) return false;
+	}
+	// in their order, so that each position is free by then
+	query.prepare("UPDATE Preview SET position = ?, width = ?, height = ?, image = ? WHERE id = ?");
+	for(const Picture &picture : std::as_const(pictures)) {
+		if(!picture.changed) continue;
+		query.bindValue(0, picture.position);
+		query.bindValue(1, picture.preview.size.width());
+		query.bindValue(2, picture.preview.size.height());
+		query.bindValue(3, ThumbnailRecord::stored(&db, picture.entry, picture.preview.kind, picture.position, picture.preview.jpeg));
+		query.bindValue(4, picture.id);
+		if(!query.exec()) return false;
+	}
+	return true;
+}
+
+Job::Result ShrinkJob::work()
+{
+	const int	page = 50;		// all their pictures are in memory, and others wait for the catalog
+	DataBase	db;
+	JobProgress state;
+
+	state.step = tr("Making previews smaller");
+	report(state, true);
+	db.setFile(mCatalog);
+	if(!db.init() || !db.open()) return fail(db.errorText());
+	const QString error = tr("The catalog cannot be written.");
+	QSqlQuery	  query = db.newQuery();
+	if(!query.exec("SELECT max(id) FROM Entry") || !query.next()) return fail(error);
+	const DataBase::Id highest = query.value(0).toLongLong();
+	query.finish();
+
+	for(DataBase::Id last = 0; last < highest; last += page) {
+		if(isCancelled()) return Cancelled;
+		qint64 files = 0;
+		if(!db.beginTransaction()) return fail(error);
+		if(!shrink(db, last, last + page, files) || !db.commit()) {
+			db.rollback();
+			return fail(error);
+		}
+		mFiles		  += files;
+		state.count	   = mFiles;
+		state.fraction = qMin(1.0, static_cast<double>(last + page) / highest);
+		report(state);
+	}
+
+	releasePages(db, *this, [this](const JobProgress &progress) { report(progress); });
 	return Succeeded;
 }
 

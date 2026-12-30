@@ -173,6 +173,7 @@ void MainWin::createActions()
 	mImport	  = action(tr("&Import CdCat catalog ..."), QKeySequence(), &MainWin::importCdCat);
 	mCompact  = action(tr("&Compact catalog"), QKeySequence(), &MainWin::compactCatalog);
 	mSettings = action(tr("&Settings of this catalog ..."), QKeySequence(), &MainWin::editSettings);
+	mSettings->setObjectName("catalogSettings");
 	mPassword = action(tr("Change pass&word ..."), QKeySequence(), &MainWin::changePassword);
 	mPassword->setMenuRole(QAction::NoRole);
 	mEncrypt  = action(tr("Encr&ypt catalog ..."), QKeySequence(), &MainWin::encryptCatalog);
@@ -3114,7 +3115,24 @@ void MainWin::editSettings()
 	SettingsWin dialog(mDB, this);
 	if(!dialog.exec()) return;
 	loadUnfinished();
-	if(dialog.isOutdated()) startJob(new OutdateJob(mDB->file(), dialog.before(), *mDB->getSettings()));
+
+	// the quick one first
+	const CatalogSettings before = dialog.before(), after = *mDB->getSettings();
+	const auto			  shrink = [this, before, after, what = dialog.shrink()] {
+		if((what == SettingsWin::Nothing) || (mDB == nullptr)) return;
+		ShrinkJob *job = new ShrinkJob(mDB->file(), (what == SettingsWin::All) ? std::optional<CatalogSettings>() : before, after);
+		startJob(job, [this, job] {
+			const QString text = tr("%n file(s) with smaller previews", nullptr, static_cast<int>(job->files()));
+			if(job->result() == Job::Succeeded) statusBar()->showMessage(text, 10000);
+			else QMessageBox::information(this, job->title(), text + "\n\n" + tr("The others are as they were. The settings of the catalog have a button to go on with them."));
+		});
+	};
+	if(!dialog.isOutdated()) {
+		shrink();
+		return;
+	}
+	OutdateJob *job = new OutdateJob(mDB->file(), before, after);
+	startJob(job, [job, shrink] { if(job->result() == Job::Succeeded) shrink(); });
 }
 
 void MainWin::exportPages()

@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QTabWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -146,6 +147,13 @@ QWidget *SettingsWin::createValues()
 	mForm->addRow(QString(), mOwnFields);
 	mForm->addRow(tr("Fields for details:"), mFields);
 	mForm->addRow(note);
+	QPushButton *shrink = new QPushButton(tr("Make larger pictures in the catalog smaller ..."));
+	shrink->setObjectName("shrinkAll");
+	shrink->setAutoDefault(false);
+	QSqlQuery query = mDB->newQuery();
+	shrink->setEnabled(query.exec("SELECT 1 FROM Preview LIMIT 1") && query.next());
+	connect(shrink, &QPushButton::clicked, this, &SettingsWin::shrinkAll);
+	mForm->addRow(shrink);
 
 	QWidget		*page	= new QWidget;
 	QHBoxLayout *layout = new QHBoxLayout(page);
@@ -237,6 +245,18 @@ void SettingsWin::markTypes()
 	}
 }
 
+// For whoever said no before, or stopped it
+void SettingsWin::shrinkAll()
+{
+	QMessageBox box(QMessageBox::Question, windowTitle(), tr("Make all pictures in the catalog smaller that are larger than these settings say?"), QMessageBox::Yes | QMessageBox::Cancel, this);
+	box.setInformativeText(tr("The medium is not needed. This cannot be undone: larger ones have to be read from the medium again."));
+	box.setDefaultButton(QMessageBox::Cancel);
+	if(box.exec() != QMessageBox::Yes) return;
+	mShrink = All;
+	accept();
+	if(result() != QDialog::Accepted) mShrink = Nothing;
+}
+
 void SettingsWin::accept()
 {
 	takeType();
@@ -258,17 +278,25 @@ void SettingsWin::accept()
 		return;
 	}
 
-	bool different = false;
+	int changes = 0;
 	for(FileType::Generic group : FileType::groups()) {
-		different = different || !mValues.looksSame(mBefore, QString(), group);
-		for(const QString &suffix : FileType::suffixes(group)) different = different || !mValues.looksSame(mBefore, '.' + suffix, group);
+		changes |= mValues.changes(mBefore, QString(), group);
+		for(const QString &suffix : FileType::suffixes(group)) changes |= mValues.changes(mBefore, '.' + suffix, group);
 	}
+	if(mShrink == All) changes &= ~CatalogSettings::Smaller;		// was asked for already
 	QSqlQuery query = mDB->newQuery();
-	if(different && query.exec("SELECT 1 FROM Entry LIMIT 1") && query.next()) {
-		QMessageBox box(QMessageBox::Question, windowTitle(), tr("Shall the files that are already in the catalog be read again with these settings?"), QMessageBox::Yes | QMessageBox::No, this);
-		box.setInformativeText(tr("They keep their previews until then. \"Continue\" in the status bar reads them as soon as their medium is connected. Otherwise the settings apply to files read from now on."));
+	if((changes != 0) && query.exec("SELECT 1 FROM Entry LIMIT 1") && query.next()) {
+		QStringList text;
+		if(changes & CatalogSettings::Smaller) text << tr("Smaller or fewer pictures are made right away from those in the catalog, without the medium. This cannot be undone: larger ones have to be read from the medium again.");
+		if(changes & CatalogSettings::Larger) text << tr("For larger or more pictures the files are read again when their medium is refreshed, or with \"Continue\" in the status bar. They keep the pictures they have until then.");
+		text << tr("Otherwise the settings apply to files read from now on.");
+		QMessageBox box(QMessageBox::Question, windowTitle(), tr("Shall the new settings apply to the files that are already in the catalog as well?"), QMessageBox::Yes | QMessageBox::No, this);
+		box.setInformativeText(text.join("\n\n"));
 		box.setDefaultButton(QMessageBox::No);
-		mOutdated = (box.exec() == QMessageBox::Yes);
+		if(box.exec() == QMessageBox::Yes) {
+			mOutdated = (changes & CatalogSettings::Larger) != 0;
+			if(changes & CatalogSettings::Smaller) mShrink = Changed;
+		}
 	}
 	QDialog::accept();
 }

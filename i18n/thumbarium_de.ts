@@ -1516,6 +1516,17 @@
             <source>Use as thumbnail</source>
             <translation>Als Vorschaubild festlegen</translation>
         </message>
+        <message numerus="yes">
+            <source>%n file(s) with smaller previews</source>
+            <translation>
+            <numerusform>%n Datei mit kleineren Vorschauen</numerusform>
+            <numerusform>%n Dateien mit kleineren Vorschauen</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>The others are as they were. The settings of the catalog have a button to go on with them.</source>
+            <translation>Die übrigen sind unverändert. In den Einstellungen des Katalogs gibt es einen Knopf, um mit ihnen weiterzumachen.</translation>
+        </message>
         <message>
             <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation>&lt;p&gt;Offline-Medienkatalog.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.&lt;/p&gt;&lt;p&gt;Verwendet Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite mit SQLite3 Multiple Ciphers (MIT) und Symbole von Lucide (ISC).&lt;/p&gt;</translation>
@@ -2599,8 +2610,8 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
     <context>
         <name>OutdateJob</name>
         <message>
-            <source>Looking for files that would look different</source>
-            <translation>Sucht Dateien, die jetzt anders aussehen würden</translation>
+            <source>Looking for files that get larger previews</source>
+            <translation>Dateien mit künftig größeren Vorschauen werden gesucht</translation>
         </message>
         <message>
             <source>The catalog cannot be written.</source>
@@ -3043,6 +3054,10 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
             <translation>Felder für Angaben:</translation>
         </message>
         <message>
+            <source>Make larger pictures in the catalog smaller ...</source>
+            <translation>Größere Bilder im Katalog verkleinern ...</translation>
+        </message>
+        <message>
             <source>Like the group (%1)</source>
             <translation>Wie die Gruppe (%1)</translation>
         </message>
@@ -3055,12 +3070,20 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
             <translation> Pixel</translation>
         </message>
         <message>
-            <source>Shall the files that are already in the catalog be read again with these settings?</source>
-            <translation>Sollen die Dateien, die schon im Katalog sind, mit diesen Einstellungen neu gelesen werden?</translation>
+            <source>Smaller or fewer pictures are made right away from those in the catalog, without the medium. This cannot be undone: larger ones have to be read from the medium again.</source>
+            <translation>Kleinere oder weniger Bilder macht Thumbarium sofort aus denen im Katalog, ohne das Medium. Das lässt sich nicht rückgängig machen: Größere müssen wieder vom Medium gelesen werden.</translation>
         </message>
         <message>
-            <source>They keep their previews until then. &quot;Continue&quot; in the status bar reads them as soon as their medium is connected. Otherwise the settings apply to files read from now on.</source>
-            <translation>Bis dahin behalten sie ihre Vorschauen. „Fortsetzen“ in der Statuszeile liest sie, sobald ihr Medium angeschlossen ist. Sonst gelten die Einstellungen für Dateien, die ab jetzt gelesen werden.</translation>
+            <source>For larger or more pictures the files are read again when their medium is refreshed, or with &quot;Continue&quot; in the status bar. They keep the pictures they have until then.</source>
+            <translation>Für größere oder mehr Bilder werden die Dateien neu gelesen, wenn du ihr Medium auffrischst, oder mit „Fortsetzen“ in der Statusleiste. Bis dahin behalten sie die Bilder, die sie haben.</translation>
+        </message>
+        <message>
+            <source>Otherwise the settings apply to files read from now on.</source>
+            <translation>Sonst gelten die Einstellungen für Dateien, die ab jetzt gelesen werden.</translation>
+        </message>
+        <message>
+            <source>Shall the new settings apply to the files that are already in the catalog as well?</source>
+            <translation>Sollen die neuen Einstellungen auch für die Dateien gelten, die schon im Katalog sind?</translation>
         </message>
         <message>
             <source>Thumbnails:</source>
@@ -3087,8 +3110,27 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
             <translation>JPEG-Qualität:</translation>
         </message>
         <message>
+            <source>Make all pictures in the catalog smaller that are larger than these settings say?</source>
+            <translation>Alle Bilder im Katalog verkleinern, die größer sind als hier eingestellt?</translation>
+        </message>
+        <message>
+            <source>The medium is not needed. This cannot be undone: larger ones have to be read from the medium again.</source>
+            <translation>Das Medium wird nicht gebraucht. Das lässt sich nicht rückgängig machen: Größere müssen wieder vom Medium gelesen werden.</translation>
+        </message>
+        <message>
             <source>The settings could not be saved.</source>
             <translation>Die Einstellungen konnten nicht gespeichert werden.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ShrinkJob</name>
+        <message>
+            <source>Making previews smaller</source>
+            <translation>Vorschauen werden verkleinert</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
+            <translation>Der Katalog kann nicht geschrieben werden.</translation>
         </message>
     </context>
     <context>

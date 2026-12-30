@@ -40,6 +40,13 @@ class CatalogSettings
 			Quality = 8
 		};
 		static int uses(FileType::Generic group);
+		// What becomes of a file that was read with the settings "before". Both is possible:
+		// smaller pictures can be made from those in the catalog, for others it is read again.
+		enum Change {
+			Smaller = 1,		// or fewer, or of less quality
+			Larger	= 2
+		};
+		int changes(const CatalogSettings &before, const QString &filename, FileType::Generic type) const;
 		// Files read with the other settings look the same
 		bool looksSame(const CatalogSettings &other, const QString &filename, FileType::Generic type) const;
 

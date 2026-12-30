@@ -717,7 +717,7 @@ void eachPicture(QIODevice *device, const StopFunction &stop, const QSet<int> &w
 
 } // namespace
 
-void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const QList<qint64> &times, const std::function<void()> &progress)
+void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettings &settings, const StopFunction &stop, const QList<qint64> &times, const std::function<void()> &progress, qint64 titleMs)
 {
 	av_log_set_level(AV_LOG_QUIET);
 
@@ -769,6 +769,11 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		for(const qint64 time : times) if(time <= result.durationMs) wanted << pictureAt(starts, time);
 		const bool chosen = !wanted.isEmpty();
 		for(int i = 1; !chosen && (i <= settings.framesPerVideo); i++) wanted << static_cast<int>(static_cast<qint64>(count) * i / (settings.framesPerVideo + 1));
+		if(!chosen && (titleMs > 1) && (titleMs <= result.durationMs) && !wanted.isEmpty()) {
+			const int picture = pictureAt(starts, titleMs);
+			wanted.remove(*std::min_element(wanted.cbegin(), wanted.cend(), [picture](int a, int b) { return qAbs(a - picture) < qAbs(b - picture); }));
+			wanted << picture;
+		}
 		if(count > 0) eachPicture(device, stop, wanted, decodeSize, [&](int i, const QImage &image) { add(image, starts.value(i)); });
 	} else if(!times.isEmpty()) {
 		int64_t last = AV_NOPTS_VALUE;
@@ -791,16 +796,20 @@ void VideoReader::read(QIODevice *device, MediaResult &result, const MediaSettin
 		// leave out the very first and last moment
 		const qint64 step  = result.durationMs / (settings.framesPerVideo + 1);
 		const bool	 exact = (step < 10000);
+		// the one that somebody chose takes the place of the nearest
+		const bool	 hasTitle = (titleMs > 1) && (titleMs <= result.durationMs) && (step > 0);
+		const int	 titleAt  = hasTitle ? static_cast<int>(qBound(qint64(1), (titleMs + step / 2) / step, qint64(settings.framesPerVideo))) : 0;
 
 		int64_t last = AV_NOPTS_VALUE;
 		for(int i = 1; (i <= settings.framesPerVideo) && !stop() && !film.isTooSlow(); i++) {
-			QImage image = film.frameAt(step * i, exact, decodeSize);
-			if(image.isNull() && !exact) image = film.frameAt(step * i, true, decodeSize);
+			const qint64 time  = (i == titleAt) ? titleMs : step * i;
+			QImage		 image = film.frameAt(time, exact || (i == titleAt), decodeSize);
+			if(image.isNull() && !exact) image = film.frameAt(time, true, decodeSize);
 			if(image.isNull()) continue;
 			// very short, or few key frames: the same picture once is enough
 			if((last != AV_NOPTS_VALUE) && (film.timestamp() == last)) continue;
 			last = film.timestamp();
-			add(image, film.timeMs(step * i));
+			add(image, film.timeMs(time));
 		}
 	}
 

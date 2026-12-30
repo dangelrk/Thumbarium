@@ -1516,6 +1516,17 @@
             <source>Use as thumbnail</source>
             <translation type="unfinished"></translation>
         </message>
+        <message numerus="yes">
+            <source>%n file(s) with smaller previews</source>
+            <translation>
+            <numerusform>%n file with smaller previews</numerusform>
+            <numerusform>%n files with smaller previews</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>The others are as they were. The settings of the catalog have a button to go on with them.</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished"></translation>
@@ -2595,7 +2606,7 @@ Please look whether everything is in the new one, then delete the old file yours
     <context>
         <name>OutdateJob</name>
         <message>
-            <source>Looking for files that would look different</source>
+            <source>Looking for files that get larger previews</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3039,6 +3050,10 @@ Please look whether everything is in the new one, then delete the old file yours
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Make larger pictures in the catalog smaller ...</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Like the group (%1)</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3051,11 +3066,19 @@ Please look whether everything is in the new one, then delete the old file yours
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Shall the files that are already in the catalog be read again with these settings?</source>
+            <source>Smaller or fewer pictures are made right away from those in the catalog, without the medium. This cannot be undone: larger ones have to be read from the medium again.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>They keep their previews until then. &quot;Continue&quot; in the status bar reads them as soon as their medium is connected. Otherwise the settings apply to files read from now on.</source>
+            <source>For larger or more pictures the files are read again when their medium is refreshed, or with &quot;Continue&quot; in the status bar. They keep the pictures they have until then.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Otherwise the settings apply to files read from now on.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Shall the new settings apply to the files that are already in the catalog as well?</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3083,7 +3106,26 @@ Please look whether everything is in the new one, then delete the old file yours
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Make all pictures in the catalog smaller that are larger than these settings say?</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The medium is not needed. This cannot be undone: larger ones have to be read from the medium again.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The settings could not be saved.</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>ShrinkJob</name>
+        <message>
+            <source>Making previews smaller</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The catalog cannot be written.</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

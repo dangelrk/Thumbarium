@@ -115,6 +115,8 @@ struct ReadOptions {
 	// Films: exactly these pictures, because somebody has chosen them. What is behind
 	// the end is left out; if nothing remains, they are chosen as usual.
 	QList<qint64> times;
+	// Films: one of the pictures is from this moment, as somebody chose it for the film. 0: none
+	qint64		  title = 0;
 
 	// Films: another picture is there. For a time limit, as a slow drive needs its time for each.
 	std::function<void()> progress;

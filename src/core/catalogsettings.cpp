@@ -30,13 +30,24 @@ int CatalogSettings::uses(FileType::Generic group)
 	}
 }
 
+int CatalogSettings::changes(const CatalogSettings &before, const QString &filename, FileType::Generic type) const
+{
+	const int			use	   = uses(type);
+	const MediaSettings now	   = media(filename, type), then = before.media(filename, type);
+	int					result = 0;
+	const auto			look   = [&](int what, int value, int old) { if((use & what) && (value != old)) result |= (value < old) ? Smaller : Larger; };
+
+	look(Thumb, now.thumbSize, then.thumbSize);
+	look(Preview, now.previewSize, then.previewSize);
+	look(Frames, now.frameSize, then.frameSize);
+	look(Frames, now.framesPerVideo, then.framesPerVideo);
+	look(Quality, now.quality, then.quality);
+	return result;
+}
+
 bool CatalogSettings::looksSame(const CatalogSettings &other, const QString &filename, FileType::Generic type) const
 {
-	const int			use = uses(type);
-	const MediaSettings a = media(filename, type), b = other.media(filename, type);
-
-	return (!(use & Thumb) || (a.thumbSize == b.thumbSize)) && (!(use & Preview) || (a.previewSize == b.previewSize))
-		   && (!(use & Frames) || ((a.frameSize == b.frameSize) && (a.framesPerVideo == b.framesPerVideo))) && (!(use & Quality) || (a.quality == b.quality));
+	return changes(other, filename, type) == 0;
 }
 
 QStringList CatalogSettings::tableDefinitions()

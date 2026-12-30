@@ -134,6 +134,7 @@ class TestUi : public QObject
 		void unreadableList();
 		void unseenProblems();
 		void encryptCatalog();
+		void smallerPictures();
 		void menuKeys();
 		void waitsForDialogs();
 		void otherDiscSameDrive();
@@ -1645,7 +1646,8 @@ void TestUi::settingsChoices()
 	shot(&window, "14-marks");
 	window.findChild<QLineEdit *>("markName")->setText(".meine-id");
 	window.accept();
-	QVERIFY(!window.isOutdated());		// the catalog is empty
+	QVERIFY(!window.isOutdated() && (window.shrink() == SettingsWin::Nothing));		// the catalog is empty
+	QVERIFY(!window.findChild<QPushButton *>("shrinkAll")->isEnabled());
 
 	CatalogSettings saved;
 	QVERIFY(saved.load(&db));
@@ -2925,6 +2927,77 @@ void TestUi::encryptCatalog()
 	QCOMPARE(win.queue()->orders().size(), 1);
 	QCOMPARE(ScanReport::folders(token), QStringList("Sperrordner"));
 	ScanReport::forget(token);
+}
+
+// Other sizes for what is in the catalog already: not wanted at first, then with the button,
+// and larger ones with the medium
+void TestUi::smallerPictures()
+{
+	QDir source(mDir.filePath("sizes"));
+	QVERIFY(source.mkpath("."));
+	QVERIFY(TestFiles::write(source.filePath("a.jpg"), TestFiles::encoded(TestFiles::picture(1600, 800), "JPG")));
+	const QString file = mDir.filePath("sizes.thumbarium");
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	win.enqueue(orderFor(source.path(), "Sizes"));
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
+	QAction *settings = win.findChild<QAction *>("catalogSettings");
+	QTRY_VERIFY(settings->isEnabled());
+	const auto number = [&file](const QString &sql) {
+		DataBase db;
+		db.setFile(file);
+		if(!db.init() || !db.open()) return -1;
+		QSqlQuery query = db.newQuery();
+		return (query.exec(sql) && query.next()) ? query.value(0).toInt() : -1;
+	};
+	const QString width = "SELECT width FROM Preview WHERE kind = 1";
+	QCOMPARE(number(width), 800);
+
+	int	   size = 640, asked = 0;		// 0: only the button
+	bool   yes	= false;
+	QTimer clicker;
+	connect(&clicker, &QTimer::timeout, &win, [&] {
+		QWidget *modal = QApplication::activeModalWidget();
+		if(SettingsWin *dialog = qobject_cast<SettingsWin *>(modal)) {
+			if(size == 0) {
+				QMetaObject::invokeMethod(dialog->findChild<QPushButton *>("shrinkAll"), "click", Qt::QueuedConnection);		// it asks, and this timer has to answer
+				return;
+			}
+			QTreeWidget *types = dialog->findChild<QTreeWidget *>("types");
+			types->setCurrentItem(types->findItems(FileType::name(FileType::GT_IMAGE), Qt::MatchExactly).value(0));
+			QComboBox *box = dialog->findChild<QComboBox *>("previewSize");
+			if(box->findData(size) < 0) box->addItem(QString::number(size), size);
+			box->setCurrentIndex(box->findData(size));
+			QMetaObject::invokeMethod(dialog, &SettingsWin::accept, Qt::QueuedConnection);
+		} else if(QMessageBox *box = qobject_cast<QMessageBox *>(modal)) {
+			asked++;
+			box->button(yes ? QMessageBox::Yes : QMessageBox::No)->click();
+		}
+	});
+	clicker.start(50);
+	settings->trigger();
+	QCOMPARE(asked, 1);
+	QTRY_VERIFY(settings->isEnabled());
+	QCOMPARE(number(width), 800);
+
+	yes	 = true;
+	size = 0;
+	settings->trigger();
+	QCOMPARE(asked, 2);
+	QTRY_VERIFY_WITH_TIMEOUT(settings->isEnabled() && (number(width) == 640), 30000);
+
+	size = 320;
+	settings->trigger();
+	QCOMPARE(asked, 3);
+	QTRY_VERIFY_WITH_TIMEOUT(settings->isEnabled() && (number(width) == 320), 30000);
+	QCOMPARE(number("SELECT count(*) FROM Entry WHERE status <> 0"), 0);
+
+	size = 1200;
+	settings->trigger();
+	QCOMPARE(asked, 4);
+	QTRY_VERIFY_WITH_TIMEOUT(settings->isEnabled() && (number("SELECT count(*) FROM Entry WHERE status = 5") == 1), 30000);
+	QCOMPARE(number(width), 320);		// until the medium is refreshed
 }
 
 // Each letter once in a menu, also with the entries that are not always there

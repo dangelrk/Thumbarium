@@ -7,6 +7,8 @@
 #include "database.h"
 #include "job.h"
 
+#include <optional>
+
 // Removes a medium from the catalog (never from the disk) and gives the space
 // back. Cancelling the removal undoes it completely, except for very large media:
 // these are removed in portions, and what is gone by then stays gone.
@@ -40,8 +42,8 @@ class RemoveJob final : public Job
 		bool isMeant(DataBase &db, bool &same) const;
 };
 
-// After other settings: marks the files that would look different now, so that
-// they are read again. They keep their previews until then.
+// After other settings: marks the files that would get larger or more pictures now, so
+// that they are read again. They keep their previews until then.
 class OutdateJob final : public Job
 {
 	Q_OBJECT
@@ -60,6 +62,35 @@ class OutdateJob final : public Job
 		QString			mCatalog;
 		CatalogSettings mBefore, mAfter;
 		qint64			mFiles = 0;
+};
+
+// After other settings: makes the pictures in the catalog as small as they would be now,
+// without their medium. What is done when it is cancelled stays done.
+class ShrinkJob final : public Job
+{
+	Q_OBJECT
+
+	public:
+		// "before": only files whose settings ask for less than those did, otherwise
+		// everything that is larger than "after" says
+		ShrinkJob(const QString &catalog, const std::optional<CatalogSettings> &before, const CatalogSettings &after, QObject *parent = nullptr) : Job(parent), mCatalog(catalog), mBefore(before), mAfter(after) {}
+		~ShrinkJob() override { stop(); }
+
+		QString title() const override { return tr("Making previews smaller"); }
+		qint64	files() const { return mFiles; }		// valid once finished
+
+	protected:
+		Result work() override;
+
+	private:
+		struct Picture;
+
+		QString						   mCatalog;
+		std::optional<CatalogSettings> mBefore;
+		CatalogSettings				   mAfter;
+		qint64						   mFiles = 0;
+
+		bool shrink(DataBase &db, DataBase::Id after, DataBase::Id last, qint64 &files);
 };
 
 // Copies the catalog into a new file that is wholly encrypted, for a catalog that is not

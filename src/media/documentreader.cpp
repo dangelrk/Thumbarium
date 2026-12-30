@@ -14,6 +14,7 @@
 
 #include <clocale>
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -112,6 +113,64 @@ static void quiet(void *, const char *)
 {
 }
 
+// Looks what is on a page without drawing it
+struct Finder {
+	fz_device  super;
+	fz_cookie *cookie;
+	bool	   drawn;		// text or lines, they are sharp in any size
+	float	   density;		// of the best picture, pixels per point
+};
+
+static void foundDrawing(fz_device *device)
+{
+	Finder *finder = reinterpret_cast<Finder *>(device);
+
+	finder->drawn		  = true;
+	finder->cookie->abort = 1;		// that is all there is to know
+}
+
+static void foundImage(fz_device *device, const fz_image *image, const fz_matrix &place)
+{
+	Finder	   *finder = reinterpret_cast<Finder *>(device);
+	const float width = std::hypot(place.a, place.b), height = std::hypot(place.c, place.d);
+
+	if((width > 0.0f) && (height > 0.0f)) finder->density = fz_max(finder->density, fz_max(static_cast<float>(image->w) / width, static_cast<float>(image->h) / height));
+}
+
+// How far a page can grow before its pictures are enlarged, 0 if there is no limit
+static float largestScale(fz_context *ctx, fz_page *page)
+{
+	fz_cookie cookie = {};
+	Finder	 *finder = nullptr;
+	float	  result = 0.0f;
+
+	fz_var(finder);
+	fz_var(result);
+	fz_try(ctx) {
+		finder		   = fz_new_derived_device(ctx, Finder);
+		finder->cookie = &cookie;
+		fz_device &device		= finder->super;
+		device.fill_path		= [](fz_context *, fz_device *dev, const fz_path *, int, fz_matrix, fz_colorspace *, const float *, float, fz_color_params) { foundDrawing(dev); };
+		device.stroke_path		= [](fz_context *, fz_device *dev, const fz_path *, const fz_stroke_state *, fz_matrix, fz_colorspace *, const float *, float, fz_color_params) { foundDrawing(dev); };
+		device.fill_text		= [](fz_context *, fz_device *dev, const fz_text *, fz_matrix, fz_colorspace *, const float *, float, fz_color_params) { foundDrawing(dev); };
+		device.stroke_text		= [](fz_context *, fz_device *dev, const fz_text *, const fz_stroke_state *, fz_matrix, fz_colorspace *, const float *, float, fz_color_params) { foundDrawing(dev); };
+		device.fill_shade		= [](fz_context *, fz_device *dev, fz_shade *, fz_matrix, float, fz_color_params) { foundDrawing(dev); };
+		device.fill_image		= [](fz_context *, fz_device *dev, fz_image *image, fz_matrix place, float, fz_color_params) { foundImage(dev, image, place); };
+		device.fill_image_mask	= [](fz_context *, fz_device *dev, fz_image *image, fz_matrix place, fz_colorspace *, const float *, float, fz_color_params) { foundImage(dev, image, place); };
+		fz_run_page(ctx, page, &device, fz_identity, &cookie);
+		fz_close_device(ctx, &device);
+		if(!finder->drawn) result = finder->density;
+	}
+	fz_always(ctx) {
+		fz_drop_device(ctx, reinterpret_cast<fz_device *>(finder));
+	}
+	fz_catch(ctx) {
+		fz_ignore_error(ctx);		// it will come again when the page is drawn
+		result = 0.0f;
+	}
+	return result;
+}
+
 static void render(fz_context *ctx, const QByteArray &data, int maxSide, Page &page)
 {
 	fz_stream	*stream	  = nullptr;
@@ -139,7 +198,9 @@ static void render(fz_context *ctx, const QByteArray &data, int maxSide, Page &p
 			page.height = box.y1 - box.y0;
 			if(!(page.width > 0.0f) || !(page.height > 0.0f)) fz_throw(ctx, FZ_ERROR_FORMAT, "empty page");
 
-			const float		scale  = static_cast<float>(maxSide) / fz_max(page.width, page.height);
+			// a small picture stays small
+			const float		most   = largestScale(ctx, first), fitted = static_cast<float>(maxSide) / fz_max(page.width, page.height);
+			const float		scale  = (most > 0.0f) ? fz_min(fitted, most) : fitted;
 			const fz_matrix matrix = fz_pre_translate(fz_scale(scale, scale), -box.x0, -box.y0);
 			const fz_irect	pixels = fz_make_irect(0, 0, fz_clampi(static_cast<int>(page.width * scale + 0.5f), 1, maxSide), fz_clampi(static_cast<int>(page.height * scale + 0.5f), 1, maxSide));
 			page.pixmap = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx), pixels, nullptr, 0);

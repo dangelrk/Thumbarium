@@ -2858,11 +2858,11 @@ Please look whether everything is in the new one, then delete the old file yours
     <context>
         <name>PreviewWin</name>
         <message>
-            <source>Previous (Page Up)</source>
+            <source>Previous (left arrow key or Page Up)</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Next (Page Down)</source>
+            <source>Next (right arrow key or Page Down)</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

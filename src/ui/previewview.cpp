@@ -302,6 +302,15 @@ void PreviewView::showZoomBar()
 	mBar->show();
 }
 
+void PreviewView::stepFrame(int step)
+{
+	const int row = mStrip->currentRow() + step;
+
+	if((row < 0) || (row >= mStrip->count())) return;
+	mStrip->setCurrentRow(row);
+	mStrip->scrollToItem(mStrip->currentItem());
+}
+
 void PreviewView::setEnlarge(bool enlarge)
 {
 	mEnlarge = enlarge;

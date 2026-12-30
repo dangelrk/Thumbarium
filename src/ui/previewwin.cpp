@@ -34,13 +34,19 @@ PreviewWin::PreviewWin(CatalogReader *reader, const EntryModel *model, int row, 
 	};
 
 	QHBoxLayout *layout = new QHBoxLayout(this);
-	layout->addWidget(button("chevron-left", tr("Previous (Page Up)"), -1));
+	layout->addWidget(button("chevron-left", tr("Previous (left arrow key or Page Up)"), -1));
 	layout->addWidget(mView, 1);
-	layout->addWidget(button("chevron-right", tr("Next (Page Down)"), 1));
+	layout->addWidget(button("chevron-right", tr("Next (right arrow key or Page Down)"), 1));
 
 	const auto shortcut = [this](const QKeySequence &key, int step) { connect(new QShortcut(key, this), &QShortcut::activated, this, [this, step] { this->step(step); }); };
 	shortcut(Qt::Key_PageUp, -1);
 	shortcut(Qt::Key_PageDown, 1);
+	// also when the strip of a film has the focus: the keys do what the buttons do
+	shortcut(Qt::Key_Left, -1);
+	shortcut(Qt::Key_Right, 1);
+	connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Left), this), &QShortcut::activated, this, [this] { mView->stepFrame(-1); });
+	connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Right), this), &QShortcut::activated, this, [this] { mView->stepFrame(1); });
+	connect(new QShortcut(Qt::Key_Escape, this), &QShortcut::activated, this, &PreviewWin::reject);
 	connect(mView, &PreviewView::doubleClicked, this, &PreviewWin::accept);
 	connect(this, &QDialog::finished, this, [this] { AppSettings().setValue("previewGeometry", saveGeometry()); });
 

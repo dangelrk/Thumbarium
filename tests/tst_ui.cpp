@@ -611,7 +611,33 @@ void TestUi::chosenThumb()
 	preview.show();
 	QTRY_VERIFY(!preview.findChild<PictureLabel *>()->picture().isNull());
 	shot(&preview, "11-zoom");
+
 	preview.close();
+
+	// The keys do the same as the buttons, although the strip of the film has the focus.
+	// They need an active window, and that must not pop up on a real screen.
+	if(QGuiApplication::platformName() != "offscreen") return;
+	preview.setAttribute(Qt::WA_DontShowOnScreen, false);
+	preview.show();
+	QListWidget *frames = preview.findChild<QListWidget *>();
+	preview.activateWindow();
+	QVERIFY(QTest::qWaitForWindowActive(&preview));
+	QTRY_VERIFY(frames->count() > 2);
+	frames->setFocus();
+	const DataBase::Id film = preview.entry();
+	const int		   shown = frames->currentRow(), other = (shown > 0) ? -1 : 1;
+	QTest::keyClick(frames, (other < 0) ? Qt::Key_Left : Qt::Key_Right, Qt::ControlModifier);
+	QCOMPARE(frames->currentRow(), shown + other);
+	QCOMPARE(preview.entry(), film);
+	const bool last = (row + 1 >= win.entries()->rowCount());
+	QVERIFY(win.entries()->fileCount() > 1);
+	QTest::keyClick(frames, last ? Qt::Key_Left : Qt::Key_Right);
+	QCOMPARE(preview.entry(), win.entries()->item(last ? row - 1 : row + 1).id);
+	QTest::keyClick(&preview, last ? Qt::Key_Right : Qt::Key_Left);
+	QCOMPARE(preview.entry(), film);
+	QTRY_VERIFY(frames->count() > 2);
+	QTest::keyClick(frames, Qt::Key_Escape);
+	QVERIFY(!preview.isVisible());
 }
 
 void TestUi::tags()

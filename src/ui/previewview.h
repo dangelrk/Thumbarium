@@ -108,6 +108,7 @@ class PreviewView : public QWidget
 		void setEnlarge(bool enlarge);
 		void setCompact(bool compact) { mCompact = compact; }	// the strip directly below the picture
 		void showZoomBar();
+		void stepFrame(int step);		// to another picture of a film
 
 		PictureLabel *picture() const { return mPicture; }
 		QAction		 *chooseAction() const { return mUse; }

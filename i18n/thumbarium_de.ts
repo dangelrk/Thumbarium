@@ -2862,12 +2862,12 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
     <context>
         <name>PreviewWin</name>
         <message>
-            <source>Previous (Page Up)</source>
-            <translation>Zurück (Bild auf)</translation>
+            <source>Previous (left arrow key or Page Up)</source>
+            <translation>Zurück (Pfeiltaste links oder Bild auf)</translation>
         </message>
         <message>
-            <source>Next (Page Down)</source>
-            <translation>Weiter (Bild ab)</translation>
+            <source>Next (right arrow key or Page Down)</source>
+            <translation>Weiter (Pfeiltaste rechts oder Bild ab)</translation>
         </message>
         <message>
             <source>%1 (%2 of %3)</source>

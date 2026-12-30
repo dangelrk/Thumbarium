@@ -75,6 +75,8 @@ class TestMedia : public QObject
 		void damagedFits();
 		void fitsBrightSky();
 		void filmWithPalette();
+		void smallPictureInPdf();
+		void smallFilmIsNotEnlarged();
 		void manyScans();
 		void targa();
 		void musicWithCover();
@@ -1528,6 +1530,29 @@ void TestMedia::filmWithPalette()
 		const QString shown = QString("%1 %2: %3").arg(preview.kind).arg(preview.position).arg(right.name());
 		QVERIFY2((right.red() > 200) && (right.green() < 110) && (right.blue() < 90), qPrintable(shown));
 	}
+}
+
+// A page has no pixels, but a scan in it has: it is not blown up. Text and lines are sharp in any size.
+void TestMedia::smallPictureInPdf()
+{
+	const QByteArray scan = "q 595 0 0 842 0 0 cm BI /W 100 /H 140 /BPC 8 /CS /G /F /AHx ID " + QByteArray(100 * 140, '\x40').toHex() + "> EI Q";
+	MediaResult		 result = read("scan.pdf", TestFiles::pdf(1, 595, 842, QByteArray(), QByteArray(), scan));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	QSize size = result.previews.constLast().size;
+	QVERIFY2((qAbs(size.width() - 100) <= 2) && (qAbs(size.height() - 141) <= 2), qPrintable(QString("%1x%2").arg(size.width()).arg(size.height())));
+	QCOMPARE(result.pageWidth, 210);
+
+	result = read("both.pdf", TestFiles::pdf(1, 595, 842, QByteArray(), QByteArray(), scan + "\n1 0 0 rg 10 10 100 100 re f"));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	size = result.previews.constLast().size;
+	QCOMPARE(qMax(size.width(), size.height()), CatalogSettings::defaults(FileType::GT_DOCUMENT).previewSize);
+}
+
+void TestMedia::smallFilmIsNotEnlarged()
+{
+	const MediaResult result = read("small.avi", TestFiles::avi(120, 80, 40, 10));
+	QVERIFY2(result.ok, qPrintable(result.error));
+	for(const MediaPreview &preview : result.previews) QCOMPARE(preview.size, QSize(120, 80));
 }
 
 THUMBARIUM_TEST_MAIN(TestMedia)

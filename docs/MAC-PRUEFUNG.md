@@ -59,11 +59,22 @@ zwei, drei Sätzen sagen, ob es geklappt hat.
 
 ## Ergebnis
 
-- Datum, macOS, Compiler, Qt, Commit:
-- Gebaut, neue Warnungen:
-- Alle Tests (bestanden / gescheitert / übersprungen, warum):
-- Andere Zugriffe auf den geöffneten Katalog:
-- Änderungen am Quelltext:
+- Datum, macOS, Compiler, Qt, Commit: 30.12.2026, macOS 26.7.5 (Apple Silicon), Apple clang 21.0.0, Qt 6.12.1, `67d018e`
+- Gebaut, neue Warnungen: ja, keine Warnungen
+- Alle Tests (bestanden / gescheitert / übersprungen, warum): alle fünf Programme bestanden, nichts gescheitert,
+  auch alle oben genannten Tests. `tst_exchange` 24 von 24, die Musterkataloge sind unverändert (SHA-256).
+  Übersprungen in `tst_catalog`: `networkDrive` und `otherDiskAtShare` (keine Freigabe angegeben),
+  `partlyRead` und `substDrive` (nur unter Windows), `twins` (das Dateisystem lässt nicht beide Namen zu).
+  In `tst_media`: `installedFonts` (kein Ordner mit Schriften angegeben). In `tst_ui`: `appearance` (braucht echte Fenster).
+- Andere Zugriffe auf den geöffneten Katalog: im Quelltext keine gefunden (gelesen, nicht mit zwei Programmen ausprobiert).
+  - `DataBase::open()` liest den Anfang über SQLite (`headOfSqlite`).
+  - `saltOf()` und `syncFile()` benutzen `QFile`, aber nur für die neue Datei `*.new`: vor dem Öffnen, nach dem Schließen
+    und nach einem gescheiterten Austausch. `isWhollyEncrypted(fileName)` ruft im Programm niemand auf, nur der Test.
+  - `create()`, `replaceBy()` und `exchange()` benennen nur um, löschen und fragen Angaben ab, das öffnet nichts.
+  - Einlesen, Duplikatprüfung und Bearbeitungsmodus öffnen Dateien der Medien. Liegt der Katalog im Ordner des Mediums,
+    lehnt `ScanJob` das ab. Der Vergleich geht nach dem Pfad: Über einen Hardlink oder einen zweiten Einhängepunkt
+    könnte der Katalog mit „Alle übrigen Dateien“ trotzdem gelesen werden. Das ist sehr unwahrscheinlich, nicht geändert.
+- Änderungen am Quelltext: keine
 
 ## Früheres Ergebnis: Austausch der Kataloge
 

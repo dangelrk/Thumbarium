@@ -61,7 +61,7 @@ in Kopien der fremden:
 THUMBARIUM_SAMPLES=make build/tests/tst_exchange
 ```
 
-Danach die neuen Dateien committen und auf dem anderen System die Tests laufen lassen.
+Für den Mac steht der ganze Ablauf in [MAC-PRUEFUNG.md](MAC-PRUEFUNG.md). Danach die neuen Dateien committen und auf dem anderen System die Tests laufen lassen.
 Vorhandene Musterkataloge werden nie ersetzt: Auch spätere Versionen müssen sie lesen können.
 
 ## Quelltext holen

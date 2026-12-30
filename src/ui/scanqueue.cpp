@@ -52,6 +52,7 @@ static QJsonObject toJson(const ScanOrder &order)
 					   {"anyVolume", order.anyVolume}, {"retryFailed", order.retryFailed}, {"retryDamaged", order.retryDamaged}, {"contentOnly", order.contentOnly}, {"threads", order.threads}, {"drive", static_cast<int>(order.drive)}};
 	if(!order.part.folders.isEmpty()) result.insert("folders", toJson(order.part.folders));
 	if(!order.part.files.isEmpty()) result.insert("files", toJson(order.part.files));
+	if(order.part.all) result.insert("all", true);
 	if(order.selection) result.insert("selection", order.selection->toText());
 	return result;
 }
@@ -72,7 +73,7 @@ static ScanOrder fromJson(const QJsonObject &object)
 	order.retryFailed = object.value("retryFailed").toBool();
 	order.retryDamaged = object.value("retryDamaged").toBool();
 	order.contentOnly = object.value("contentOnly").toBool();
-	order.part		  = {refsFrom(object.value("folders").toArray()), refsFrom(object.value("files").toArray())};
+	order.part		  = {refsFrom(object.value("folders").toArray()), refsFrom(object.value("files").toArray()), object.value("all").toBool()};
 	order.threads	  = qMax(0, object.value("threads").toInt());
 	order.drive		  = Drive::kindFrom(object.value("drive").toInt());
 	if(object.contains("selection")) order.selection = TypeSelection::fromText(object.value("selection").toString());

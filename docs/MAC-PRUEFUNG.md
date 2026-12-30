@@ -38,7 +38,7 @@ ctest --test-dir build --output-on-failure
 
 Es sind fünf Testprogramme. Wichtig sind hier `tst_exchange` (darin `converted`,
 `passwordInPlace`, `changedMeanwhile`) und in `tst_ui` `encryptCatalog`, `smallerPictures` und
-`refreshPart`, in `tst_catalog` `refreshFolder`, `refreshFiles` und `refreshPartAlbum`.
+`refreshPart`, in `tst_catalog` alle, die mit `refresh` anfangen.
 Übersprungene Tests im Ergebnis nennen.
 
 ## 3. Zwei Programme an einem Katalog

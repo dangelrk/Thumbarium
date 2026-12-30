@@ -1552,6 +1552,17 @@
             <source>Use as thumbnail</source>
             <translation>Als Vorschaubild festlegen</translation>
         </message>
+        <message numerus="yes">
+            <source>%n unchanged read again</source>
+            <translation>
+            <numerusform>%n unverändert neu gelesen</numerusform>
+            <numerusform>%n unverändert neu gelesen</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>Of the %1 files to be refreshed, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.</source>
+            <translation>Von den %1 Dateien, die aufgefrischt werden sollen, sind %2 hier unverändert vorhanden. %3 sind anders, %4 fehlen, %5 sind neu. Noch ist nichts geändert.</translation>
+        </message>
         <message>
             <source>Only what you chose was compared. Files that were moved to another folder are missing here, too.</source>
             <translation>Verglichen wurde nur, was du ausgewählt hast. Dateien, die in einen anderen Ordner verschoben wurden, fehlen hier auch.</translation>
@@ -1567,6 +1578,18 @@
         <message>
             <source>The whole medium is already waiting to be refreshed, that includes this part.</source>
             <translation>Das ganze Medium wartet schon aufs Auffrischen, dieser Teil gehört dazu.</translation>
+        </message>
+        <message>
+            <source>The catalog does not know yet where the medium &quot;%1&quot; is. Please refresh all of it once, then this is possible for its parts as well.</source>
+            <translation>Der Katalog weiß noch nicht, wo das Medium „%1“ liegt. Bitte frische es einmal ganz auf, danach geht das auch für Teile davon.</translation>
+        </message>
+        <message>
+            <source>Please disconnect the others and try again, or refresh the whole medium and choose its folder there.</source>
+            <translation>Bitte trenne die anderen und versuche es noch einmal, oder frische das ganze Medium auf und wähle dort seinen Ordner.</translation>
+        </message>
+        <message>
+            <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, refresh the whole medium and choose its folder there.</source>
+            <translation>Bitte schließe es an und versuche es noch einmal. Sind die Dateien umgezogen oder erkennt dieser Computer das Medium nicht, frische das ganze Medium auf und wähle dort seinen Ordner.</translation>
         </message>
         <message>
             <source>The settings of the catalog have a button to make the larger ones smaller.</source>
@@ -2876,12 +2899,20 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
             <translation>Das Medium „%1“ ist nicht mehr im Katalog, ein anderes Programm hat es entfernt.</translation>
         </message>
         <message>
+            <source>Another program is using the catalog and did not let this one write. What has been read is kept, &quot;Continue&quot; in the list of jobs goes on from there.</source>
+            <translation>Ein anderes Programm benutzt den Katalog und hat dieses nicht schreiben lassen. Was gelesen wurde, bleibt erhalten, „Fortsetzen“ in der Liste der Aufträge macht dort weiter.</translation>
+        </message>
+        <message>
             <source>Another program is using the catalog and did not let this one write. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
             <translation>Ein anderes Programm benutzt den Katalog und hat dieses nicht schreiben lassen. Was gelesen wurde, bleibt erhalten, „Medium auffrischen“ macht dort weiter.</translation>
         </message>
         <message>
             <source>There is no space left where the catalog is. What has been read is kept.</source>
             <translation>Am Ort des Katalogs ist kein Platz mehr. Was gelesen ist, bleibt erhalten.</translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read or written. What has been read is kept, &quot;Continue&quot; in the list of jobs goes on from there.</source>
+            <translation>Der Katalog lässt sich nicht lesen oder schreiben. Was gelesen ist, bleibt erhalten; „Fortsetzen“ in der Liste der Aufträge macht dort weiter.</translation>
         </message>
         <message>
             <source>The catalog cannot be read or written. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
@@ -2906,6 +2937,10 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
         <message>
             <source>This is not the medium &quot;%1&quot;.</source>
             <translation>Das ist nicht das Medium „%1“.</translation>
+        </message>
+        <message>
+            <source>The medium &quot;%1&quot; can no longer be reached. What has been read is kept, &quot;Continue&quot; in the list of jobs goes on from there.</source>
+            <translation>Das Medium „%1“ ist nicht mehr erreichbar. Bereits Gelesenes bleibt erhalten, „Fortsetzen“ in der Liste der Aufträge macht dort weiter.</translation>
         </message>
         <message>
             <source>The folder %1 cannot be read.</source>
@@ -2961,9 +2996,9 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
         <message numerus="yes">
             <source>%n selected item(s)</source>
             <translation>
-            <numerusform>%n ausgewählter Eintrag</numerusform>
-            <numerusform>%n ausgewählte Einträge</numerusform>
-        </translation>
+                <numerusform>%n ausgewählter Eintrag</numerusform>
+                <numerusform>%n ausgewählte Einträge</numerusform>
+            </translation>
         </message>
     </context>
     <context>

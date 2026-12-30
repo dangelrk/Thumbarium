@@ -56,6 +56,7 @@
 #include <QListView>
 #include <QStyledItemDelegate>
 #include <QLocale>
+#include <QMap>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -1122,11 +1123,11 @@ void MainWin::updateOffer()
 	qint64		files = 0;
 
 	if(const int paused = mQueue->count(ScanOrder::Paused); paused > 0) {
-		for(const ScanOrder &order : mQueue->orders()) if(order.state == ScanOrder::Paused) lines << order.name;
+		for(const ScanOrder &order : mQueue->orders()) if(order.state == ScanOrder::Paused) lines << order.title();
 		mJobBar->offer((paused == 1) ? tr("Not finished: %1").arg(lines.constFirst()) : tr("%n job(s) not finished", nullptr, paused), lines.join('\n'));
 		return;
 	}
-	for(const ScanOrder &order : mQueue->orders()) if((order.state == ScanOrder::Waiting) && order.missing) lines << order.name;
+	for(const ScanOrder &order : mQueue->orders()) if((order.state == ScanOrder::Waiting) && order.missing) lines << order.title();
 	if(!lines.isEmpty()) {
 		mJobBar->offer(tr("Waiting for the medium \"%1\", please connect it").arg(lines.constFirst()), lines.join('\n'), false);
 		return;
@@ -2271,6 +2272,10 @@ void MainWin::enqueue(const ScanOrder &order)
 		wanted.drive	   = known->drive;
 		wanted.retryFailed = wanted.retryFailed || (known->retryFailed && known->part.isEmpty());		// for a part it was only meant for that
 		wanted.retryDamaged = wanted.retryDamaged || known->retryDamaged;
+		if(wanted.part.isEmpty() && !known->part.files.isEmpty() && !known->contentOnly) {		// they were not compared yet
+			wanted.part.add(known->part);
+			wanted.contentOnly = false;
+		}
 		mQueue->remove(known->number);
 	}
 	for(const ScanOrder &known : mQueue->orders()) {
@@ -2406,7 +2411,7 @@ static QStringList unreadableNow(const ScanJob &job, const QStringList &unreadab
 
 	QStringList result = ScanReport::folders(job.token());
 	result.removeIf([&job](const QString &folder) {
-		return std::any_of(job.partFolders().cbegin(), job.partFolders().cend(), [&folder](const QString &part) { return (folder == part) || folder.startsWith(part + '/'); });
+		return job.wasListed(folder) || std::any_of(job.partFolders().cbegin(), job.partFolders().cend(), [&folder](const QString &part) { return (folder == part) || folder.startsWith(part + '/'); });
 	});
 	for(const QString &folder : unreadable) if(!result.contains(folder)) result << folder;
 	return result;
@@ -2514,16 +2519,15 @@ void MainWin::startOrder(const ScanOrder &order)
 	active.job		= job;
 	active.order	= number;
 	active.disks	= order.disks;
-	active.finished = [this, job, number, called, isNew, choose, medium = order.medium, retry = order.retryFailed] {
-		const auto		&summary = job->summary();
+	active.finished = [this, job, number, called, isNew, choose, medium = order.medium, retry = order.retryFailed, part = order.part] {
 		const ScanOrder *done	 = mQueue->find(number);		// also what was found before it was paused
 		if(mCloseAfterJob) return;
 		if((job->result() == Job::Succeeded) && ((((done != nullptr) ? done->failed : job->failedFiles()) > 0) || ScanReport::isUnseen(job->token()) || ((mUnreadableWin != nullptr) && mUnreadableWin->isVisible()))) {
 			showUnreadable(job->medium(), called(), job->token(), false);
 		}
 		if(!isNew) {
-			if(*choose) QTimer::singleShot(0, this, [this, medium, name = called(), retry] { refresh(medium, name, retry, true); });
-			if(job->result() != Job::Cancelled) statusBar()->showMessage(tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job->failedFiles()), 15000);
+			if(*choose) QTimer::singleShot(0, this, [this, medium, name = called(), retry, part] { refresh(medium, name, retry, true, false, part); });
+			if(job->result() != Job::Cancelled) statusBar()->showMessage(resultText(*job, false, 0), 15000);
 			return;
 		}
 		if(job->result() == Job::Cancelled) return;		// the status bar offers to continue
@@ -2543,7 +2547,10 @@ QString MainWin::resultText(const ScanJob &job, bool isNew, int failed) const
 {
 	const auto &summary = job.summary();
 
-	if(!isNew) return tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job.failedFiles());
+	if(!isNew) {
+		const QString result = tr("Refreshed: %1 new, %2 changed, %3 missing, %4 unreadable").arg(summary.added).arg(summary.changed).arg(summary.missing).arg(job.failedFiles());
+		return (summary.again > 0) ? result + ", " + tr("%n unchanged read again", nullptr, summary.again) : result;
+	}
 	QString text = tr("The medium has been read.");
 	if(failed > 0) text += "\n\n" + tr("%n file(s) could not be read. The filter \"Unreadable files\" shows them.", nullptr, failed);
 	if(!summary.unreadable.isEmpty()) text += "\n\n" + tr("Folders without access:") + "\n" + summary.unreadable.mid(0, 10).join('\n');
@@ -2733,7 +2740,7 @@ ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Su
 	if(summary.doubtful) {
 		const QLocale locale;
 		QMessageBox	  box(QMessageBox::Warning, tr("Refresh medium"), ((summary.recognized * 2LL < summary.known) ? tr("This is probably not the medium \"%1\".") : tr("Is this really the medium \"%1\"?")).arg(plain(name)), QMessageBox::Cancel, this);
-		box.setInformativeText(tr("Of its %1 files in the catalog, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.")
+		box.setInformativeText((part ? tr("Of the %1 files to be refreshed, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.") : tr("Of its %1 files in the catalog, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet."))
 								   .arg(locale.toString(summary.known), locale.toString(summary.recognized), locale.toString(summary.changed), locale.toString(summary.missing), locale.toString(summary.added)));
 		QPushButton *choose = part ? nullptr : box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole);
 		QPushButton *proceed = box.addButton(tr("Refresh all the same"), QMessageBox::DestructiveRole);
@@ -2829,10 +2836,7 @@ void MainWin::refreshSelected()
 		QMessageBox::information(this, tr("Refresh medium"), tr("These are more than %1 files. Please refresh their folder or the whole medium.").arg(QLocale().toString(most)));
 		return;
 	}
-	for(DataBase::Id medium : std::as_const(whole)) {
-		parts.remove(medium);
-		refresh(medium, tree->path(medium), false);
-	}
+	for(DataBase::Id medium : std::as_const(whole)) parts[medium].add(ScanPart());		// and the selected files of it again
 	for(auto it = parts.cbegin(); it != parts.cend(); ++it) refresh(it.key(), tree->path(it.key()), false, false, false, it.value());
 }
 
@@ -2969,27 +2973,28 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 		return;
 	}
 	if(const ScanOrder *known = mQueue->ofMedium(medium); (known != nullptr) && (known->state != ScanOrder::Paused)) {
-		if((known->state == ScanOrder::Waiting) && !known->part.isEmpty() && !part.isEmpty()) {
-			mQueue->change(known->number, [part](ScanOrder &changed) {
-				changed.part.add(part);
-				changed.contentOnly = false;
-			});
-		} else if(known->state == ScanOrder::Waiting) {
+		const bool whole = known->part.isEmpty();
+		if(known->state == ScanOrder::Waiting) {
 			// what was asked for last is done as well
 			mQueue->change(known->number, [retryFailed, contentOnly, part](ScanOrder &changed) {
-				if(part.isEmpty()) changed.part = ScanPart();		// from now on all of it
+				changed.part.add(part);
 				changed.retryFailed = changed.retryFailed || retryFailed;
 				changed.retryDamaged = changed.retryDamaged || !contentOnly;
 				changed.contentOnly = changed.contentOnly && contentOnly;
 			});
 		}
-		if((known->state == ScanOrder::Waiting) && known->part.isEmpty() && !part.isEmpty()) statusBar()->showMessage(tr("The whole medium is already waiting to be refreshed, that includes this part."), 10000);
+		if((known->state == ScanOrder::Waiting) && whole && !part.isEmpty()) statusBar()->showMessage(tr("The whole medium is already waiting to be refreshed, that includes this part."), 10000);
 		else if((known->state == ScanOrder::Running) && (retryFailed || !part.isEmpty())) statusBar()->showMessage(tr("This medium is being read just now. Please try again when it is done."), 10000);
 		showJobs();		// it is there already
 		return;
 	}
 
-	if(!chooseFolder && record.load(mDB, medium)) {
+	const bool known = !chooseFolder && record.load(mDB, medium);
+	if(!known && !part.isEmpty()) {
+		QMessageBox::information(this, tr("Refresh medium"), tr("The catalog does not know yet where the medium \"%1\" is. Please refresh all of it once, then this is possible for its parts as well.").arg(plain(name)));
+		return;
+	}
+	if(known) {
 		const auto places = std::make_shared<QList<MediumRecord::Place>>();
 		if(!Background::run(this, tr("Looking for the medium ..."), [places, record] { *places = record.locateOnce(); })) return;
 		several = (places->size() > 1);
@@ -3000,6 +3005,8 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 		QMessageBox box(QMessageBox::Question, tr("Refresh medium"), (several ? tr("Several connected drives could be the medium \"%1\".") : tr("The medium \"%1\" is not connected.")).arg(plain(name)), QMessageBox::Cancel, this);
 		box.setInformativeText(several ? tr("Please choose its folder, or disconnect the others and try again.")
 									   : tr("Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder."));
+		if(!part.isEmpty()) box.setInformativeText(several ? tr("Please disconnect the others and try again, or refresh the whole medium and choose its folder there.")
+														   : tr("Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, refresh the whole medium and choose its folder there."));
 		QPushButton *retry	= box.addButton(tr("Try again"), QMessageBox::AcceptRole);
 		QPushButton *choose = part.isEmpty() ? box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole) : nullptr;		// for the whole medium, once
 		if(!chooseFolder) box.exec();
@@ -3150,6 +3157,8 @@ void MainWin::renameFolder()
 			loadFolders();
 			return;
 		}
+		// what is not read yet is looked for under the new name, so that has to be compared first
+		if(const ScanOrder *order = mQueue->ofMedium(medium)) mQueue->change(order->number, [](ScanOrder &changed) { changed.contentOnly = false; });
 		nameChanged(medium, folder, name, std::make_shared<DuplicateChoice>(choice));
 	});
 }

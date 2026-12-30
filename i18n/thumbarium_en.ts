@@ -1552,6 +1552,17 @@
             <source>Use as thumbnail</source>
             <translation type="unfinished"></translation>
         </message>
+        <message numerus="yes">
+            <source>%n unchanged read again</source>
+            <translation>
+            <numerusform>%n unchanged read again</numerusform>
+            <numerusform>%n unchanged read again</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>Of the %1 files to be refreshed, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>Only what you chose was compared. Files that were moved to another folder are missing here, too.</source>
             <translation type="unfinished"></translation>
@@ -1566,6 +1577,18 @@
         </message>
         <message>
             <source>The whole medium is already waiting to be refreshed, that includes this part.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The catalog does not know yet where the medium &quot;%1&quot; is. Please refresh all of it once, then this is possible for its parts as well.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Please disconnect the others and try again, or refresh the whole medium and choose its folder there.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, refresh the whole medium and choose its folder there.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2872,11 +2895,19 @@ Please look whether everything is in the new one, then delete the old file yours
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Another program is using the catalog and did not let this one write. What has been read is kept, &quot;Continue&quot; in the list of jobs goes on from there.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Another program is using the catalog and did not let this one write. What has been read is kept, &quot;Refresh medium&quot; continues from there.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>There is no space left where the catalog is. What has been read is kept.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The catalog cannot be read or written. What has been read is kept, &quot;Continue&quot; in the list of jobs goes on from there.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2901,6 +2932,10 @@ Please look whether everything is in the new one, then delete the old file yours
         </message>
         <message>
             <source>This is not the medium &quot;%1&quot;.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The medium &quot;%1&quot; can no longer be reached. What has been read is kept, &quot;Continue&quot; in the list of jobs goes on from there.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2957,9 +2992,9 @@ Please look whether everything is in the new one, then delete the old file yours
         <message numerus="yes">
             <source>%n selected item(s)</source>
             <translation>
-            <numerusform>%n selected item</numerusform>
-            <numerusform>%n selected items</numerusform>
-        </translation>
+                <numerusform>%n selected item</numerusform>
+                <numerusform>%n selected items</numerusform>
+            </translation>
         </message>
     </context>
     <context>

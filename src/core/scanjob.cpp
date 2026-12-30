@@ -154,11 +154,12 @@ Job::Result ScanJob::work()
 		if(!mAnyVolume && mHasRecord && (mRecord.match(mRecord.at(mPath)) == MediumRecord::Different)) return fail(wrongText());
 	}
 
-	if(isPart()) {
-		if(!mHasRecord) return fail(tr("The medium was imported. Please refresh all of it once, then this is possible for its parts as well."));
+	bool nothingLeft = false;
+	if(isPart() || !mPart.files.isEmpty()) {
+		if(isPart() && !mHasRecord) return fail(tr("The medium was imported. Please refresh all of it once, then this is possible for its parts as well."));
 		if(!loadPart(db)) return catalogError();
-		if(mWhole.isEmpty() && mChosenFiles.isEmpty()) return fail(tr("What was to be refreshed is not in the catalog any more."));
-		mRetryFailed = mRetryFailed || !mChosenFiles.isEmpty();
+		nothingLeft = isPart() && mWhole.isEmpty() && mChosenFiles.isEmpty();		// it may have been removed before the pause
+		if(nothingLeft && !mContentOnly) return fail(tr("What was to be refreshed is not in the catalog any more."));
 	}
 
 	mVolume	  = MediumRecord::fromPath(mPath, (mHasRecord && !mRecord.markName.isEmpty()) ? mRecord.markName : mSettings.markName());
@@ -182,7 +183,7 @@ Job::Result ScanJob::work()
 		});
 		if(!known) return catalogError();
 	}
-	const bool contentOnly = mContentOnly && mHasRecord && !mAnyVolume && ((mRecord.scanned > 0) || isPart()) && (mRecord.match(mVolume) == MediumRecord::Same);
+	const bool contentOnly = nothingLeft || (mContentOnly && mHasRecord && !mAnyVolume && ((mRecord.scanned > 0) || isPart()) && (mRecord.match(mVolume) == MediumRecord::Same));
 	if(!contentOnly) {
 		Result res = listFolders(db);
 		if(res == Succeeded) res = updateCatalog(db);
@@ -277,10 +278,12 @@ Job::Result ScanJob::catalogError()
 
 	if(mGone) return fail(tr("The medium \"%1\" is no longer in the catalog, another program has removed it.").arg(name()));
 	if(mTaken) return fail(tr("A medium with the name %1 already exists.").arg(name()));
+	if(mBusy && isPart()) return fail(tr("Another program is using the catalog and did not let this one write. What has been read is kept, \"Continue\" in the list of jobs goes on from there."));
 	if(mBusy) return fail(tr("Another program is using the catalog and did not let this one write. What has been read is kept, \"Refresh medium\" continues from there."));
 
 	const QStorageInfo volume(QFileInfo(mCatalog).absolutePath());
 	if(volume.isValid() && (volume.bytesAvailable() >= 0) && (volume.bytesAvailable() < 20 * 1024 * 1024)) return fail(tr("There is no space left where the catalog is. What has been read is kept."));
+	if(isPart()) return fail(tr("The catalog cannot be read or written. What has been read is kept, \"Continue\" in the list of jobs goes on from there."));
 	return fail(tr("The catalog cannot be read or written. What has been read is kept, \"Refresh medium\" continues from there."));
 }
 
@@ -464,6 +467,7 @@ QString ScanJob::wrongText() const
 
 QString ScanJob::lostText() const
 {
+	if(isPart()) return tr("The medium \"%1\" can no longer be reached. What has been read is kept, \"Continue\" in the list of jobs goes on from there.").arg(name());
 	return tr("The medium \"%1\" can no longer be reached. What has been read is kept, \"Refresh medium\" continues from there.").arg(name());
 }
 
@@ -499,6 +503,7 @@ Job::Result ScanJob::listFolders(DataBase &db)
 	report(mState, true);
 
 	forgetListing();
+	mListedFolders.clear();
 	Node top;
 	top.id	  = mInCatalog ? mMedium : 0;
 	top.known = mInCatalog;
@@ -535,6 +540,7 @@ Job::Result ScanJob::listFolders(DataBase &db)
 			if(mIsNew && !mNewFiles.isEmpty()) enterNew(db);
 			return Cancelled;
 		}
+		if(listing.complete && isPart()) mListedFolders << path;
 		if(!listing.complete) {
 			if(path.isEmpty()) return fail(tr("The folder %1 cannot be read.").arg(QDir::toNativeSeparators(mPath)));
 			mSummary.unreadable << path;
@@ -585,8 +591,8 @@ Job::Result ScanJob::listFolders(DataBase &db)
 	return Succeeded;
 }
 
-// Which folders lead to what is wanted. Numbers are given again and names may have changed
-// since then: what is not the same any more is left out.
+// Which folders lead to what is wanted. What is not in the catalog any more is left out.
+// Names do not count: they may have been corrected, here or by the user.
 bool ScanJob::loadPart(DataBase &db)
 {
 	return attempt(db, false, [&] {
@@ -625,7 +631,7 @@ bool ScanJob::loadPart(DataBase &db)
 		QList<DataBase::Id> folders;
 		for(const EntryRef &folder : std::as_const(mPart.folders)) {
 			const auto known = mPartRefs.constFind(folder.id);
-			if((known != mPartRefs.cend()) && (folder.id != mMedium) && (known->folder == folder.folder) && (known->name == folder.name)) folders << folder.id;
+			if((known != mPartRefs.cend()) && (folder.id != mMedium) && (known->folder == folder.folder)) folders << folder.id;
 		}
 		mWhole = QSet<DataBase::Id>(folders.cbegin(), folders.cend());
 		for(DataBase::Id folder : std::as_const(folders)) {
@@ -633,13 +639,18 @@ bool ScanJob::loadPart(DataBase &db)
 			lead(folder);
 			mPartFolders << paths.value(folder).chopped(1);
 		}
+		if(isPart()) mWanted[mMedium];		// even if nothing is left: never compared as a whole
+		query.prepare("SELECT filename FROM Entry WHERE id = ? AND folder = ?");
 		for(const EntryRef &file : std::as_const(mPart.files)) {
-			bool same = false;
 			if(!mPartRefs.contains(file.folder)) continue;
-			if(!file.check(&db, same)) return false;
-			if(!same) continue;
-			mChosenFiles.insert(file.id, file);
-			if(inside(file.folder)) continue;
+			query.bindValue(0, file.id);
+			query.bindValue(1, file.folder);
+			if(!query.exec()) return false;
+			const bool there = query.next();
+			if(!there && query.lastError().isValid()) return false;
+			if(!there) continue;
+			mChosenFiles.insert(file.id, EntryRef{file.id, file.folder, query.value(0).toString()});
+			if(!isPart() || inside(file.folder)) continue;
 			mWanted[file.folder].files << file.id;
 			lead(file.folder);
 		}
@@ -715,7 +726,7 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 	const bool							hidden = mNodes.at(index).hidden || !listing.complete;
 	// the names are compared with all of them, or another one might be taken for the one that is wanted
 	const auto							part   = mWanted.constFind(id);
-	const bool							isPart = (part != mWanted.cend());
+	const bool							partly = (part != mWanted.cend());
 
 	const bool ok = attempt(db, false, [&] {
 		knownFolders.clear();
@@ -743,7 +754,7 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 	const QList<int> folders = match(listing.folders, names);
 	QList<bool>		 seen(knownFolders.size(), false);
 	for(int i = 0; i < folders.size(); i++) {
-		if(isPart && ((folders.at(i) < 0) || !part->folders.contains(knownFolders.at(folders.at(i)).first))) continue;
+		if(partly && ((folders.at(i) < 0) || !part->folders.contains(knownFolders.at(folders.at(i)).first))) continue;
 		Node node;
 		node.parent = index;
 		node.name	= listing.folders.at(i);
@@ -759,14 +770,14 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 		mNodes << node;
 	}
 	for(int i = 0; i < knownFolders.size(); i++) {
-		if(seen.at(i) || (isPart && !part->folders.contains(knownFolders.at(i).first))) continue;
+		if(seen.at(i) || (partly && !part->folders.contains(knownFolders.at(i).first))) continue;
 		if(!addMissing(db, Missing{knownFolders.at(i).first, id, knownFolders.at(i).second}, hidden)) return false;
 	}
 
 	// whether they are still there makes no difference
 	knownFiles.removeIf([&](const Known &entry) {
 		if(mSelection.contains(entry.name)) return false;
-		if(isPart && !part->files.contains(entry.id)) return true;
+		if(partly && !part->files.contains(entry.id)) return true;
 		mUnwanted << Missing{entry.id, id, entry.name};
 		mSummary.unwanted++;
 		return true;
@@ -780,7 +791,7 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 	seen = QList<bool>(knownFiles.size(), false);
 	for(int i = 0; i < files.size(); i++) {
 		const FolderListing::File &file = listing.files.at(i);
-		if(isPart && ((files.at(i) < 0) || !part->files.contains(knownFiles.at(files.at(i)).id))) continue;
+		if(partly && ((files.at(i) < 0) || !part->files.contains(knownFiles.at(files.at(i)).id))) continue;
 		if(files.at(i) < 0) {
 			addNewFile(index, file);
 			continue;
@@ -807,7 +818,8 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 			if(entry.passed || never || comic) {
 				mUnread << Unread{entry.id, ((entry.type == FileType::GT_UNKNOWN) || comic) ? FileType::fromFileName(file.name) : entry.type, entry.detail ? EntryRecord::ES_OUTDATED : EntryRecord::ES_PENDING};
 				mSummary.unfinished++;
-			} else if((entry.status == EntryRecord::ES_OK) && mChosenFiles.contains(entry.id) && mSelection.reads(file.name)) {
+			} else if((entry.status == EntryRecord::ES_OK) && !mContentOnly && mChosenFiles.contains(entry.id) && mSelection.reads(file.name)) {		// not once more after a pause
+				mSummary.again++;
 				mAgain << Missing{entry.id, id, file.name};
 			}
 		}
@@ -816,7 +828,7 @@ bool ScanJob::compareFolder(DataBase &db, int index, const FolderListing &listin
 	}
 	int compared = 0;
 	for(int i = 0; i < knownFiles.size(); i++) {
-		if(isPart && !part->files.contains(knownFiles.at(i).id)) continue;
+		if(partly && !part->files.contains(knownFiles.at(i).id)) continue;
 		compared++;
 		const int status = knownFiles.at(i).status;
 		if((status != EntryRecord::ES_OK) && (status != EntryRecord::ES_FAILED)) mSummary.unfinished++;
@@ -1288,8 +1300,12 @@ bool ScanJob::loadPaths(DataBase &db)
 	return attempt(db, false, [&] {
 		mPaths.clear();
 		mInside.clear();
-		QSet<DataBase::Id> holding;		// chosen files
-		for(const EntryRef &file : std::as_const(mChosenFiles)) holding << file.folder;
+		mAlbums.clear();
+		QSet<DataBase::Id> holding;		// chosen files, also if they are gone: what shared their picture is there
+		for(const EntryRef &file : std::as_const(mPart.files)) {
+			holding << file.folder;
+			if(FileType::fromFileName(file.name) == FileType::GT_AUDIO) mAlbums << file.folder;
+		}
 		QSqlQuery query = db.newQuery();
 		query.setForwardOnly(true);
 		query.prepare("WITH RECURSIVE Tree (id, path, inside) AS (SELECT id, '', 0 FROM Folder WHERE id = ? "
@@ -1335,7 +1351,7 @@ bool ScanJob::nextTasks(DataBase &db, const QString &where, DataBase::Id &last, 
 				if((path == mPaths.constEnd()) || !mSelection.contains(query.value(2).toString())) continue;		// of another medium, or not wanted
 				const FileType::Generic type = static_cast<FileType::Generic>(query.value(3).toInt());
 				// Of a part: one of its files may have had the picture of its album, then the others wait for a new one
-				if(isPart() && !mInside.contains(query.value(1).toLongLong()) && !mChosenFiles.contains(last) && ((type != FileType::GT_AUDIO) || (query.value(4).toInt() != EntryRecord::ES_PENDING))) continue;
+				if(isPart() && !mInside.contains(query.value(1).toLongLong()) && !mChosenFiles.contains(last) && (!mAlbums.contains(query.value(1).toLongLong()) || (type != FileType::GT_AUDIO) || (query.value(4).toInt() != EntryRecord::ES_PENDING))) continue;
 				tasks << Task{last, query.value(1).toLongLong(), query.value(2).toString(), type, query.value(5).toLongLong(), *path + query.value(2).toString(), isOldComic(type, query.value(2).toString()) ? FileType::GT_COMIC : type, query.value(4).toInt()};
 				size += Pace::effort(tasks.constLast().type);
 			}
@@ -1590,11 +1606,27 @@ Job::Result ScanJob::readFiles(DataBase &db)
 		return nextTasks(db, where, last, all, tasks);
 	};
 	QList<Task> open;		// only of a part
-	const bool ok = (!isPart() || collect("status IN (1, 5, 6)", open)) && collect(mRetryFailed ? "(status = 2 OR (status = 3 AND length(fingerprint) = 0))" : "status = 2", suspects)
+	QList<Task> damaged;
+	if(isPart()) {
+		for(const char *where : {"status = 1", "status = 5", "status = 6"}) {		// all at once would be sorted again and again
+			QList<Task> some;
+			if(!collect(where, some)) return isCancelled() ? Cancelled : catalogError();
+			open << some;
+		}
+	}
+	// chosen files are read on demand, too
+	if(!mChosenFiles.isEmpty() && !mRetryFailed && !mRetryDamaged) {
+		if(!collect("status = 3 AND length(fingerprint) > 0", damaged)) return isCancelled() ? Cancelled : catalogError();
+		damaged.removeIf([this](const Task &task) { return !mChosenFiles.contains(task.id); });
+	}
+	const bool ok = collect((mRetryFailed || !mChosenFiles.isEmpty()) ? "(status = 2 OR (status = 3 AND length(fingerprint) = 0))" : "status = 2", suspects)
 					&& collect((mRetryFailed || mRetryDamaged) ? "status = 3 AND ifnull(length(fingerprint), 1) > 0" : "status = 3 AND fingerprint IS NULL", failed)
 					&& collect("status = 4 AND length(fingerprint) = 0", crashed)
 					&& collect("status = 4 AND ifnull(length(fingerprint), 1) > 0", again)
 					&& attempt(db, false, [&] {
+		if(!mRetryFailed) suspects.removeIf([this](const Task &task) { return (task.status == EntryRecord::ES_FAILED) && !mChosenFiles.contains(task.id); });
+		failed << damaged;
+		damaged.clear();		// this may be tried again
 		QSqlQuery query = db.newQuery();
 		total		 = 0.0;
 		mState.total = suspects.size() + failed.size() + again.size();

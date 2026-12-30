@@ -38,6 +38,7 @@ class ScanJob final : public Job
 			int changed	   = 0;
 			int missing	   = 0;
 			int unfinished = 0;			// left over from a cancelled run
+			int again	   = 0;			// unchanged, but read again because the user wants that
 			int unwanted   = 0;			// in the catalog, but of a type that is no longer chosen
 			QStringList unreadable;		// folders that could not be listed
 			// The content does not fit well enough to be sure that this is the
@@ -89,7 +90,9 @@ class ScanJob final : public Job
 		// not read yet, and what the catalog knows of the medium itself.
 		void setPart(const ScanPart &part) { mPart = part; }
 		bool isPart() const { return !mPart.isEmpty(); }
-		const QStringList &partFolders() const { return mPartFolders; }		// their paths, valid after compared()
+		// Folders of a part whose content is known now, valid after compared()
+		const QStringList &partFolders() const { return mPartFolders; }		// with all below
+		bool wasListed(const QString &path) const { return mListedFolders.contains(path); }
 
 		// only continue with the content, without looking for new files
 		void setContentOnly(bool only) { mContentOnly = only; }
@@ -257,6 +260,8 @@ class ScanJob final : public Job
 		QSet<DataBase::Id> mWhole;					// folders of mPart
 		QSet<DataBase::Id> mInside;					// these and all below
 		QStringList		   mPartFolders;
+		QSet<QString>	   mListedFolders;
+		QSet<DataBase::Id> mAlbums;					// folders of chosen tracks
 		QList<Missing>	   mAgain;			// unchanged, but the user wants them to be read
 		QList<Unread>	   mUnread;			// unchanged, but there is more to know now
 		QList<NewName>	   mFileNames;		// only spelled differently

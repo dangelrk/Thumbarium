@@ -125,6 +125,9 @@ class TestCatalog : public QObject
 		void refreshFolder();
 		void refreshFiles();
 		void refreshPartAlbum();
+		void refreshPartPaused();
+		void refreshAllAgain();
+		void refreshChosenFilm();
 		void changedPassword();
 		void mediumLost();
 		void mediumComesBack();
@@ -3904,9 +3907,9 @@ void TestCatalog::refreshFolder()
 	QCOMPARE(count("SELECT count(*) FROM Entry"), files - 2);
 	QVERIFY(folder("A").id != 0);
 
-	// not the same folder any more
+	// not in the catalog any more
 	EntryRef other = folder("B");
-	other.name	   = "X";
+	other.id	  += 1000;
 	QCOMPARE(refresh({{other}, {}}, ScanJob::RemoveMissing, summary), Job::Failed);
 	QCOMPARE(count("SELECT count(*) FROM Entry"), files - 2);
 	QVERIFY(intact());
@@ -3964,6 +3967,7 @@ void TestCatalog::refreshPartAlbum()
 		QVERIFY(query.exec("SELECT e.id, e.folder, e.filename FROM Entry e JOIN Preview p ON p.entry = e.id LIMIT 1") && query.next());
 		const EntryRef owner{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()};
 		query.finish();
+		QVERIFY(query.exec("DELETE FROM Preview"));
 		if(round == 1) QVERIFY(QFile::remove(mSource.filePath("Platte/" + owner.name)));
 		ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
 		job.setPart({{}, {owner}});
@@ -3971,6 +3975,119 @@ void TestCatalog::refreshPartAlbum()
 		QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 4 - round);
 		QCOMPARE(count(shared), 4 - round);
 	}
+}
+
+// A part goes on after a pause, whatever names have become in between, and nothing is done twice
+void TestCatalog::refreshPartPaused()
+{
+	addPhoto("Fotos/a.jpg", 1);
+	addPhoto("Fotos/b.jpg", 2);
+	addPhoto("More/c.jpg", 3);
+	addPhoto("More/gone.jpg", 4);
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	QSqlQuery query = mDB->newQuery();
+	// the disk has another spelling, or so it seems
+	QVERIFY(query.exec("UPDATE Folder SET name = 'FOTOS' WHERE name = 'Fotos'") && query.exec("UPDATE Entry SET filename = 'C.jpg' WHERE filename = 'c.jpg'"));
+	ScanPart part;
+	QVERIFY(query.exec("SELECT id, parent, name FROM Folder WHERE name = 'FOTOS'") && query.next());
+	part.folders << EntryRef{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()};
+	QVERIFY(query.exec("SELECT id, folder, filename FROM Entry WHERE filename IN ('C.jpg', 'gone.jpg')"));
+	while(query.next()) part.files << EntryRef{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()};
+	QCOMPARE(part.files.size(), 2);
+	query.finish();
+	QVERIFY(QFile::remove(mSource.filePath("More/gone.jpg")));
+	addPhoto("Fotos/new.jpg", 5);
+	QVERIFY(query.exec("DELETE FROM Preview"));
+
+	{
+		ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
+		job.setPart(part);
+		connect(&job, &ScanJob::compared, &job, [&job] { job.cancel(); }, Qt::DirectConnection);
+		QCOMPARE(run(job), Job::Cancelled);
+		QVERIFY(job.isListed());
+		QCOMPARE(job.summary().again, 1);
+		QCOMPARE(count("SELECT count(*) FROM Entry WHERE status IN (1, 5)"), 2);
+	}
+	QCOMPARE(count("SELECT count(*) FROM Folder WHERE name = 'Fotos'"), 1);
+	const auto resume = [&] {
+		ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
+		job.setPart(part);
+		job.setContentOnly(true);
+		return (run(job) == Job::Succeeded) && (job.summary().again == 0) && (job.summary().added == 0);
+	};
+	QVERIFY(resume());
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 4);
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 2);		// the new one and the chosen one
+
+	// nothing of it is left: that is no failure, and no reason to look at anything else
+	addPhoto("other.jpg", 6);
+	part.folders.clear();
+	part.files.removeIf([](const EntryRef &file) { return file.name != "gone.jpg"; });
+	QVERIFY(resume());
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 4);
+	QVERIFY(intact());
+}
+
+// The whole medium and a selection in one job
+void TestCatalog::refreshAllAgain()
+{
+	ScanPart files, folder;
+	files.files << EntryRef{1, 2, "a"};
+	folder.folders << EntryRef{3, 2, "b"};
+	ScanPart both = files;
+	both.add(folder);
+	QVERIFY(!both.isEmpty() && (both.files.size() == 1) && (both.folders.size() == 1));
+	both.add(files);
+	QCOMPARE(both.files.size(), 1);
+	both.add(ScanPart());
+	QVERIFY(both.isEmpty() && both.folders.isEmpty() && (both.files.size() == 1));
+	ScanPart whole;
+	whole.add(files);
+	QVERIFY(whole.isEmpty() && (whole.files.size() == 1));
+
+	addPhoto("A/a.jpg", 1);
+	addPhoto("A/b.jpg", 2);
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	addPhoto("B/new.jpg", 3);
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("DELETE FROM Preview") && query.exec("SELECT id, folder, filename FROM Entry WHERE filename = 'a.jpg'") && query.next());
+	ScanPart part;
+	part.add({{}, {EntryRef{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()}}});
+	query.finish();
+	ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+	job.setPart(part);
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(job.summary().added, 1);
+	QCOMPARE(job.summary().again, 1);
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Preview p JOIN Entry e ON p.entry = e.id WHERE filename = 'b.jpg'"), 0);
+}
+
+// Read again although nothing has changed: what somebody picked stays at the same moments
+void TestCatalog::refreshChosenFilm()
+{
+	QVERIFY(TestFiles::write(mSource.filePath("a.avi"), TestFiles::avi(320, 240, 100, 5)));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	const DataBase::Id film	 = count("SELECT id FROM Entry");
+	const int		   title = count("SELECT timems FROM Preview WHERE kind = 2 AND position = 3");
+	QVERIFY((title > 0) && ThumbnailRecord::chooseFrame(mDB, film, title));
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("DELETE FROM Preview WHERE kind = 2 AND position NOT IN (1, 3, 6)") && query.exec("UPDATE Entry SET curated = 1") && query.exec("UPDATE Preview SET width = 1"));
+	const QString moments = "SELECT sum(timems * timems) FROM Preview WHERE kind = 2";
+	const int	  same	  = count(moments);
+	QVERIFY(query.exec("SELECT id, folder, filename FROM Entry") && query.next());
+	ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::KeepMissing; });
+	job.setPart({{}, {EntryRef{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()}}});
+	query.finish();
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(count("SELECT count(*) FROM Preview WHERE width = 1"), 0);		// they are all new
+	QCOMPARE(count("SELECT count(*) FROM Preview WHERE kind = 2"), 3);
+	QCOMPARE(count(moments), same);
+	QCOMPARE(count("SELECT timems FROM Preview WHERE kind = 0"), title);
+	QCOMPARE(count("SELECT curated FROM Entry"), 1);
 }
 
 THUMBARIUM_TEST_MAIN(TestCatalog)

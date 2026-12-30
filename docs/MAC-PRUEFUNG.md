@@ -5,8 +5,9 @@ Hand ein. Nur nachfragen, wo es hier steht.
 
 **Worum es geht:** Dass beide Systeme dieselben Kataloge lesen und schreiben, ist geprüft,
 siehe unten. Danach kam dazu, auf `main`: Kataloge mit Passwort sind ganz verschlüsselt,
-vorhandene lassen sich umwandeln, das Passwort ändern tauscht die Datei aus, und Vorschauen
-lassen sich nachträglich verkleinern. Gebaut und getestet ist das bisher nur unter Windows.
+vorhandene lassen sich umwandeln, das Passwort ändern tauscht die Datei aus, Vorschauen
+lassen sich nachträglich verkleinern, und auffrischen lässt sich auch nur ein Ordner oder eine
+Auswahl. Gebaut und getestet ist das bisher nur unter Windows.
 
 ## Regeln
 
@@ -36,7 +37,8 @@ ctest --test-dir build --output-on-failure
 ```
 
 Es sind fünf Testprogramme. Wichtig sind hier `tst_exchange` (darin `converted`,
-`passwordInPlace`, `changedMeanwhile`) und in `tst_ui` `encryptCatalog` und `smallerPictures`.
+`passwordInPlace`, `changedMeanwhile`) und in `tst_ui` `encryptCatalog`, `smallerPictures` und
+`refreshPart`, in `tst_catalog` `refreshFolder`, `refreshFiles` und `refreshPartAlbum`.
 Übersprungene Tests im Ergebnis nennen.
 
 ## 3. Zwei Programme an einem Katalog

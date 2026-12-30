@@ -30,6 +30,9 @@ Thumbarium ist ein Medienkatalog im Stil von ThumbsPlus:
 - nach dem Einlesen eine Liste der Dateien, die sich nicht lesen ließen, mit dem Grund, auch wenn
   nur ein Teil fehlt. Sie erscheint nach einem Neustart wieder, bis man sie geschlossen hat;
   beim Auffrischen versucht Thumbarium sie erneut
+- auffrischen lässt sich das ganze Medium, nur ein Ordner mit allem darunter oder nur eine Auswahl:
+  Der Rest des Mediums wird dann nicht angesehen. Ausgewählte Dateien liest Thumbarium neu, auch
+  wenn sie sich nicht geändert haben
 - alles in einer einzigen Katalogdatei (`*.thumbarium`, SQLite), die man
   kopieren und mitnehmen kann
 - auf Wunsch mit Passwort: Dann ist die ganze Katalogdatei verschlüsselt, auch alle Namen von

@@ -165,6 +165,7 @@ class TestUi : public QObject
 		void catalogGoesAway();
 		void placeFarDown();
 		void outageInSearch();
+		void refreshPart();
 
 	private:
 		QTemporaryDir mDir;
@@ -4044,6 +4045,83 @@ void TestUi::renamedOrder()
 	rename("Neu");
 	QVERIFY(QMetaObject::invokeMethod(&win, "editMedium"));
 	QCOMPARE(queue->orders().at(0).name, QString("Neu"));
+}
+
+// A folder from the tree, files from the list, and what the list of jobs makes of it
+void TestUi::refreshPart()
+{
+	QDir source(mDir.filePath("part"));
+	QVERIFY(source.mkpath("A") && source.mkpath("B"));
+	const auto photo = [&source](const QString &name, int number) { return TestFiles::write(source.filePath(name), TestFiles::encoded(TestFiles::picture(400, 300, number), "JPG")); };
+	QVERIFY(photo("A/a.jpg", 1) && photo("A/b.jpg", 2) && photo("B/c.jpg", 3));
+	const QString file = mDir.filePath("part.thumbarium");
+	MainWin win;
+	show(win);
+	QVERIFY(create(win, file));
+	win.enqueue(orderFor(source.path(), "Part"));
+	QTRY_COMPARE_WITH_TIMEOUT(win.queue()->orders().at(0).state, ScanOrder::Done, 30000);
+	const auto number = [&file](const QString &sql) {
+		DataBase db;
+		db.setFile(file);
+		if(!db.init() || !db.open()) return -1;
+		QSqlQuery query = db.newQuery();
+		return query.exec(sql) ? (query.next() ? query.value(0).toInt() : 0) : -1;
+	};
+	QAction	  *folder	= win.findChild<QAction *>("refreshFolder"), *selected = win.findChild<QAction *>("refreshSelected"), *whole = win.findChild<QAction *>("refresh");
+	QTreeView *tree		= win.findChild<QTreeView *>();
+	QVERIFY((folder != nullptr) && (selected != nullptr) && (whole != nullptr) && (tree != nullptr));
+	QTRY_VERIFY(whole->isEnabled() || (tree->model()->rowCount(tree->model()->index(0, 0)) == 1));
+	const auto done = [&win](int orders) { return QTest::qWaitFor([&win, orders] { return (win.queue()->orders().size() == orders) && (win.queue()->orders().constLast().state == ScanOrder::Done) && !win.isLoading(); }, 30000); };
+	const auto at = [tree](const QString &name) {
+		const QModelIndex medium = tree->model()->index(0, 0, tree->model()->index(0, 0));
+		if(name.isEmpty()) return medium;
+		for(int i = 0; i < tree->model()->rowCount(medium); i++) if(tree->model()->index(i, 0, medium).data().toString() == name) return tree->model()->index(i, 0, medium);
+		return QModelIndex();
+	};
+	QTRY_VERIFY(at("A").isValid());
+	tree->setCurrentIndex(at(QString()));
+	QVERIFY(ready(win));
+	QVERIFY(whole->isEnabled() && !folder->isEnabled() && !selected->isEnabled());		// that is the whole medium
+
+	QVERIFY(photo("A/new.jpg", 4) && photo("B/new.jpg", 5));
+	tree->setCurrentIndex(at("A"));
+	QVERIFY(ready(win));
+	QVERIFY(folder->isEnabled());
+	folder->trigger();
+	QVERIFY(done(2));
+	QCOMPARE(win.queue()->orders().at(1).title(), QString("Part / A"));
+	QCOMPARE(number("SELECT count(*) FROM Entry"), 4);
+	QCOMPARE(number("SELECT count(*) FROM Entry e JOIN Folder f ON e.folder = f.id WHERE f.name = 'B'"), 1);
+
+	QCOMPARE(number("DELETE FROM Preview"), 0);
+	QAbstractItemView *list = win.findChild<QAbstractItemView *>("files");
+	QVERIFY(list != nullptr);
+	QTRY_COMPARE(list->model()->rowCount(), 3);
+	list->setCurrentIndex(list->model()->index(0, 0));
+	list->selectionModel()->select(list->model()->index(0, 0), QItemSelectionModel::ClearAndSelect);
+	QVERIFY(selected->isEnabled());
+	selected->trigger();
+	QVERIFY(done(3));
+	QCOMPARE(win.queue()->orders().at(2).part.files.size(), 1);
+	QCOMPARE(number("SELECT count(DISTINCT entry) FROM Preview"), 1);
+
+	// a part is remembered like any other job
+	ScanQueue queue;
+	queue.open(mDir.filePath("other.thumbarium"), true);
+	ScanOrder order = win.queue()->orders().at(2);
+	order.state		= ScanOrder::Paused;
+	order.part.folders << EntryRef{7, 3, "x"};
+	queue.add(order);
+	ScanQueue again;
+	again.open(mDir.filePath("other.thumbarium"), false);
+	QCOMPARE(again.orders().size(), 1);
+	const ScanPart part = again.orders().at(0).part;
+	QCOMPARE(part.files.size(), 1);
+	QCOMPARE(part.files.at(0).id, order.part.files.at(0).id);
+	QCOMPARE(part.files.at(0).name, order.part.files.at(0).name);
+	QCOMPARE(part.folders.size(), 1);
+	QCOMPARE(part.folders.at(0).folder, DataBase::Id(3));
+	ScanQueue::forget(mDir.filePath("other.thumbarium"));
 }
 
 THUMBARIUM_TEST_MAIN(TestUi)

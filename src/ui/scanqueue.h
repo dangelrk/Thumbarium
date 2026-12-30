@@ -30,6 +30,7 @@ struct ScanOrder {
 	QString			token;				// of the medium, as numbers are given again; a new one gets it at the start
 	FolderRecord::Type			 type	= FolderRecord::FR_UNKNOWN;		// these for new ones only
 	std::optional<TypeSelection> selection;
+	ScanPart		part;				// empty: the whole medium
 	bool			anyVolume	= false;
 	bool			retryFailed = false;
 	bool			retryDamaged = false;
@@ -47,6 +48,7 @@ struct ScanOrder {
 	int				failed	 = 0;		// files that could not be read, since the program started
 	double			fraction = -1.0;	// 0..1, -1 while unknown
 
+	QString title() const;				// the name, and which part
 	bool isOpen() const { return (state != Done) && (state != Failed); }
 };
 

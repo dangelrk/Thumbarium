@@ -156,7 +156,7 @@ void JobsWin::showOrder(QTreeWidgetItem *item, const ScanOrder &order)
 
 	const QString file = (order.state == ScanOrder::Running) ? order.item : QString();
 	const QString one  = QString(state).replace(QRegularExpression("\\n+"), QString::fromUtf8(" \xe2\x80\x93 "));
-	item->setText(0, order.name);
+	item->setText(0, order.title());
 	item->setToolTip(0, "<span>" + order.path.toHtmlEscaped() + "</span>");
 	item->setText(1, one);
 	item->setToolTip(1, "<span>" + state.toHtmlEscaped().replace('\n', "<br>") + "</span>");

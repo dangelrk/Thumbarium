@@ -79,6 +79,8 @@ class MainWin : public QMainWindow
 		void addMedium();
 		void continueReading();
 		void refreshMedium();
+		void refreshFolder();
+		void refreshSelected();
 		void retryFailed();
 		void showMediumUnreadable();
 		void editMedium();
@@ -238,7 +240,7 @@ class MainWin : public QMainWindow
 		QSlider				 *mSize;
 
 		QMenu	*mStart;
-		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mShowFailed, *mRetry, *mEdit, *mRenameFolder, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mEncrypt, *mQuit, *mAbout;
+		QAction *mNew, *mOpen, *mClose, *mAdd, *mRefresh, *mRefreshFolder, *mRefreshSelected, *mShowFailed, *mRetry, *mEdit, *mRenameFolder, *mMediumStatistics, *mJobs, *mRemove, *mImport, *mCompact, *mSettings, *mPassword, *mEncrypt, *mQuit, *mAbout;
 		QAction *mUp, *mDescending, *mShowTags, *mTogether, *mChooseFolders, *mSelectSurplus, *mApart, *mTogetherAgain, *mNaming, *mEnlarge, *mTagColors, *mStatistics, *mExport, *mPreview, *mOpenOriginal, *mOpenFolder, *mDetails, *mFrames;
 		QAction *mEditMode, *mRenameOriginal, *mCopyOriginals, *mDeleteOriginals;
 
@@ -312,7 +314,7 @@ class MainWin : public QMainWindow
 		void		 setThumbSize(int size);
 		void		 chooseThumb(DataBase::Id entry, qint64 ms, bool reload);
 		void		 nameChanged(DataBase::Id medium, DataBase::Id folder, const QString &name, const std::shared_ptr<DuplicateChoice> &choice = nullptr);
-		void		 refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder = false, bool contentOnly = false);
+		void		 refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder = false, bool contentOnly = false, const ScanPart &part = {});
 		// other pictures for a film, "done" gets an error or nothing
 		void replaceFrames(const EntryRef &entry, const QList<qint64> &before, const QList<qint64> &keep, const QList<MediaPreview> &added, const std::function<void(const QString &)> &done);
 		void removeFrames(DataBase::Id entry, const QList<qint64> &before, const QList<qint64> &keep, const std::function<void()> &done = nullptr);
@@ -324,7 +326,7 @@ class MainWin : public QMainWindow
 		DataBase::Id currentFolder() const;
 		DataBase::Id currentMedium(QString *name = nullptr) const;
 		QString		 originalPath(EntryModel::Item item, bool folderOnly);
-		ScanJob::Decision confirmRefresh(const QString &name, const ScanJob::Summary &summary, bool &chooseFolder);
+		ScanJob::Decision confirmRefresh(const QString &name, const ScanJob::Summary &summary, bool part, bool &chooseFolder);
 		ScanJob::LostMark	askLostMark(const QString &name, bool other);
 		ScanJob::Decision confirmUnwanted(const QString &name, int files, ScanJob::Decision decision);
 };

@@ -1155,6 +1155,22 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Refres&amp;h only this folder</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>With all folders below. The rest of the medium is not looked at.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Refresh only the selec&amp;tion</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Selected files are read again even if they have not changed, folders with all that is in them are compared.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Read &amp;unreadable files again</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1534,6 +1550,22 @@
         </message>
         <message>
             <source>Use as thumbnail</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Only what you chose was compared. Files that were moved to another folder are missing here, too.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>These are more than %1 files. Please refresh their folder or the whole medium.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>There is a paused job for the medium &quot;%1&quot;. Please continue it, or remove it from the list, before you refresh a part of the medium.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>The whole medium is already waiting to be refreshed, that includes this part.</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2828,6 +2860,14 @@ Please look whether everything is in the new one, then delete the old file yours
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>The medium was imported. Please refresh all of it once, then this is possible for its parts as well.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>What was to be refreshed is not in the catalog any more.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>The medium &quot;%1&quot; is no longer in the catalog, another program has removed it.</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2910,6 +2950,16 @@ Please look whether everything is in the new one, then delete the old file yours
         <message>
             <source>Looking for files</source>
             <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>ScanQueue</name>
+        <message numerus="yes">
+            <source>%n selected item(s)</source>
+            <translation>
+            <numerusform>%n selected item</numerusform>
+            <numerusform>%n selected items</numerusform>
+        </translation>
         </message>
     </context>
     <context>
@@ -3441,9 +3491,9 @@ Please look whether everything is in the new one, then delete the old file yours
         <message numerus="yes">
             <source>%n folder(s) without access</source>
             <translation>
-            <numerusform>%n folder without access</numerusform>
-            <numerusform>%n folders without access</numerusform>
-        </translation>
+                <numerusform>%n folder without access</numerusform>
+                <numerusform>%n folders without access</numerusform>
+            </translation>
         </message>
     </context>
 </TS>

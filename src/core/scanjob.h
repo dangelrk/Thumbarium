@@ -8,6 +8,7 @@
 #include "folderlisting.h"
 #include "folderrecord.h"
 #include "job.h"
+#include "scanpart.h"
 #include "mediareader.h"
 #include "mediumrecord.h"
 
@@ -83,6 +84,12 @@ class ScanJob final : public Job
 		// read damaged files again, too, e.g. after cleaning a CD or with a newer version
 		void setRetryFailed(bool retry) { mRetryFailed = retry; }		// also those that made the program crash
 		void setRetryDamaged(bool retry) { mRetryDamaged = retry; }		// without those
+
+		// Known medium: only this of it. All other files stay as they are, also those that are
+		// not read yet, and what the catalog knows of the medium itself.
+		void setPart(const ScanPart &part) { mPart = part; }
+		bool isPart() const { return !mPart.isEmpty(); }
+		const QStringList &partFolders() const { return mPartFolders; }		// their paths, valid after compared()
 
 		// only continue with the content, without looking for new files
 		void setContentOnly(bool only) { mContentOnly = only; }
@@ -211,6 +218,11 @@ class ScanJob final : public Job
 			qint64			  title		  = 0;				// the one somebody chose for the film, see ThumbnailRecord
 		};
 		typedef std::function<bool()> Step;
+		// What is wanted directly in a folder, if only a part of the medium is refreshed.
+		// Folders that are wanted as a whole have none.
+		struct Wanted {
+			QSet<DataBase::Id> folders, files;
+		};
 
 		Pace			   mPace;
 		QElapsedTimer	   mClock;			// for it
@@ -238,6 +250,14 @@ class ScanJob final : public Job
 		QList<ChangedFile> mChanged;
 		QList<Shifted>	   mShifted;		// the same files, but their time moved by whole hours
 		QHash<int, int>	   mHours;			// by how many hours the times moved, and of how many files
+		ScanPart		   mPart;
+		QHash<DataBase::Id, Wanted>	  mWanted;		// by folder, down to those of mPart
+		QHash<DataBase::Id, EntryRef> mPartRefs;	// of all folders in it
+		QHash<DataBase::Id, EntryRef> mChosenFiles;		// files of mPart
+		QSet<DataBase::Id> mWhole;					// folders of mPart
+		QSet<DataBase::Id> mInside;					// these and all below
+		QStringList		   mPartFolders;
+		QList<Missing>	   mAgain;			// unchanged, but the user wants them to be read
 		QList<Unread>	   mUnread;			// unchanged, but there is more to know now
 		QList<NewName>	   mFileNames;		// only spelled differently
 		QList<NewName>	   mFolderNames;
@@ -297,6 +317,8 @@ class ScanJob final : public Job
 
 		Result listFolders(DataBase &db);
 		bool   compareFolder(DataBase &db, int node, const FolderListing &listing, const QString &path, QList<QPair<int, QString>> &todo);
+		bool   loadPart(DataBase &db);
+		bool   addMissing(DataBase &db, const Missing &folder, bool hidden);
 		bool   countBelow(DataBase &db, DataBase::Id folder, int &files);
 		void   forgetListing();
 		Result updateCatalog(DataBase &db);

@@ -14,6 +14,32 @@
 
 #include <algorithm>
 
+QString ScanOrder::title() const
+{
+	if(part.isEmpty())										return name;
+	if(part.files.isEmpty() && (part.folders.size() == 1)) return name + " / " + part.folders.constFirst().name;
+	return name + " (" + ScanQueue::tr("%n selected item(s)", nullptr, static_cast<int>(part.folders.size() + part.files.size())) + ")";
+}
+
+static QJsonArray toJson(const QList<EntryRef> &list)
+{
+	QJsonArray result;
+
+	for(const EntryRef &one : list) result << QJsonArray{QString::number(one.id), QString::number(one.folder), one.name};
+	return result;
+}
+
+static QList<EntryRef> refsFrom(const QJsonArray &list)
+{
+	QList<EntryRef> result;
+
+	for(const QJsonValue &value : list) {
+		const QJsonArray one = value.toArray();
+		result << EntryRef{one.at(0).toString().toLongLong(), one.at(1).toString().toLongLong(), one.at(2).toString()};
+	}
+	return result;
+}
+
 static QJsonObject toJson(const ScanOrder &order)
 {
 	QJsonObject volume{{"path", order.volume.path}, {"label", order.volume.label}, {"fileSystem", order.volume.fileSystem}, {"size", QString::number(order.volume.size)},
@@ -24,6 +50,8 @@ static QJsonObject toJson(const ScanOrder &order)
 
 	QJsonObject result{{"name", order.name}, {"path", order.path}, {"volume", volume}, {"medium", QString::number(order.medium)}, {"token", order.token}, {"type", static_cast<int>(order.type)},
 					   {"anyVolume", order.anyVolume}, {"retryFailed", order.retryFailed}, {"retryDamaged", order.retryDamaged}, {"contentOnly", order.contentOnly}, {"threads", order.threads}, {"drive", static_cast<int>(order.drive)}};
+	if(!order.part.folders.isEmpty()) result.insert("folders", toJson(order.part.folders));
+	if(!order.part.files.isEmpty()) result.insert("files", toJson(order.part.files));
 	if(order.selection) result.insert("selection", order.selection->toText());
 	return result;
 }
@@ -44,6 +72,7 @@ static ScanOrder fromJson(const QJsonObject &object)
 	order.retryFailed = object.value("retryFailed").toBool();
 	order.retryDamaged = object.value("retryDamaged").toBool();
 	order.contentOnly = object.value("contentOnly").toBool();
+	order.part		  = {refsFrom(object.value("folders").toArray()), refsFrom(object.value("files").toArray())};
 	order.threads	  = qMax(0, object.value("threads").toInt());
 	order.drive		  = Drive::kindFrom(object.value("drive").toInt());
 	if(object.contains("selection")) order.selection = TypeSelection::fromText(object.value("selection").toString());

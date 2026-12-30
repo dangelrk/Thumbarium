@@ -159,6 +159,12 @@ void MainWin::createActions()
 	mAdd	  = action(tr("&Add medium ..."), QKeySequence("Ctrl+Shift+N"), &MainWin::addMedium);
 	mRefresh  = action(tr("&Refresh medium"), QKeySequence("F5"), &MainWin::refreshMedium);
 	mRefresh->setObjectName("refresh");
+	mRefreshFolder = action(tr("Refres&h only this folder"), QKeySequence("Ctrl+F5"), &MainWin::refreshFolder);
+	mRefreshFolder->setObjectName("refreshFolder");
+	mRefreshFolder->setToolTip(tr("With all folders below. The rest of the medium is not looked at."));
+	mRefreshSelected = action(tr("Refresh only the selec&tion"), QKeySequence("Shift+F5"), &MainWin::refreshSelected);
+	mRefreshSelected->setObjectName("refreshSelected");
+	mRefreshSelected->setToolTip(tr("Selected files are read again even if they have not changed, folders with all that is in them are compared."));
 	mRetry	  = action(tr("Read &unreadable files again"), QKeySequence(), &MainWin::retryFailed);
 	mShowFailed = action(tr("Sho&w unreadable files ..."), QKeySequence(), &MainWin::showMediumUnreadable);
 	mShowFailed->setObjectName("showUnreadable");
@@ -265,7 +271,7 @@ void MainWin::createActions()
 	catalog->addSeparator();
 	catalog->addAction(mQuit);
 	QMenu *mediumMenu = menuBar()->addMenu(tr("&Medium"));
-	mediumMenu->addActions({mAdd, mRefresh, mShowFailed, mRetry, mJobs, mEdit, mMediumStatistics, mRemove});
+	mediumMenu->addActions({mAdd, mRefresh, mRefreshFolder, mRefreshSelected, mShowFailed, mRetry, mJobs, mEdit, mMediumStatistics, mRemove});
 	mediumMenu->addSeparator();
 	mediumMenu->addActions({mEditMode, mSelectSurplus, mApart, mTogetherAgain, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mediumMenu->setToolTipsVisible(true);
@@ -385,7 +391,7 @@ void MainWin::createWidgets()
 	mTree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
 	mTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	mTree->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mTree->addActions({mRefresh, mShowFailed, mRetry, mEdit, mRenameFolder, mMediumStatistics, mRemove});
+	mTree->addActions({mRefresh, mRefreshFolder, mShowFailed, mRetry, mEdit, mRenameFolder, mMediumStatistics, mRemove});
 	connect(mTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWin::folderChanged);
 	connect(mTree, &QTreeView::expanded, this, [this](const QModelIndex &index) { mExpanded << index.data(FolderModel::IdRole).toLongLong(); });
 	connect(mTree, &QTreeView::collapsed, this, [this](const QModelIndex &index) { mExpanded.remove(index.data(FolderModel::IdRole).toLongLong()); });
@@ -403,7 +409,7 @@ void MainWin::createWidgets()
 	mList->setMouseTracking(true);
 	mList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 	mList->setContextMenuPolicy(Qt::ActionsContextMenu);
-	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder, mSelectSurplus, mApart, mTogetherAgain, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
+	mList->addActions({mPreview, mDetails, mFrames, mOpenOriginal, mOpenFolder, mRefreshSelected, mSelectSurplus, mApart, mTogetherAgain, mRenameOriginal, mCopyOriginals, mDeleteOriginals});
 	mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateCount);
 	connect(mList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWin::updateActions);
@@ -590,7 +596,7 @@ void MainWin::updateIcons()
 	mNew->setIcon(Icons::get("database"));
 	mOpen->setIcon(Icons::get("folder-open"));
 	mAdd->setIcon(Icons::get("copy-plus"));
-	mRefresh->setIcon(Icons::get("refresh-cw"));
+	for(QAction *refresh : {mRefresh, mRefreshFolder, mRefreshSelected}) refresh->setIcon(Icons::get("refresh-cw"));
 	mRetry->setIcon(Icons::get("triangle-alert"));
 	mEdit->setIcon(Icons::get("pencil"));
 	mStatistics->setIcon(Icons::get("chart-pie"));
@@ -655,6 +661,8 @@ void MainWin::updateActions()
 	mClose->setEnabled(open && idle);
 	mAdd->setEnabled(open && scans);
 	mRefresh->setEnabled(medium && scans);
+	mRefreshFolder->setEnabled(medium && scans && (currentFolder() != currentMedium()));
+	mRefreshSelected->setEnabled(open && scans && mList->selectionModel()->hasSelection());
 	mRetry->setEnabled(medium && scans);
 	mShowFailed->setEnabled(medium);
 	mJobs->setEnabled(open);
@@ -2182,7 +2190,7 @@ void MainWin::run(const Active &active)
 		});
 	}
 	const ScanOrder *order = mQueue->find(active.order);
-	mJobBar->start(job, scan != nullptr, (order != nullptr) ? order->name : QString());
+	mJobBar->start(job, scan != nullptr, (order != nullptr) ? order->title() : QString());
 	updateActions();
 	job->start();
 }
@@ -2261,7 +2269,7 @@ void MainWin::enqueue(const ScanOrder &order)
 		// Another order for the same medium takes its place, but not what was chosen before
 		wanted.threads	   = known->threads;
 		wanted.drive	   = known->drive;
-		wanted.retryFailed = wanted.retryFailed || known->retryFailed;
+		wanted.retryFailed = wanted.retryFailed || (known->retryFailed && known->part.isEmpty());		// for a part it was only meant for that
 		wanted.retryDamaged = wanted.retryDamaged || known->retryDamaged;
 		mQueue->remove(known->number);
 	}
@@ -2391,6 +2399,19 @@ void MainWin::findEntered()
 	}
 }
 
+// Folders without access: if only a part was compared, nothing is new about the others
+static QStringList unreadableNow(const ScanJob &job, const QStringList &unreadable)
+{
+	if(!job.isPart()) return unreadable;
+
+	QStringList result = ScanReport::folders(job.token());
+	result.removeIf([&job](const QString &folder) {
+		return std::any_of(job.partFolders().cbegin(), job.partFolders().cend(), [&folder](const QString &part) { return (folder == part) || folder.startsWith(part + '/'); });
+	});
+	for(const QString &folder : unreadable) if(!result.contains(folder)) result << folder;
+	return result;
+}
+
 void MainWin::startOrder(const ScanOrder &order)
 {
 	const quint64	number = order.number;
@@ -2432,13 +2453,14 @@ void MainWin::startOrder(const ScanOrder &order)
 			}
 			return answer->value;
 		};
-		const ScanJob::ConfirmFunction confirm = [this, ask, called, choose](const ScanJob::Summary &summary) {
-			return ask([this, called, summary, choose] { return confirmRefresh(called(), summary, *choose); }, ScanJob::Cancel);
+		const ScanJob::ConfirmFunction confirm = [this, ask, called, choose, part = !order.part.isEmpty()](const ScanJob::Summary &summary) {
+			return ask([this, called, summary, choose, part] { return confirmRefresh(called(), summary, part, *choose); }, ScanJob::Cancel);
 		};
 		job		   = new ScanJob(mDB->file(), order.path, order.medium, confirm);
 		*cancelled = job;
 		job->setLostMark([this, ask, called](bool other) { return ask([this, called, other] { return askLostMark(called(), other); }, ScanJob::StopRefresh); });
 		job->setToken(order.token, name);
+		job->setPart(order.part);
 	}
 	job->setExpected(order.volume);
 	job->setAnyVolume(order.anyVolume);
@@ -2485,7 +2507,7 @@ void MainWin::startOrder(const ScanOrder &order)
 	const bool isNew = (order.medium == 0);
 	// reading may take days after this, and nobody would know of them if it does not get to its end
 	connect(job, &ScanJob::compared, this, [job](const QStringList &unreadable) {
-		ScanReport::setFolders(job->token(), unreadable);
+		ScanReport::setFolders(job->token(), unreadableNow(*job, unreadable));
 		if(!unreadable.isEmpty()) ScanReport::setUnseen(job->token(), true);
 	});
 	Active	   active;
@@ -2543,11 +2565,11 @@ bool MainWin::orderFinished(const Active &active)
 		return true;
 	}
 	// or it would be offered to be continued until the catalog was looked through again
-	if(job->result() == Job::Succeeded) mUnfinished.removeIf([job](const Unfinished &medium) { return medium.medium == job->medium(); });
+	if((job->result() == Job::Succeeded) && !job->isPart()) mUnfinished.removeIf([job](const Unfinished &medium) { return medium.medium == job->medium(); });
 	// Remembered until somebody has seen it. What was found before a pause or before the
 	// program ended is only in the catalog: after the first time it is looked for there.
-	if(job->isCompared()) ScanReport::setFolders(job->token(), job->summary().unreadable);
-	if((job->result() != Job::Cancelled) && (isNew || order->contentOnly || (order->failed + job->failedFiles() > 0) || !ScanReport::folders(job->token()).isEmpty())) ScanReport::setUnseen(job->token(), true);
+	if(job->isCompared()) ScanReport::setFolders(job->token(), unreadableNow(*job, job->summary().unreadable));
+	if((job->result() != Job::Cancelled) && (isNew || order->contentOnly || (order->failed + job->failedFiles() > 0) || !(job->isPart() ? job->summary().unreadable : ScanReport::folders(job->token())).isEmpty())) ScanReport::setUnseen(job->token(), true);
 	mQueue->change(number, [&](ScanOrder &changed) {
 		changed.disks.clear();
 		changed.failed = qMax(0, changed.failed - job->retriedFiles()) + job->failedFiles();		// nobody is counted twice
@@ -2704,7 +2726,7 @@ bool MainWin::lookAt(ScanOrder &order)
 }
 
 // Runs in the main thread while the job waits for the answer
-ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Summary &summary, bool &chooseFolder)
+ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Summary &summary, bool part, bool &chooseFolder)
 {
 	if(mCloseAfterJob) return ScanJob::Cancel;
 
@@ -2713,11 +2735,11 @@ ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Su
 		QMessageBox	  box(QMessageBox::Warning, tr("Refresh medium"), ((summary.recognized * 2LL < summary.known) ? tr("This is probably not the medium \"%1\".") : tr("Is this really the medium \"%1\"?")).arg(plain(name)), QMessageBox::Cancel, this);
 		box.setInformativeText(tr("Of its %1 files in the catalog, %2 are here unchanged. %3 are different, %4 are missing, %5 are new. Nothing has been changed yet.")
 								   .arg(locale.toString(summary.known), locale.toString(summary.recognized), locale.toString(summary.changed), locale.toString(summary.missing), locale.toString(summary.added)));
-		QPushButton *choose = box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole);
+		QPushButton *choose = part ? nullptr : box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole);
 		QPushButton *proceed = box.addButton(tr("Refresh all the same"), QMessageBox::DestructiveRole);
 		box.setDefaultButton(QMessageBox::Cancel);
 		box.exec();
-		chooseFolder = (box.clickedButton() == choose);
+		chooseFolder = (choose != nullptr) && (box.clickedButton() == choose);
 		if((box.clickedButton() != proceed) || mCloseAfterJob) return ScanJob::Cancel;
 	}
 
@@ -2728,7 +2750,8 @@ ScanJob::Decision MainWin::confirmRefresh(const QString &name, const ScanJob::Su
 	if((summary.missing == 0) && summary.unreadable.isEmpty()) return confirmUnwanted(name, summary.unwanted, ScanJob::KeepMissing);		// nothing to decide here
 
 	QMessageBox box(QMessageBox::Question, tr("Refresh medium"), lines.join('\n'), QMessageBox::NoButton, this);
-	if(summary.missing > 0) box.setInformativeText(tr("Remove the missing files from the catalog? Their previews and the details you entered are lost then."));
+	if(summary.missing > 0) box.setInformativeText(tr("Remove the missing files from the catalog? Their previews and the details you entered are lost then.")
+												   + (part ? "\n\n" + tr("Only what you chose was compared. Files that were moved to another folder are missing here, too.") : QString()));
 	QPushButton *remove = (summary.missing > 0) ? box.addButton(tr("Remove missing"), QMessageBox::DestructiveRole) : nullptr;
 	QPushButton *keep	= box.addButton((summary.missing > 0) ? tr("Keep missing") : tr("Continue"), QMessageBox::AcceptRole);
 	box.addButton(QMessageBox::Cancel);
@@ -2764,6 +2787,53 @@ void MainWin::refreshMedium()
 	QString			   name;
 	const DataBase::Id medium = currentMedium(&name);
 	refresh(medium, name, false);
+}
+
+void MainWin::refreshFolder()
+{
+	QString			   name;
+	const DataBase::Id medium = currentMedium(&name), folder = currentFolder();
+	const auto		  &nodes  = mFolders->tree()->nodes();
+	const int		   node	  = mFolders->tree()->find(folder);
+
+	if((node <= 0) || (folder == medium)) return;
+	refresh(medium, name, false, false, false, ScanPart{{EntryRef{folder, nodes.at(nodes.at(node).parent).id, nodes.at(node).name}}, {}});
+}
+
+// A search or a list of duplicates shows files of several media
+void MainWin::refreshSelected()
+{
+	const Hold				hold(this);
+	const FolderTreePointer tree = mFolders->tree();
+	const int				most = 5000;		// they are remembered in the settings until they are done
+	QMap<DataBase::Id, ScanPart> parts;
+	QSet<DataBase::Id>		whole;
+	int						files = 0;
+
+	const QModelIndexList selected = mList->selectionModel()->selectedIndexes();
+	for(const QModelIndex &index : selected) {
+		const EntryModel::Item &item   = mEntries->item(index.row());
+		const DataBase::Id		folder = item.isFolder ? item.id : item.folder, medium = tree->medium(folder);
+		const int				node   = tree->find(folder);
+		if((medium == FolderRecord::TopLevel) || (node <= 0)) continue;
+		if(!item.isFolder) {
+			parts[medium].files << item.ref();
+			files++;
+		} else if(folder == medium) {
+			whole << medium;
+		} else {
+			parts[medium].folders << EntryRef{folder, tree->nodes().at(tree->nodes().at(node).parent).id, tree->nodes().at(node).name};
+		}
+	}
+	if(files > most) {
+		QMessageBox::information(this, tr("Refresh medium"), tr("These are more than %1 files. Please refresh their folder or the whole medium.").arg(QLocale().toString(most)));
+		return;
+	}
+	for(DataBase::Id medium : std::as_const(whole)) {
+		parts.remove(medium);
+		refresh(medium, tree->path(medium), false);
+	}
+	for(auto it = parts.cbegin(); it != parts.cend(); ++it) refresh(it.key(), tree->path(it.key()), false, false, false, it.value());
 }
 
 // The selected medium, or else one that is there
@@ -2883,7 +2953,7 @@ void MainWin::openUnreadable(DataBase::Id medium, const QString &name, const QSt
 }
 
 // The medium is given: the selection may be another one by the time it asks again
-void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder, bool contentOnly)
+void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed, bool chooseFolder, bool contentOnly, const ScanPart &part)
 {
 	MediumRecord record;
 	QString		 path;
@@ -2892,16 +2962,29 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 
 	if((medium == FolderRecord::TopLevel) || (!mActive.isEmpty() && !isScanning()) || !checkCatalog()) return;
 
+	// it would take the place of the other one, and what that has not done yet
+	if(const ScanOrder *known = mQueue->ofMedium(medium); (known != nullptr) && (known->state == ScanOrder::Paused) && !part.isEmpty()) {
+		QMessageBox::information(this, tr("Refresh medium"), tr("There is a paused job for the medium \"%1\". Please continue it, or remove it from the list, before you refresh a part of the medium.").arg(plain(name)));
+		showJobs();
+		return;
+	}
 	if(const ScanOrder *known = mQueue->ofMedium(medium); (known != nullptr) && (known->state != ScanOrder::Paused)) {
-		if(known->state == ScanOrder::Waiting) {
+		if((known->state == ScanOrder::Waiting) && !known->part.isEmpty() && !part.isEmpty()) {
+			mQueue->change(known->number, [part](ScanOrder &changed) {
+				changed.part.add(part);
+				changed.contentOnly = false;
+			});
+		} else if(known->state == ScanOrder::Waiting) {
 			// what was asked for last is done as well
-			mQueue->change(known->number, [retryFailed, contentOnly](ScanOrder &changed) {
+			mQueue->change(known->number, [retryFailed, contentOnly, part](ScanOrder &changed) {
+				if(part.isEmpty()) changed.part = ScanPart();		// from now on all of it
 				changed.retryFailed = changed.retryFailed || retryFailed;
 				changed.retryDamaged = changed.retryDamaged || !contentOnly;
 				changed.contentOnly = changed.contentOnly && contentOnly;
 			});
 		}
-		else if(retryFailed) statusBar()->showMessage(tr("This medium is being read just now. Please try again when it is done."), 10000);
+		if((known->state == ScanOrder::Waiting) && known->part.isEmpty() && !part.isEmpty()) statusBar()->showMessage(tr("The whole medium is already waiting to be refreshed, that includes this part."), 10000);
+		else if((known->state == ScanOrder::Running) && (retryFailed || !part.isEmpty())) statusBar()->showMessage(tr("This medium is being read just now. Please try again when it is done."), 10000);
 		showJobs();		// it is there already
 		return;
 	}
@@ -2918,13 +3001,13 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 		box.setInformativeText(several ? tr("Please choose its folder, or disconnect the others and try again.")
 									   : tr("Please connect it and try again. If the files have moved, or if this computer does not recognize the medium, choose its folder."));
 		QPushButton *retry	= box.addButton(tr("Try again"), QMessageBox::AcceptRole);
-		QPushButton *choose = box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole);
+		QPushButton *choose = part.isEmpty() ? box.addButton(tr("Choose folder ..."), QMessageBox::ActionRole) : nullptr;		// for the whole medium, once
 		if(!chooseFolder) box.exec();
 		if(!chooseFolder && (box.clickedButton() == retry)) {
-			QTimer::singleShot(0, this, [this, medium, name, retryFailed, contentOnly] { refresh(medium, name, retryFailed, false, contentOnly); });
+			QTimer::singleShot(0, this, [this, medium, name, retryFailed, contentOnly, part] { refresh(medium, name, retryFailed, false, contentOnly, part); });
 			return;
 		}
-		if(!chooseFolder && (box.clickedButton() != choose)) return;
+		if(!chooseFolder && ((choose == nullptr) || (box.clickedButton() != choose))) return;
 
 		path = QFileDialog::getExistingDirectory(this, tr("New place of \"%1\"").arg(name));
 		if(path.isEmpty()) return;
@@ -2935,6 +3018,7 @@ void MainWin::refresh(DataBase::Id medium, const QString &name, bool retryFailed
 	order.name		  = name;
 	order.path		  = path;
 	order.medium	  = medium;
+	order.part		  = part;
 	order.anyVolume	  = anyVolume;
 	order.retryFailed = retryFailed;
 	order.retryDamaged = !contentOnly;		// kept if it is paused before it gets to them
@@ -2987,7 +3071,7 @@ void MainWin::editMedium()
 	for(const Active &one : std::as_const(mActive)) {
 		const ScanOrder *order = mQueue->find(one.order);
 		if((order == nullptr) || (order->medium != medium)) continue;
-		mJobBar->rename(one.job, dialog.name());
+		mJobBar->rename(one.job, order->title());
 		if(ScanJob *job = qobject_cast<ScanJob *>(one.job)) job->rename(dialog.name());
 	}
 	nameChanged(medium, medium, dialog.name());

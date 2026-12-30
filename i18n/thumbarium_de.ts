@@ -1155,6 +1155,22 @@
             <translation>Medium &amp;auffrischen</translation>
         </message>
         <message>
+            <source>Refres&amp;h only this folder</source>
+            <translation>&amp;Nur diesen Ordner auffrischen</translation>
+        </message>
+        <message>
+            <source>With all folders below. The rest of the medium is not looked at.</source>
+            <translation>Mit allen Ordnern darunter. Der Rest des Mediums wird nicht angesehen.</translation>
+        </message>
+        <message>
+            <source>Refresh only the selec&amp;tion</source>
+            <translation>Nur die Auswahl auf&amp;frischen</translation>
+        </message>
+        <message>
+            <source>Selected files are read again even if they have not changed, folders with all that is in them are compared.</source>
+            <translation>Ausgewählte Dateien werden neu gelesen, auch wenn sie sich nicht geändert haben. Ordner werden mit allem, was darin ist, verglichen.</translation>
+        </message>
+        <message>
             <source>Read &amp;unreadable files again</source>
             <translation>&amp;Unlesbare Dateien erneut lesen</translation>
         </message>
@@ -1535,6 +1551,22 @@
         <message>
             <source>Use as thumbnail</source>
             <translation>Als Vorschaubild festlegen</translation>
+        </message>
+        <message>
+            <source>Only what you chose was compared. Files that were moved to another folder are missing here, too.</source>
+            <translation>Verglichen wurde nur, was du ausgewählt hast. Dateien, die in einen anderen Ordner verschoben wurden, fehlen hier auch.</translation>
+        </message>
+        <message>
+            <source>These are more than %1 files. Please refresh their folder or the whole medium.</source>
+            <translation>Das sind mehr als %1 Dateien. Bitte frische ihren Ordner oder das ganze Medium auf.</translation>
+        </message>
+        <message>
+            <source>There is a paused job for the medium &quot;%1&quot;. Please continue it, or remove it from the list, before you refresh a part of the medium.</source>
+            <translation>Für das Medium „%1“ gibt es einen angehaltenen Auftrag. Bitte setze ihn fort oder nimm ihn aus der Liste, bevor du einen Teil des Mediums auffrischst.</translation>
+        </message>
+        <message>
+            <source>The whole medium is already waiting to be refreshed, that includes this part.</source>
+            <translation>Das ganze Medium wartet schon aufs Auffrischen, dieser Teil gehört dazu.</translation>
         </message>
         <message>
             <source>The settings of the catalog have a button to make the larger ones smaller.</source>
@@ -2832,6 +2864,14 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
             <translation>Das Medium ist nicht im Katalog.</translation>
         </message>
         <message>
+            <source>The medium was imported. Please refresh all of it once, then this is possible for its parts as well.</source>
+            <translation>Das Medium wurde importiert. Bitte frische es einmal ganz auf, danach geht das auch für Teile davon.</translation>
+        </message>
+        <message>
+            <source>What was to be refreshed is not in the catalog any more.</source>
+            <translation>Was aufgefrischt werden sollte, steht nicht mehr im Katalog.</translation>
+        </message>
+        <message>
             <source>The medium &quot;%1&quot; is no longer in the catalog, another program has removed it.</source>
             <translation>Das Medium „%1“ ist nicht mehr im Katalog, ein anderes Programm hat es entfernt.</translation>
         </message>
@@ -2914,6 +2954,16 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
         <message>
             <source>Looking for files</source>
             <translation>Dateien werden gesucht</translation>
+        </message>
+    </context>
+    <context>
+        <name>ScanQueue</name>
+        <message numerus="yes">
+            <source>%n selected item(s)</source>
+            <translation>
+            <numerusform>%n ausgewählter Eintrag</numerusform>
+            <numerusform>%n ausgewählte Einträge</numerusform>
+        </translation>
         </message>
     </context>
     <context>
@@ -3445,9 +3495,9 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
         <message numerus="yes">
             <source>%n folder(s) without access</source>
             <translation>
-            <numerusform>%n Ordner ohne Zugriff</numerusform>
-            <numerusform>%n Ordner ohne Zugriff</numerusform>
-        </translation>
+                <numerusform>%n Ordner ohne Zugriff</numerusform>
+                <numerusform>%n Ordner ohne Zugriff</numerusform>
+            </translation>
         </message>
     </context>
 </TS>

@@ -122,6 +122,9 @@ class TestCatalog : public QObject
 		void otherSystem();
 		void encrypted();
 		void encryptedFilm();
+		void refreshFolder();
+		void refreshFiles();
+		void refreshPartAlbum();
 		void changedPassword();
 		void mediumLost();
 		void mediumComesBack();
@@ -3842,6 +3845,132 @@ void TestCatalog::cdCatOddities()
 	CdCatImporter deep(mFile, file);
 	QCOMPARE(run(deep), Job::Failed);
 	QCOMPARE(count("SELECT count(*) FROM Folder"), 2);
+}
+
+// Only one folder: what has changed elsewhere is neither noticed nor touched
+void TestCatalog::refreshFolder()
+{
+	addPhoto("A/a.jpg", 1);
+	addPhoto("A/deep/b.jpg", 2);
+	addPhoto("A/gone.jpg", 3);
+	addPhoto("AB/c.jpg", 4);
+	addPhoto("B/d.jpg", 5);
+	addPhoto("top.jpg", 6);
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	const auto folder = [&](const QString &name) {
+		QSqlQuery query = mDB->newQuery();
+		query.exec("SELECT id, parent, name FROM Folder WHERE name = '" + name + "'");
+		return query.next() ? EntryRef{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()} : EntryRef();
+	};
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("UPDATE Medium SET scanned = 4711"));
+	QVERIFY(query.exec("UPDATE Entry SET status = 1 WHERE filename = 'top.jpg'"));		// left over elsewhere
+
+	QVERIFY(QFile::remove(mSource.filePath("A/gone.jpg")) && QFile::remove(mSource.filePath("AB/c.jpg")) && QFile::remove(mSource.filePath("B/d.jpg")));
+	addPhoto("A/deep/new.jpg", 7);
+	addPhoto("A/fresh/new.jpg", 8);
+	addPhoto("B/other.jpg", 9);
+	addPhoto("C/other.jpg", 10);
+	QVERIFY(TestFiles::write(mSource.filePath("A/a.jpg"), TestFiles::encoded(TestFiles::picture(600, 500, 11), "JPG")));
+
+	const auto refresh = [&](const ScanPart &part, ScanJob::Decision decision, ScanJob::Summary &summary) {
+		ScanJob job(mFile, mSource.path(), medium, [decision](const ScanJob::Summary &) { return decision; });
+		job.setPart(part);
+		const Job::Result result = run(job);
+		summary = job.summary();
+		return result;
+	};
+	ScanJob::Summary summary;
+	QCOMPARE(refresh({{folder("A"), folder("deep")}, {}}, ScanJob::RemoveMissing, summary), Job::Succeeded);
+	QCOMPARE(summary.added, 2);
+	QCOMPARE(summary.changed, 1);
+	QCOMPARE(summary.missing, 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename IN ('gone.jpg', 'other.jpg')"), 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename IN ('c.jpg', 'd.jpg')"), 2);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename = 'new.jpg' AND status = 0"), 2);
+	QCOMPARE(count("SELECT status FROM Entry WHERE filename = 'top.jpg'"), 1);
+	QCOMPARE(count("SELECT width FROM Detail d JOIN Entry e ON d.entry = e.id WHERE filename = 'a.jpg'"), 600);
+	QCOMPARE(count("SELECT scanned FROM Medium"), 4711);
+
+	// the folder itself is gone
+	QVERIFY(QDir(mSource.filePath("A")).removeRecursively());
+	const int files = count("SELECT count(*) FROM Entry");
+	QCOMPARE(refresh({{folder("A")}, {}}, ScanJob::KeepMissing, summary), Job::Succeeded);
+	QCOMPARE(summary.missing, 4);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), files);
+	QCOMPARE(refresh({{folder("deep")}, {}}, ScanJob::RemoveMissing, summary), Job::Succeeded);
+	QCOMPARE(summary.missing, 2);		// the rest of A was not asked for
+	QCOMPARE(count("SELECT count(*) FROM Entry"), files - 2);
+	QVERIFY(folder("A").id != 0);
+
+	// not the same folder any more
+	EntryRef other = folder("B");
+	other.name	   = "X";
+	QCOMPARE(refresh({{other}, {}}, ScanJob::RemoveMissing, summary), Job::Failed);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), files - 2);
+	QVERIFY(intact());
+}
+
+// They are read again though nothing has changed, and nothing else is
+void TestCatalog::refreshFiles()
+{
+	addPhoto("A/a.jpg", 1);
+	addPhoto("A/b.jpg", 2);
+	addPhoto("A/gone.jpg", 3);
+	addPhoto("A/goneToo.jpg", 4);
+	QVERIFY(TestFiles::write(mSource.filePath("A/broken.jpg"), "not what the name says"));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 3"), 1);
+	const auto file = [&](const QString &name) {
+		QSqlQuery query = mDB->newQuery();
+		query.exec("SELECT id, folder, filename FROM Entry WHERE filename = '" + name + "'");
+		return query.next() ? EntryRef{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()} : EntryRef();
+	};
+	QSqlQuery query = mDB->newQuery();
+	QVERIFY(query.exec("DELETE FROM Preview"));
+	QVERIFY(QFile::remove(mSource.filePath("A/gone.jpg")) && QFile::remove(mSource.filePath("A/goneToo.jpg")));
+	addPhoto("A/new.jpg", 5);
+
+	ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
+	job.setPart({{}, {file("a.jpg"), file("gone.jpg"), file("broken.jpg")}});
+	QCOMPARE(run(job), Job::Succeeded);
+	QCOMPARE(job.summary().missing, 1);
+	QCOMPARE(job.summary().added, 0);
+	QCOMPARE(job.failedFiles(), 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry"), 4);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE filename = 'goneToo.jpg'"), 1);
+	QVERIFY(count("SELECT count(*) FROM Preview") > 0);
+	QCOMPARE(count("SELECT count(DISTINCT entry) FROM Preview"), 1);
+	QCOMPARE(count("SELECT count(*) FROM Preview p JOIN Entry e ON p.entry = e.id WHERE filename = 'a.jpg' AND kind = 0"), 1);
+	QCOMPARE(count("SELECT count(*) FROM Entry WHERE status NOT IN (0, 3)"), 0);
+	QVERIFY(intact());
+}
+
+// The chosen file has the picture of its album: the others must not lose it
+void TestCatalog::refreshPartAlbum()
+{
+	const QByteArray cover = TestFiles::encoded(TestFiles::picture(400, 400, 1), "JPG");
+	QVERIFY(mSource.mkpath("Platte"));
+	for(int i = 0; i < 4; i++) QVERIFY(TestFiles::write(mSource.filePath(QString("Platte/%1.flac").arg(i)), TestFiles::flac({QString("TITLE=%1").arg(i).toUtf8()}, cover)));
+	const DataBase::Id medium = scanSource();
+	QVERIFY(medium != 0);
+	const QString shared = "SELECT count(*) FROM Detail d JOIN Preview p ON p.entry = d.cover AND p.kind = 0";
+	QCOMPARE(count(shared), 4);
+
+	for(int round = 0; round < 2; round++) {
+		QSqlQuery query = mDB->newQuery();
+		QVERIFY(query.exec("SELECT e.id, e.folder, e.filename FROM Entry e JOIN Preview p ON p.entry = e.id LIMIT 1") && query.next());
+		const EntryRef owner{query.value(0).toLongLong(), query.value(1).toLongLong(), query.value(2).toString()};
+		query.finish();
+		if(round == 1) QVERIFY(QFile::remove(mSource.filePath("Platte/" + owner.name)));
+		ScanJob job(mFile, mSource.path(), medium, [](const ScanJob::Summary &) { return ScanJob::RemoveMissing; });
+		job.setPart({{}, {owner}});
+		QCOMPARE(run(job), Job::Succeeded);
+		QCOMPARE(count("SELECT count(*) FROM Entry WHERE status = 0"), 4 - round);
+		QCOMPARE(count(shared), 4 - round);
+	}
 }
 
 THUMBARIUM_TEST_MAIN(TestCatalog)

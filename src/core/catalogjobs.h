@@ -130,9 +130,16 @@ class CompactJob final : public Job
 
 		QString title() const override { return tr("Compacting catalog"); }
 
+		// valid once finished, in bytes
+		qint64 before() const { return mBefore; }
+		qint64 after() const { return mAfter; }
+		qint64 unused() const { return mUnused; }		// still in the file, if it was cancelled
+		qint64 seconds() const { return mSeconds; }
+
 	protected:
 		Result work() override;
 
 	private:
 		QString mCatalog;
+		qint64	mBefore = 0, mAfter = 0, mUnused = 0, mSeconds = 0;
 };

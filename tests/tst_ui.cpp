@@ -155,6 +155,7 @@ class TestUi : public QObject
 		void discardQuestions();
 		void removePictures();
 		void placeIsKept();
+		void compactReport();
 		void otherSelection();
 		void previewFollowsFile();
 		void longNames();
@@ -3614,6 +3615,53 @@ void TestUi::placeIsKept()
 	win.findChild<QLineEdit *>("search")->setText("Bild 4");
 	QTRY_COMPARE(win.entries()->rowCount(), 111);
 	QCOMPARE(win.entries()->item(list->currentIndex().row()).id, id);
+}
+
+void TestUi::compactReport()
+{
+	const QString file = mDir.filePath("compact.thumbarium");
+	QVERIFY(QFile::copy(mDir.filePath("place.thumbarium"), file));
+	{
+		DataBase db;
+		QVERIFY(db.init());
+		db.setFile(file);
+		QVERIFY(db.open());
+		QVERIFY(db.newQuery().exec("CREATE TABLE Waste AS SELECT zeroblob(3000000) AS data"));
+		QVERIFY(db.newQuery().exec("DROP TABLE Waste"));
+	}
+	const qint64 before = QFileInfo(file).size();
+	MainWin win;
+	show(win);
+	QVERIFY(open(win, file));
+
+	QString text, more;
+	const auto compact = [&] {
+		text.clear();
+		QTimer look;
+		connect(&look, &QTimer::timeout, &win, [&] {
+			QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+			if((box == nullptr) || (box->objectName() != "compacted")) return;
+			text = box->text();
+			more = box->informativeText();
+			box->button(QMessageBox::Close)->click();
+		});
+		look.start(20);
+		return QMetaObject::invokeMethod(&win, "compactCatalog") && QTest::qWaitFor([&] { return !text.isEmpty(); }, 20000) && ready(win);
+	};
+	const auto size = [](qint64 bytes) { return QLocale().formattedDataSize(bytes, 2); };
+
+	QVERIFY(compact());
+	const qint64 after = QFileInfo(file).size();
+	QVERIFY(before - after > 2900000);
+	QVERIFY2(text.contains(size(before - after)), qPrintable(text));
+	QVERIFY2(more.contains(size(before)) && more.contains(size(after)), qPrintable(more));
+
+	// nothing is left to do, and it says so
+	const QString first = text;
+	QVERIFY(compact());
+	QCOMPARE(QFileInfo(file).size(), after);
+	QVERIFY(text != first);
+	QVERIFY2(!text.contains(size(0)) && more.contains(size(after)), qPrintable(text + more));
 }
 
 void TestUi::previewFollowsFile()

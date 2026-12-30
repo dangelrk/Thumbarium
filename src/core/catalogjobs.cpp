@@ -8,7 +8,9 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
+#include <QLocale>
 #include <QSqlError>
 #include <QStorageInfo>
 #include <QThreadPool>
@@ -31,12 +33,13 @@ static qint64 pragmaValue(DataBase &db, const QString &name)
 // Returns free pages to the file system in small steps
 static bool releasePages(DataBase &db, const Job &job, const ReportFunction &report)
 {
-	const qint64 total = pragmaValue(db, "freelist_count");
-	JobProgress	 state;
+	const qint64  total = pragmaValue(db, "freelist_count"), page = pragmaValue(db, "page_size");
+	const QLocale locale;
+	JobProgress	  state;
 
-	state.step = QCoreApplication::translate("CompactJob", "Making the file smaller");
 	for(qint64 left = total; (left > 0) && !job.isCancelled();) {
 		state.fraction = static_cast<double>(total - left) / total;
+		state.step	   = QCoreApplication::translate("CompactJob", "Making the file smaller, %1 of %2 freed").arg(locale.formattedDataSize((total - left) * page, 1), locale.formattedDataSize(total * page, 1));
 		report(state);
 
 		// Qt only does the first step of this statement, which frees one page.
@@ -422,7 +425,15 @@ Job::Result CompactJob::work()
 
 	db.setFile(mCatalog);
 	if(!db.init() || !db.open()) return fail(db.errorText());
+
+	QElapsedTimer timer;
+	timer.start();
+	const qint64 page = pragmaValue(db, "page_size");
+	mBefore = pragmaValue(db, "page_count") * page;
 	if(!releasePages(db, *this, [this](const JobProgress &progress) { report(progress); })) return fail(tr("The catalog cannot be written."));
+	mAfter	 = pragmaValue(db, "page_count") * page;
+	mUnused	 = pragmaValue(db, "freelist_count") * page;
+	mSeconds = timer.elapsed() / 1000;
 
 	return isCancelled() ? Cancelled : Succeeded;
 }

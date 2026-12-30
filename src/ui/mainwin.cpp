@@ -69,6 +69,7 @@
 #include <QSqlError>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QTime>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -3207,7 +3208,35 @@ void MainWin::compactCatalog()
 
 	if(!checkCatalog()) return;
 
-	startJob(new CompactJob(mDB->file()));
+	CompactJob *job = new CompactJob(mDB->file());
+	startJob(job, [this, job] {
+		const QLocale locale;
+		const auto	  size	= [&locale](qint64 bytes) { return locale.formattedDataSize(bytes, 2); };
+		const qint64  freed = job->before() - job->after();
+		QString		  text;
+		QStringList	  more;
+
+		if(job->result() == Job::Cancelled) text = tr("Cancelled. %1 were freed until then.").arg(size(freed));
+		else if(freed > 0)					text = tr("The catalog is %1 smaller now.").arg(size(freed));
+		else								text = tr("The catalog is as small as it can be, there was no unused space in it.");
+
+		if(freed > 0) {
+			more << tr("Before: %1").arg(size(job->before())) << tr("Now: %1").arg(size(job->after()));
+			if(job->seconds() > 0) more << tr("Duration: %1").arg(QTime(0, 0).addSecs(static_cast<int>(qMin<qint64>(job->seconds(), 86399))).toString("h:mm:ss"));
+		} else {
+			more << tr("Size: %1").arg(size(job->after()));
+		}
+		if(job->unused() > 0) more << tr("Still unused in it: %1").arg(size(job->unused()));
+		more << QString() << tr("Only unused space is freed, previews and details stay as they are. When a medium is removed or previews are made smaller, that happens by itself. The statistics show how much the previews need.");
+
+		QMessageBox	 box(QMessageBox::Information, job->title(), text, QMessageBox::Close, this);
+		box.setObjectName("compacted");
+		box.setInformativeText(more.join('\n'));
+		QPushButton *show = box.addButton(tr("Show statistics"), QMessageBox::ActionRole);
+		box.setDefaultButton(QMessageBox::Close);
+		box.exec();
+		if(box.clickedButton() == show) mStatistics->trigger();
+	});
 }
 
 void MainWin::editSettings()

@@ -94,7 +94,7 @@
     <context>
         <name>CompactJob</name>
         <message>
-            <source>Making the file smaller</source>
+            <source>Making the file smaller, %1 of %2 freed</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

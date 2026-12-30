@@ -94,8 +94,8 @@
     <context>
         <name>CompactJob</name>
         <message>
-            <source>Making the file smaller</source>
-            <translation>Datei wird verkleinert</translation>
+            <source>Making the file smaller, %1 of %2 freed</source>
+            <translation>Datei wird verkleinert, %1 von %2 freigegeben</translation>
         </message>
         <message>
             <source>The catalog cannot be written.</source>
@@ -2339,6 +2339,46 @@ Sieh bitte nach, ob im neuen alles da ist, und lösche die alte Datei dann selbs
         <message>
             <source>Names of films</source>
             <translation>Namen von Filmen</translation>
+        </message>
+        <message>
+            <source>Cancelled. %1 were freed until then.</source>
+            <translation>Abgebrochen. Bis dahin wurden %1 freigegeben.</translation>
+        </message>
+        <message>
+            <source>The catalog is %1 smaller now.</source>
+            <translation>Der Katalog ist jetzt %1 kleiner.</translation>
+        </message>
+        <message>
+            <source>The catalog is as small as it can be, there was no unused space in it.</source>
+            <translation>Der Katalog ist schon so klein wie möglich, es war kein unbenutzter Platz darin.</translation>
+        </message>
+        <message>
+            <source>Before: %1</source>
+            <translation>Vorher: %1</translation>
+        </message>
+        <message>
+            <source>Now: %1</source>
+            <translation>Jetzt: %1</translation>
+        </message>
+        <message>
+            <source>Duration: %1</source>
+            <translation>Dauer: %1</translation>
+        </message>
+        <message>
+            <source>Size: %1</source>
+            <translation>Größe: %1</translation>
+        </message>
+        <message>
+            <source>Still unused in it: %1</source>
+            <translation>Noch unbenutzt darin: %1</translation>
+        </message>
+        <message>
+            <source>Only unused space is freed, previews and details stay as they are. When a medium is removed or previews are made smaller, that happens by itself. The statistics show how much the previews need.</source>
+            <translation>Freigegeben wird nur unbenutzter Platz, Vorschauen und Angaben bleiben, wie sie sind. Wenn du ein Medium entfernst oder Vorschauen verkleinerst, geschieht das schon von selbst. Wie viel die Vorschauen brauchen, zeigt die Statistik.</translation>
+        </message>
+        <message>
+            <source>Show statistics</source>
+            <translation>Statistik anzeigen</translation>
         </message>
     </context>
     <context>

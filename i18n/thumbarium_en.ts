@@ -1631,7 +1631,7 @@
             </translation>
         </message>
         <message>
-            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3 or later, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).&lt;/p&gt;</source>
+            <source>&lt;p&gt;Offline media catalogue.&lt;/p&gt;&lt;p&gt;Copyright (C) 2015-2026 Ronny Krueger&lt;/p&gt;&lt;p&gt;Free software under the GNU General Public License, version 3, without any warranty.&lt;/p&gt;&lt;p&gt;Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).&lt;/p&gt;</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

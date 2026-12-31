@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Ronny Krueger
 // Icon and version of thumbarium.exe, filled in by CMake
 #include <winver.h>
@@ -19,7 +19,7 @@ BEGIN
             VALUE "FileDescription",  "Thumbarium"
             VALUE "FileVersion",      "@PROJECT_VERSION@"
             VALUE "InternalName",     "thumbarium"
-            VALUE "LegalCopyright",   "Copyright (C) 2015-2026 Ronny Krueger, GPL-3.0-or-later"
+            VALUE "LegalCopyright",   "Copyright (C) 2015-2026 Ronny Krueger, GPLv3"
             VALUE "OriginalFilename", "thumbarium.exe"
             VALUE "ProductName",      "Thumbarium"
             VALUE "ProductVersion",   "@PROJECT_VERSION@"

@@ -143,5 +143,5 @@ Werkzeuge und Bibliotheken mit Versionen und Links.
 
 ## Lizenz
 
-GPL-3.0-or-later, siehe [LICENSE](LICENSE). Fremdbestandteile stehen in
+GPLv3, siehe [LICENSE](LICENSE). Fremdbestandteile stehen in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

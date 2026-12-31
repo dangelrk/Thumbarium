@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Ronny Krueger
 # Baut das macOS-Paket (Apple Silicon) nach build/release/:
 #   Thumbarium-<version>-macOS.dmg
@@ -130,7 +130,7 @@ done
         echo "Systemeinstellungen > Datenschutz & Sicherheit freigeben."
         echo
     fi
-    echo "Benutzung auf eigene Gefahr. Lizenz: GPL-3.0-or-later,"
+    echo "Benutzung auf eigene Gefahr. Lizenz: GPLv3,"
     echo "alle Lizenztexte liegen im Ordner Lizenzen."
     echo "Quellen: https://github.com/dangelrk/Thumbarium"
 } > "$S/image/LIESMICH.txt"

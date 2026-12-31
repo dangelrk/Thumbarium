@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Ronny Krueger
 # LibRaw comes without a CMake build; this makes the static library.
 cmake_minimum_required(VERSION 3.21)

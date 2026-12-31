@@ -1,7 +1,7 @@
 # Third-party notices
 
 Thumbarium itself is licensed under the GNU General Public License, version 3
-or later (see `LICENSE`). This file lists what comes from someone else.
+(see `LICENSE`). This file lists what comes from someone else.
 
 ## Included in this repository
 

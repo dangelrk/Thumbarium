@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: GPL-3.0-or-later, Copyright (C) 2026 Ronny Krueger -->
+<!-- SPDX-License-Identifier: GPL-3.0-only, Copyright (C) 2026 Ronny Krueger -->
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <rect x="2" y="2" width="60" height="60" rx="13" fill="#17324d"/>
   <rect x="10" y="10" width="44" height="29" rx="4" fill="#f4b942"/>

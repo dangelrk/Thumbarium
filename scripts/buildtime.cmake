@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Ronny Krueger
 # Writes the time of compiling to OUT, in UTC. Takes SOURCE_DATE_EPOCH from the
 # environment if it is set, for builds that can be repeated bit by bit.

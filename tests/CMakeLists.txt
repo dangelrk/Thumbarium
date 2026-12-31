@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
 function(thumbarium_test name)

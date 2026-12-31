@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Ronny Krueger
 
 #include "mainwin.h"
@@ -3445,7 +3445,7 @@ void MainWin::about()
 				+ (built.isValid() ? "<p>" + tr("Compiled on %1").arg(QLocale().toString(built, QLocale::ShortFormat)) + "</p>" : QString())
 				+ tr("<p>Offline media catalogue.</p>"
 					 "<p>Copyright (C) 2015-2026 Ronny Krueger</p>"
-					 "<p>Free software under the GNU General Public License, version 3 or later, without any warranty.</p>"
+					 "<p>Free software under the GNU General Public License, version 3, without any warranty.</p>"
 					 "<p>Uses Qt %1, FFmpeg (LGPL), dav1d (BSD), LibRaw (LGPL), Exiv2 (GPL), MuPDF (AGPL), libarchive (BSD), Monocypher (BSD), SQLite with SQLite3 Multiple Ciphers (MIT) and icons by Lucide (ISC).</p>").arg(qVersion()));
 	box.setDefaultButton(box.addButton(QMessageBox::Close));
 	QPushButton *qt = box.addButton(tr("About Qt"), QMessageBox::HelpRole);

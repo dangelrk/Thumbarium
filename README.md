@@ -126,7 +126,7 @@ Umgekehrt kann die Version 0.1 neue Kataloge nicht öffnen.
 
 Version 0.2 ist das erste richtige Release. Ändert sich das Format in einem späteren,
 bringt Thumbarium einen Konverter mit, der Kataloge des vorigen Release übernimmt.
-Kataloge der Versionen 0.2 bis 0.6 öffnet die Version 0.7 unverändert.
+Kataloge der Versionen 0.2 bis 0.7 öffnet die Version 0.8 unverändert.
 Ganz verschlüsselte Kataloge gibt es erst seit der Version 0.7, die Version 0.6 und ältere können sie nicht
 öffnen. Kataloge, die schon vorher ein Passwort hatten, bleiben nur teilweise verschlüsselt,
 bis du sie mit „Katalog verschlüsseln ...“ umwandelst.
